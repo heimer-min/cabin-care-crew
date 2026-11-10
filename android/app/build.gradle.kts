@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.cabincare.cabin_care_crew"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // flutter_local_notifications·androidx.core 1.19 요구사항
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

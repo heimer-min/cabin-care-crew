@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../state/request_store.dart';
 import '../theme.dart';
@@ -43,6 +44,14 @@ class _BoardScreenState extends State<BoardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 남색 헤더 위 상태바(시간·배터리) 아이콘을 흰색으로
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+      child: _board(context),
+    );
+  }
+
+  Widget _board(BuildContext context) {
     return Scaffold(
       body: ListenableBuilder(
         listenable: store,
