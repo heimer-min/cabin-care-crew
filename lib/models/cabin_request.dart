@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 enum RequestStatus {
   // 색은 docs/UI_SPEC.md 1.2 상태 색과 동일 (웹 .s-pending 등)
   pending('pending', '접수됨', Color(0xFF8A6116), Color(0xFFFFF4DC)),
-  inProgress('in_progress', '처리 중', Color(0xFF215A8C), Color(0xFFE3EFFA)),
+  inProgress('in_progress', '준비 중', Color(0xFF215A8C), Color(0xFFE3EFFA)),
   done('done', '완료', Color(0xFF21653F), Color(0xFFE4F4EA));
 
   const RequestStatus(this.value, this.label, this.color, this.background);
@@ -71,6 +71,9 @@ class CabinRequest {
         'duty' => '🛍️',
         _ => '💬',
       };
+
+  /// 좌석의 열 번호 (24A → 24)
+  int get row => int.tryParse(seat.substring(0, seat.length - 1)) ?? 0;
 
   String get title => '$categoryLabel · $item${quantity > 1 ? ' ×$quantity' : ''}';
 

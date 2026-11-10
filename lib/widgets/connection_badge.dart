@@ -11,7 +11,7 @@ class ConnectionBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, text) = switch (connection) {
-      Connection.live => (Colors.greenAccent.shade700, '실시간'),
+      Connection.live => (Colors.greenAccent.shade700, '연결됨'),
       Connection.connecting => (Colors.amber, '연결 중'),
       Connection.offline => (Colors.redAccent, '연결 끊김'),
     };

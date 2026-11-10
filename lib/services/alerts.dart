@@ -16,12 +16,14 @@ class Alerts {
     channelDescription: '승객의 새 서비스 요청 알림',
     importance: Importance.high,
     priority: Priority.high,
+    icon: 'ic_stat_crew', // 상태바용 흰색 ✦ (res/drawable-*/ic_stat_crew.png)
+    color: Color(0xFFC9AA73), // AppColors.gold — 알림 아이콘 강조색
   );
 
   static Future<void> init() async {
     if (kIsWeb) return;
     const settings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      android: AndroidInitializationSettings('ic_stat_crew'),
       iOS: DarwinInitializationSettings(
         // 앱이 화면에 떠 있을 때도 배너가 보이도록
         defaultPresentBanner: true,
@@ -48,6 +50,21 @@ class Alerts {
       id: _nextId++,
       title: '${r.seat} · ${r.categoryLabel}',
       body: lines.join('\n'),
+      notificationDetails: NotificationDetails(
+        android: _androidChannel,
+        iOS: DarwinNotificationDetails(presentSound: sound, threadIdentifier: 'requests'),
+      ),
+    );
+  }
+
+  /// 접수된 채 오래 기다리는 요청 다시 알림 (5분·10분)
+  static Future<void> reminder(CabinRequest r, int minutes, {required bool sound}) async {
+    HapticFeedback.heavyImpact();
+    if (!_ready) return;
+    await _plugin.show(
+      id: _nextId++,
+      title: '⏰ ${r.seat} 요청 $minutes분째 대기 중',
+      body: r.title,
       notificationDetails: NotificationDetails(
         android: _androidChannel,
         iOS: DarwinNotificationDetails(presentSound: sound, threadIdentifier: 'requests'),

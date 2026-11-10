@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase/supabase.dart' show RealtimeChannel;
+import 'package:supabase/supabase.dart' show ChannelResponse, RealtimeChannel;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../config.dart';
@@ -13,14 +14,16 @@ import '../services/request_repository.dart';
 enum Connection { connecting, live, offline }
 
 enum BoardFilter {
-  open('진행 중'),
   pending('접수됨'),
-  inProgress('처리 중'),
+  inProgress('준비 중'),
   done('완료');
 
   const BoardFilter(this.label);
   final String label;
 }
+
+/// 접수된 채 기다리는 요청을 다시 알리는 시점(분)
+const reminderMinutes = [5, 10];
 
 /// 승무원 보드의 상태: 요청 목록, 실시간 연결, 설정
 class RequestStore extends ChangeNotifier {
@@ -29,6 +32,28 @@ class RequestStore extends ChangeNotifier {
     crewName = _prefs.getString('crewName') ?? '';
     soundOn = _prefs.getBool('soundOn') ?? true;
     keepAwake = _prefs.getBool('keepAwake') ?? true;
+    zoneFrom = _prefs.getInt('zoneFrom');
+    zoneTo = _prefs.getInt('zoneTo');
+    deviceId = _prefs.getString('deviceId') ?? _newDeviceId();
+    flightDate = _loadFlightDate();
+    _loadDoneCleared();
+  }
+
+  /// 저장된 운항일. 없거나 이틀 이상 지난 날짜면 오늘 (밤샘 비행은 전날 날짜를 그대로 둔다)
+  DateTime _loadFlightDate() {
+    final today = _dateOnly(DateTime.now());
+    final saved = DateTime.tryParse(_prefs.getString('flightDate') ?? '');
+    if (saved == null || today.difference(_dateOnly(saved)).inDays > 1) return today;
+    return _dateOnly(saved);
+  }
+
+  static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  String _newDeviceId() {
+    final r = Random.secure();
+    final id = List.generate(12, (_) => r.nextInt(16).toRadixString(16)).join();
+    _prefs.setString('deviceId', id);
+    return id;
   }
 
   final SharedPreferences _prefs;
@@ -39,15 +64,36 @@ class RequestStore extends ChangeNotifier {
   late String crewName;
   late bool soundOn;
   late bool keepAwake;
+  int? zoneFrom; // 담당 구역 시작 열 (null = 처음부터)
+  int? zoneTo; // 담당 구역 끝 열 (null = 끝까지)
+  DateTime? _doneClearedAt; // 이 시각까지 완료된 요청은 '완료' 목록에서 숨김 (이 폰에서만)
+  late final String deviceId; // 배치 현황에서 이 기기를 구별하는 값
+  /// 운항일 — 같은 편명(KE901 등)은 매일 운항하므로, 이 날 0시부터 다음 날 끝까지의 요청만 본다
+  late DateTime flightDate;
+  DateTime get _windowEnd => flightDate.add(const Duration(days: 2));
+  bool _inWindow(CabinRequest r) => !r.createdAt.isBefore(flightDate) && r.createdAt.isBefore(_windowEnd);
+  String get _dateKey =>
+      '${flightDate.year}${flightDate.month.toString().padLeft(2, '0')}${flightDate.day.toString().padLeft(2, '0')}';
+
+  /// 헤더 표시용 (예: 11/11)
+  String get flightDateLabel => '${flightDate.month}/${flightDate.day}';
 
   // 상태
   List<CabinRequest> _requests = [];
   Connection connection = Connection.connecting;
-  final Set<String> freshIds = {};
+  final Set<String> freshIds = {}; // NEW 표시: 승무원이 카드를 누르거나 상태를 바꿀 때까지 유지
   final Set<String> busyIds = {};
-  String? errorMessage;
+  final Map<String, int> _reminded = {}; // 요청별로 이미 보낸 대기 알림 단계 (0, 1=5분, 2=10분)
+  bool _loadedOnce = false;
+
+  /// 화면 아래에 잠깐 보여줄 안내 (오류·충돌·승객 취소)
+  String? notice;
+
+  /// 같은 편명에 앱을 켜 둔 승무원들 (나 포함) — 배치 현황
+  List<CrewMember> crew = const [];
 
   RealtimeChannel? _channel;
+  RealtimeChannel? _crewChannel;
   int _generation = 0;
   Timer? _retry;
   Timer? _ticker;
@@ -59,8 +105,11 @@ class RequestStore extends ChangeNotifier {
     if (_started) return;
     _started = true;
     _applyWakelock();
-    // '몇 분 전'과 지연 표시 갱신
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) => notifyListeners());
+    // '몇 분 전'·지연 표시 갱신 + 대기 알림 확인
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      _checkReminders();
+      notifyListeners();
+    });
     connect();
   }
 
@@ -69,9 +118,11 @@ class RequestStore extends ChangeNotifier {
     connection = Connection.connecting;
     notifyListeners();
     final old = _channel;
+    final oldCrew = _crewChannel;
     _channel = null;
-    _generation++;
+    _crewChannel = null;
     if (old != null) await _repo.unsubscribe(old);
+    if (oldCrew != null) await _repo.unsubscribe(oldCrew);
 
     final gen = ++_generation; // 이전 채널에서 늦게 도착한 알림은 무시
     _channel = _repo.subscribe(
@@ -81,6 +132,18 @@ class RequestStore extends ChangeNotifier {
       },
       onStatus: (live) {
         if (gen == _generation) _liveChanged(live);
+      },
+    );
+    _crewChannel = _repo.joinCrew(
+      flight: '$flight-$_dateKey', // 같은 편명이라도 날짜가 다르면 다른 비행
+      deviceId: deviceId,
+      onSync: (members) {
+        if (gen != _generation) return;
+        crew = members;
+        notifyListeners();
+      },
+      onJoined: (_) {
+        if (gen == _generation) _shareMe();
       },
     );
     await reload();
@@ -99,10 +162,23 @@ class RequestStore extends ChangeNotifier {
 
   Future<void> reload() async {
     try {
-      _requests = await _repo.list(flight);
-      errorMessage = null;
+      final rows = await _repo.list(flight, from: flightDate, until: _windowEnd);
+      final known = _requests.map((r) => r.id).toSet();
+      // 끊긴 동안 들어온 요청은 다시 받을 때 NEW 로 표시
+      final missed = _loadedOnce
+          ? rows.where((r) => r.status == RequestStatus.pending && !known.contains(r.id) && inZone(r)).toList()
+          : const <CabinRequest>[];
+      _requests = rows;
+      final now = DateTime.now();
+      for (final r in rows) {
+        // 처음 보는 요청은 지금 단계부터 센다 (앱을 켜자마자 밀린 알림이 한꺼번에 울리지 않도록)
+        _reminded.putIfAbsent(r.id, () => _reminderLevel(r, now));
+      }
+      freshIds.addAll(missed.map((r) => r.id));
+      if (missed.isNotEmpty) Alerts.newRequest(missed.first, sound: soundOn);
+      _loadedOnce = true;
     } catch (e) {
-      errorMessage = '요청 목록을 불러오지 못했습니다.\n네트워크 연결을 확인해 주세요.';
+      notice = '요청 목록을 불러오지 못했습니다.\n네트워크 연결을 확인해 주세요.';
     }
     notifyListeners();
   }
@@ -121,85 +197,218 @@ class RequestStore extends ChangeNotifier {
   void _apply(ChangeType type, CabinRequest? row, String? oldId) {
     switch (type) {
       case ChangeType.insert:
-        if (row == null || row.flight != flight || _requests.any((r) => r.id == row.id)) return;
+        if (row == null || row.flight != flight || !_inWindow(row) || _requests.any((r) => r.id == row.id)) return;
         _requests = [row, ..._requests];
-        _markFresh(row.id);
-        Alerts.newRequest(row, sound: soundOn);
+        _reminded[row.id] = 0;
+        if (inZone(row)) {
+          freshIds.add(row.id);
+          Alerts.newRequest(row, sound: soundOn);
+        }
       case ChangeType.update:
-        if (row == null || row.flight != flight) return;
+        if (row == null || row.flight != flight || !_inWindow(row)) return;
         final i = _requests.indexWhere((r) => r.id == row.id);
         _requests = [..._requests];
         i >= 0 ? _requests[i] = row : _requests.insert(0, row);
+        if (row.status != RequestStatus.pending) freshIds.remove(row.id); // 다른 승무원이 맡음
       case ChangeType.delete:
+        // 삭제 이벤트는 모든 편명에서 오므로 내 목록에 있는 것만 처리
+        final gone = _requests.where((r) => r.id == oldId).firstOrNull;
+        if (gone == null) return;
         _requests = _requests.where((r) => r.id != oldId).toList();
+        freshIds.remove(oldId);
+        if (gone.status == RequestStatus.pending && inZone(gone)) {
+          notice = '${gone.seat} 승객이 요청을 취소했습니다 (${gone.item})';
+        }
     }
     notifyListeners();
   }
 
-  void _markFresh(String id) {
-    freshIds.add(id);
-    Timer(const Duration(seconds: 8), () {
-      freshIds.remove(id);
-      notifyListeners();
-    });
+  /// 내 이름·구역을 다른 승무원에게 알림 (배치 현황)
+  void _shareMe() {
+    final ch = _crewChannel;
+    if (ch == null) return;
+    _repo
+        .trackCrew(ch, CrewMember(key: deviceId, name: crewName, zoneFrom: zoneFrom, zoneTo: zoneTo))
+        .catchError((_) => ChannelResponse.error);
+  }
+
+  /// 서비스 대응 횟수 집계용 — 구역과 상관없이 이 편의 모든 요청
+  List<CabinRequest> get allRequests => _requests;
+
+  /// 카드를 눌러 확인 → NEW 표시 해제
+  void acknowledge(String id) {
+    if (freshIds.remove(id)) notifyListeners();
+  }
+
+  // ---------- 대기 알림 ----------
+
+  int _reminderLevel(CabinRequest r, DateTime now) {
+    if (r.status != RequestStatus.pending) return 0;
+    final waited = now.difference(r.createdAt).inMinutes;
+    return reminderMinutes.where((m) => waited >= m).length;
+  }
+
+  void _checkReminders() {
+    final now = DateTime.now();
+    for (final r in _requests) {
+      if (r.status != RequestStatus.pending || !inZone(r)) continue;
+      final level = _reminderLevel(r, now);
+      if (level > (_reminded[r.id] ?? 0)) {
+        _reminded[r.id] = level;
+        Alerts.reminder(r, reminderMinutes[level - 1], sound: soundOn);
+      }
+    }
   }
 
   // ---------- 상태 변경 ----------
 
-  Future<void> setStatus(CabinRequest r, RequestStatus status) async {
+  /// 성공하면 바뀐 요청, 실패·충돌이면 null (사유는 [notice])
+  Future<CabinRequest?> setStatus(CabinRequest r, RequestStatus to) async {
     busyIds.add(r.id);
+    freshIds.remove(r.id);
     notifyListeners();
     final name = crewName.trim();
-    final handler = status == RequestStatus.pending ? null : (name.isEmpty ? r.handledBy : name);
+    final handler = to == RequestStatus.pending ? null : (name.isEmpty ? r.handledBy : name);
     try {
-      final updated = await _repo.updateStatus(r.id, status, handler);
-      final i = _requests.indexWhere((x) => x.id == updated.id);
-      if (i >= 0) _requests = [..._requests]..[i] = updated;
+      final updated = await _repo.updateStatus(r.id, r.status, to, handler);
+      if (updated == null) {
+        await _resolveConflict(r);
+        return null;
+      }
+      _replace(updated);
       Alerts.success();
+      return updated;
     } catch (_) {
-      errorMessage = '상태를 변경하지 못했습니다. 다시 시도해 주세요.';
+      notice = '상태를 변경하지 못했습니다. 다시 시도해 주세요.';
+      return null;
     } finally {
       busyIds.remove(r.id);
       notifyListeners();
     }
   }
 
+  /// 서버 상태가 이미 바뀌어 있을 때: 최신 상태를 보여주고 이유를 알림
+  Future<void> _resolveConflict(CabinRequest mine) async {
+    final latest = await _repo.get(mine.id);
+    if (latest == null) {
+      _requests = _requests.where((r) => r.id != mine.id).toList();
+      notice = '${mine.seat} 승객이 이미 취소한 요청입니다.';
+      return;
+    }
+    _replace(latest);
+    final by = latest.handledBy;
+    notice = latest.status == RequestStatus.inProgress && by != null && by != crewName.trim()
+        ? '${latest.seat} 요청은 이미 $by 님이 준비 중입니다.'
+        : '다른 승무원이 먼저 상태를 바꿨습니다. 최신 상태로 표시합니다.';
+  }
+
+  void _replace(CabinRequest row) {
+    final i = _requests.indexWhere((x) => x.id == row.id);
+    if (i >= 0) _requests = [..._requests]..[i] = row;
+  }
+
   // ---------- 목록 ----------
+
+  bool inZone(CabinRequest r) {
+    final row = r.row;
+    if (zoneFrom != null && row < zoneFrom!) return false;
+    if (zoneTo != null && row > zoneTo!) return false;
+    return true;
+  }
+
+  bool get hasZone => zoneFrom != null || zoneTo != null;
+
+  /// 예: 20–35열, 20열~, ~35열
+  String? get zoneLabel {
+    if (!hasZone) return null;
+    if (zoneFrom != null && zoneTo != null) return '$zoneFrom–$zoneTo열';
+    return zoneFrom != null ? '$zoneFrom열~' : '~$zoneTo열';
+  }
 
   List<CabinRequest> items(BoardFilter f) {
     int oldestFirst(CabinRequest a, CabinRequest b) => a.createdAt.compareTo(b.createdAt);
+    final mine = _requests.where(inZone);
     return switch (f) {
-      BoardFilter.open => _requests.where((r) => r.status != RequestStatus.done).toList()..sort(oldestFirst),
-      BoardFilter.pending => _requests.where((r) => r.status == RequestStatus.pending).toList()..sort(oldestFirst),
-      BoardFilter.inProgress =>
-        _requests.where((r) => r.status == RequestStatus.inProgress).toList()..sort(oldestFirst),
-      BoardFilter.done => _requests.where((r) => r.status == RequestStatus.done).toList()
+      BoardFilter.pending => mine.where((r) => r.status == RequestStatus.pending).toList()..sort(oldestFirst),
+      BoardFilter.inProgress => mine.where((r) => r.status == RequestStatus.inProgress).toList()..sort(oldestFirst),
+      BoardFilter.done => mine
+          .where((r) => r.status == RequestStatus.done && !_isCleared(r))
+          .toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
     };
   }
 
+  bool _isCleared(CabinRequest r) => _doneClearedAt != null && !r.updatedAt.isAfter(_doneClearedAt!);
+
   int count(BoardFilter f) => items(f).length;
 
-  void clearError() {
-    errorMessage = null;
+  void clearNotice() {
+    notice = null;
     notifyListeners();
+  }
+
+  /// '완료' 목록 비우기 — 서버 데이터는 그대로, 이 폰에서만 숨긴다.
+  /// 기준 시각은 서버의 updated_at 으로 잡아 폰 시계가 틀려도 정확하다. 다시 열린 요청은 다시 보인다.
+  Future<void> clearDone() async {
+    final done = _requests.where((r) => r.status == RequestStatus.done);
+    if (done.isEmpty) return;
+    _doneClearedAt = done.map((r) => r.updatedAt).reduce((a, b) => a.isAfter(b) ? a : b);
+    await _prefs.setString('doneClearedAt:$flight', _doneClearedAt!.toUtc().toIso8601String());
+    notifyListeners();
+  }
+
+  void _loadDoneCleared() {
+    final s = _prefs.getString('doneClearedAt:$flight');
+    _doneClearedAt = s == null ? null : DateTime.tryParse(s)?.toLocal();
   }
 
   // ---------- 설정 ----------
 
-  Future<void> changeFlight(String value) async {
+  /// 편명·운항일 변경 → 목록과 구독을 새로 시작
+  Future<void> changeFlight(String value, {DateTime? date}) async {
     final cleaned = value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     final next = cleaned.isEmpty ? AppConfig.defaultFlight : cleaned.substring(0, cleaned.length.clamp(0, 10));
-    if (next == flight) return;
+    final nextDate = _dateOnly(date ?? flightDate);
+    if (next == flight && nextDate == flightDate) return;
     flight = next;
+    flightDate = nextDate;
     await _prefs.setString('flight', flight);
+    await _prefs.setString('flightDate', flightDate.toIso8601String());
     _requests = [];
+    crew = const [];
+    freshIds.clear();
+    _reminded.clear();
+    _loadedOnce = false;
+    _loadDoneCleared();
     await connect();
+  }
+
+  /// [from]–[to] 구역이 지금 접속한 다른 승무원의 구역과 겹치면 그 승무원들. 둘 다 null(전체 좌석)이면 검사 안 함.
+  List<CrewMember> zoneConflicts(int? from, int? to) {
+    if (from == null && to == null) return const [];
+    var (a1, a2) = (from ?? 1, to ?? 999);
+    if (a1 > a2) (a1, a2) = (a2, a1);
+    return crew
+        .where((c) => c.key != deviceId && c.hasZone)
+        .where((c) => a1 <= (c.zoneTo ?? 999) && (c.zoneFrom ?? 1) <= a2)
+        .toList();
+  }
+
+  /// 담당 구역 (열 번호). 둘 다 null 이면 전체.
+  Future<void> setZone(int? from, int? to) async {
+    if (from != null && to != null && from > to) (from, to) = (to, from);
+    zoneFrom = from;
+    zoneTo = to;
+    from == null ? await _prefs.remove('zoneFrom') : await _prefs.setInt('zoneFrom', from);
+    to == null ? await _prefs.remove('zoneTo') : await _prefs.setInt('zoneTo', to);
+    _shareMe();
+    notifyListeners();
   }
 
   Future<void> setCrewName(String v) async {
     crewName = v.trim();
     await _prefs.setString('crewName', crewName);
+    _shareMe();
     notifyListeners();
   }
 
@@ -226,6 +435,8 @@ class RequestStore extends ChangeNotifier {
     _ticker?.cancel();
     final ch = _channel;
     if (ch != null) _repo.unsubscribe(ch);
+    final crewCh = _crewChannel;
+    if (crewCh != null) _repo.unsubscribe(crewCh);
     super.dispose();
   }
 }

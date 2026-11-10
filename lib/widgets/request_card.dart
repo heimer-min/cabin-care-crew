@@ -10,6 +10,7 @@ class RequestCard extends StatelessWidget {
     required this.now,
     required this.isFresh,
     required this.isBusy,
+    required this.onTap,
     required this.onStatus,
   });
 
@@ -17,6 +18,7 @@ class RequestCard extends StatelessWidget {
   final DateTime now;
   final bool isFresh;
   final bool isBusy;
+  final VoidCallback onTap; // 카드를 눌러 확인 → NEW 해제
   final ValueChanged<RequestStatus> onStatus;
 
   @override
@@ -26,57 +28,80 @@ class RequestCard extends StatelessWidget {
     final borderColor = isFresh ? AppColors.gold : (late ? AppColors.late : AppColors.line);
     final secondary = late ? AppColors.late : Colors.black54;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor, width: isFresh || late ? 2.5 : 1),
-      ),
-      child: Opacity(
-        opacity: r.status == RequestStatus.done ? 0.75 : 1,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text(r.seat,
-                style: const TextStyle(
-                    fontSize: 30, fontWeight: FontWeight.w900, color: AppColors.navy, letterSpacing: -0.5)),
-            if (isFresh) ...[
-              const SizedBox(width: 8),
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: borderColor, width: isFresh || late ? 2.5 : 1),
+        ),
+        child: Opacity(
+          opacity: r.status == RequestStatus.done ? 0.75 : 1,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text(r.seat,
+                  style: const TextStyle(
+                      fontSize: 30, fontWeight: FontWeight.w900, color: AppColors.navy, letterSpacing: -0.5)),
+              if (isFresh) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(20)),
+                  child: const Text('NEW',
+                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                ),
+              ],
+              const Spacer(),
+              StatusBadge(status: r.status),
+              const SizedBox(width: 4),
+              // 상세 보기 (완료된 요청은 여기서만 다시 열 수 있음)
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: '상세 보기',
+                  icon: const Icon(Icons.more_horiz_rounded, color: Colors.black54),
+                  onPressed: () {
+                    onTap();
+                    _showDetails(context);
+                  },
+                ),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text('${r.emoji} ${r.title}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            if (r.meal != null) ...[
+              const SizedBox(height: 4),
+              Text('🍽️ ${r.meal}', style: const TextStyle(fontSize: 14, color: Colors.black54)),
+            ],
+            if (r.note != null && r.note!.isNotEmpty) ...[
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(20)),
-                child: const Text('NEW',
-                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0xFFF2F4F7), borderRadius: BorderRadius.circular(10)),
+                child: Text('💬 ${r.note}', style: const TextStyle(fontSize: 14)),
               ),
             ],
-            const Spacer(),
-            StatusBadge(status: r.status),
-          ]),
-          const SizedBox(height: 6),
-          Text('${r.emoji} ${r.title}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          if (r.meal != null) ...[
-            const SizedBox(height: 4),
-            Text('🍽️ ${r.meal}', style: const TextStyle(fontSize: 14, color: Colors.black54)),
-          ],
-          if (r.note != null && r.note!.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: const Color(0xFFF2F4F7), borderRadius: BorderRadius.circular(10)),
-              child: Text('💬 ${r.note}', style: const TextStyle(fontSize: 14)),
+            Text(
+              '${_clock(r.createdAt)} 요청 · ${_elapsed(now.difference(r.createdAt))}'
+              '${late ? ' ⏰' : ''}${r.handledBy != null ? ' · 담당 ${r.handledBy}' : ''}'
+              '${r.status == RequestStatus.done ? ' · 완료 ${_clock(r.updatedAt)}' : ''}',
+              style: TextStyle(fontSize: 12, color: secondary),
             ),
-          ],
-          const SizedBox(height: 8),
-          Text(
-            '${_clock(r.createdAt)} 요청 · ${_elapsed(now.difference(r.createdAt))}'
-            '${late ? ' ⏰' : ''}${r.handledBy != null ? ' · 담당 ${r.handledBy}' : ''}',
-            style: TextStyle(fontSize: 12, color: secondary),
-          ),
-          const SizedBox(height: 12),
-          _actions(),
-        ]),
+            // 완료 카드에는 큰 버튼을 두지 않는다 (실수로 다시 열지 않도록 → 상세 보기에서 확인 후 다시 열기)
+            if (r.status != RequestStatus.done || isBusy) ...[
+              const SizedBox(height: 12),
+              _actions(),
+            ],
+          ]),
+        ),
       ),
     );
   }
@@ -92,14 +117,83 @@ class RequestCard extends StatelessWidget {
           child: OutlinedButton.icon(onPressed: () => onStatus(to), icon: Icon(icon, size: 20), label: Text(label)),
         );
     return Row(children: switch (request.status) {
-      RequestStatus.pending => [primary('확인 · 처리 시작', Icons.pan_tool_rounded, RequestStatus.inProgress)],
+      RequestStatus.pending => [primary('확인 · 준비 시작', Icons.pan_tool_rounded, RequestStatus.inProgress)],
       RequestStatus.inProgress => [
           secondary('되돌리기', Icons.undo_rounded, RequestStatus.pending),
           const SizedBox(width: 10),
           primary('완료', Icons.check_rounded, RequestStatus.done),
         ],
-      RequestStatus.done => [secondary('다시 열기', Icons.refresh_rounded, RequestStatus.inProgress)],
+      RequestStatus.done => [],
     });
+  }
+
+  void _showDetails(BuildContext context) {
+    final r = request;
+    Widget row(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 80, child: Text(label, style: const TextStyle(fontSize: 13, color: Colors.black54))),
+            Expanded(child: Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+          ]),
+        );
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text(r.seat,
+                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppColors.navy)),
+              const Spacer(),
+              StatusBadge(status: r.status),
+            ]),
+            const SizedBox(height: 8),
+            row('서비스', '${r.emoji} ${r.categoryLabel}'),
+            row('요청 항목', r.item),
+            row('수량', '${r.quantity}'),
+            if (r.meal != null) row('선택 메뉴', r.meal!),
+            row('추가 요청', r.note == null || r.note!.isEmpty ? '없음' : r.note!),
+            row('요청 시각', '${_clock(r.createdAt)} (${_elapsed(now.difference(r.createdAt))})'),
+            if (r.status == RequestStatus.done) row('완료 시각', _clock(r.updatedAt)),
+            row('담당', r.handledBy ?? '없음'),
+            if (r.status == RequestStatus.done) ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  label: const Text('다시 열기'),
+                  onPressed: () async {
+                    if (!await _confirmReopen(sheet)) return;
+                    if (sheet.mounted) Navigator.of(sheet).pop();
+                    onStatus(RequestStatus.inProgress);
+                  },
+                ),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _confirmReopen(BuildContext context) async {
+    final r = request;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('요청을 다시 열까요?'),
+        content: Text("${r.seat} · ${r.item} 요청이 다시 '준비 중'이 되고, 승객 화면에도 준비 중으로 표시됩니다."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('다시 열기')),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   static String _clock(DateTime t) {

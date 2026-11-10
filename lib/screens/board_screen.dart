@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/cabin_request.dart';
 import '../state/request_store.dart';
 import '../theme.dart';
 import '../widgets/connection_badge.dart';
@@ -17,29 +18,47 @@ class BoardScreen extends StatefulWidget {
 }
 
 class _BoardScreenState extends State<BoardScreen> {
-  BoardFilter _filter = BoardFilter.open;
+  BoardFilter _filter = BoardFilter.pending;
 
   RequestStore get store => widget.store;
 
   @override
   void initState() {
     super.initState();
-    store.addListener(_showErrorIfAny);
+    store.addListener(_showNoticeIfAny);
   }
 
   @override
   void dispose() {
-    store.removeListener(_showErrorIfAny);
+    store.removeListener(_showNoticeIfAny);
     super.dispose();
   }
 
-  void _showErrorIfAny() {
-    final msg = store.errorMessage;
+  void _showNoticeIfAny() {
+    final msg = store.notice;
     if (msg == null || !mounted) return;
-    store.clearError();
+    store.clearNotice();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+  }
+
+  Future<void> _changeStatus(CabinRequest r, RequestStatus to) async {
+    final updated = await store.setStatus(r, to);
+    if (updated == null || to != RequestStatus.done || !mounted) return;
+    // 실수로 완료를 눌렀을 때 바로 되돌릴 수 있도록
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('${updated.seat} 요청을 완료했습니다'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        persist: false,
+        action: SnackBarAction(
+          label: '되돌리기',
+          onPressed: () => store.setStatus(updated, RequestStatus.inProgress),
+        ),
+      ));
   }
 
   @override
@@ -94,7 +113,8 @@ class _BoardScreenState extends State<BoardScreen> {
                             now: now,
                             isFresh: store.freshIds.contains(r.id),
                             isBusy: store.busyIds.contains(r.id),
-                            onStatus: (s) => store.setStatus(r, s),
+                            onTap: () => store.acknowledge(r.id),
+                            onStatus: (s) => _changeStatus(r, s),
                           );
                         },
                       ),
@@ -137,15 +157,22 @@ class _BoardScreenState extends State<BoardScreen> {
                 ),
               ),
             ]),
-            const Text('요청 보드',
-                style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+            Row(children: [
+              const Text('요청 보드',
+                  style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ConnectionBadge(connection: store.connection),
+              ),
+            ]),
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(children: [
                 const Icon(Icons.flight, color: Colors.white, size: 18),
                 const SizedBox(width: 6),
-                Text(store.flight,
+                Text('${store.flight} · ${store.flightDateLabel}',
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                 if (store.crewName.isNotEmpty) ...[
                   const Text('  ·  ', style: TextStyle(color: Colors.white70)),
@@ -157,8 +184,13 @@ class _BoardScreenState extends State<BoardScreen> {
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                   ),
                 ],
-                const Spacer(),
-                ConnectionBadge(connection: store.connection),
+                if (store.zoneLabel != null) ...[
+                  const Text('  ·  ', style: TextStyle(color: Colors.white70)),
+                  const Icon(Icons.event_seat_rounded, color: Colors.white, size: 18),
+                  const SizedBox(width: 4),
+                  Text(store.zoneLabel!,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                ],
               ]),
             ),
           ]),
@@ -175,7 +207,7 @@ class _BoardScreenState extends State<BoardScreen> {
         Text(_filter == BoardFilter.done ? '완료된 요청이 없습니다' : '새 요청이 없습니다',
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        const Text('승객이 QR로 요청하면 이곳에 바로 표시됩니다.',
+        Text(store.hasZone ? '담당 구역(${store.zoneLabel}) 요청만 표시됩니다.' : '승객이 QR로 요청하면 이곳에 바로 표시됩니다.',
             textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
       ]);
 }
