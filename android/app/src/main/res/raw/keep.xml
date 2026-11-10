@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dart 코드에서만 이름으로 참조하는 알림 아이콘 — 릴리스 빌드 리소스 축소에서 제거되지 않도록 -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_crew" />
