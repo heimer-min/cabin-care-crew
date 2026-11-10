@@ -2,6 +2,19 @@
 
 형식: 버전 — 날짜. 자세한 과정과 문제 해결은 [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md).
 
+## v1.2.0 — 2026-11-11
+
+### 변경 — 저장소 통합
+`cabin-care` 저장소에 있던 내용을 모두 이 저장소로 옮겨, 이 저장소만으로 전체 프로젝트를 진행할 수 있게 했습니다.
+- `passenger-web/`: 승객 웹·승무원 웹 보드 (Flutter의 `web/` 폴더와 겹치지 않게 이름 변경)
+  - 이 버전에 포함된 승객 웹 변경: 전송 후 첫 화면 + 전달 안내, 요청 취소(접수됨일 때만), 내 요청 최근 1개 + 펼치기·완료 정리, 수량은 음료·편의용품만, 기내식 `재료 보기`(재료·알레르기), 정중한 예시 이미지 안내, 단계 표시를 진행 막대로, `준비 중`
+- `supabase/schema.sql`: DB 스키마
+- `web-original/`: 최초 디자인 원본
+- `legacy/ios-swiftui/`: 이전 SwiftUI 승무원 앱
+- `docs/SPEC.md`·`docs/UI_SPEC.md`: 이제 이 저장소가 원본. 경로를 새 폴더 기준으로 수정
+- `docs/DEVELOPMENT_LOG.md`: 1부(승객 웹·백엔드·SwiftUI) + 2부(Flutter)로 합침
+- README: 전체 프로젝트 안내(Supabase 준비, 승객 웹 실행·배포·QR, 앱 실행)
+
 ## v1.1.0 — 2026-11-11
 
 ### 추가

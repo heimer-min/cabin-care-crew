@@ -1,5 +1,3 @@
-> 📌 이 파일은 [`heimer-min/cabin-care`](https://github.com/heimer-min/cabin-care) 저장소 `docs/UI_SPEC.md` 의 사본입니다. 문서 안의 상대 경로 링크(web/, web-original/, ios/)는 그 저장소 기준입니다. 수정은 원본에서 먼저 하고 복사하세요.
-
 # CABIN CARE UI·디자인 명세서
 
 > 모든 화면(승객 웹, 승무원 앱 iOS/Flutter)은 이 문서를 기준으로 **같은 색·글꼴·문구·흐름**을 유지합니다.
@@ -10,12 +8,12 @@
 | 파일 | 내용 |
 |---|---|
 | [`web-original/index.html`](../web-original/index.html) | **최초 Netlify 데모 원본 그대로** (HTML·CSS·JS·기내식 사진 base64가 한 파일). 디자인의 출발점 |
-| [`web/style.css`](../web/style.css) | 원본 CSS를 분리한 것 + 추가 컴포넌트(좌석 칩, 전송 안내, 상태 배지) |
-| [`web/index.html`](../web/index.html), [`web/app.js`](../web/app.js) | 현재 승객 웹 (원본 마크업·문구 유지) |
-| [`web/crew.html`](../web/crew.html) | 승무원 웹 보드 |
-| [`web/img/meal-0~4.webp`](../web/img/) | 기내식 사진 (원본 base64에서 추출) |
-| `ios/CabinCareCrew/` | SwiftUI 승무원 앱 |
-| `cabin-care-crew` 저장소 `lib/` | Flutter 승무원 앱 |
+| [`passenger-web/style.css`](../passenger-web/style.css) | 원본 CSS를 분리한 것 + 추가 컴포넌트(좌석 칩, 전송 안내, 상태 배지) |
+| [`passenger-web/index.html`](../passenger-web/index.html), [`passenger-web/app.js`](../passenger-web/app.js) | 현재 승객 웹 (원본 마크업·문구 유지) |
+| [`passenger-web/crew.html`](../passenger-web/crew.html) | 승무원 웹 보드 |
+| [`passenger-web/img/meal-0~4.webp`](../passenger-web/img/) | 기내식 사진 (원본 base64에서 추출) |
+| [`lib/`](../lib/) | Flutter 승무원 앱 (현재 버전) |
+| [`legacy/ios-swiftui/CabinCareCrew/`](../legacy/ios-swiftui/CabinCareCrew/) | SwiftUI 승무원 앱 (이전 버전, 보관용) |
 
 원본 사이트 주소(참고): `https://chimerical-cobbler-b2ee2a.netlify.app/`
 
@@ -211,8 +209,8 @@
 
 ### 4.4 앱 아이콘·이름
 - 이름: **Cabin Crew**
-- 아이콘 (Flutter 앱): 하늘색 그라디언트(`#78CDF5` → `#168CD6`, 좌상→우하) 배경 + 옆에서 본 흰 비행기가 기수를 22° 들고 이륙 + 아래 흰 활주로 막대. `cabin-care-crew` 저장소의 `tool/make_icons.py` 로 생성, 원본 `docs/app-icon-1024.png`. 알림 아이콘은 같은 모양의 흰 실루엣
-- (SwiftUI 앱 아이콘은 이전 디자인: navy 그라디언트 + gold ✦ + 흰색 `CREW` — `ios/CabinCareCrew/Assets.xcassets/AppIcon.appiconset/icon-1024.png`)
+- 아이콘 (Flutter 앱): 하늘색 그라디언트(`#78CDF5` → `#168CD6`, 좌상→우하) 배경 + 옆에서 본 흰 비행기가 기수를 22° 들고 이륙 + 아래 흰 활주로 막대. `tool/make_icons.py` 로 생성, 원본 `docs/app-icon-1024.png`. 알림 아이콘은 같은 모양의 흰 실루엣
+- (SwiftUI 앱 아이콘은 이전 디자인: navy 그라디언트 + gold ✦ + 흰색 `CREW` — `legacy/ios-swiftui/CabinCareCrew/Assets.xcassets/AppIcon.appiconset/icon-1024.png`)
 
 ---
 

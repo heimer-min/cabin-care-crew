@@ -1,5 +1,3 @@
-> 📌 이 파일은 [`heimer-min/cabin-care`](https://github.com/heimer-min/cabin-care) 저장소 `docs/SPEC.md` 의 사본입니다. 문서 안의 상대 경로 링크(web/, web-original/, ios/)는 그 저장소 기준입니다. 수정은 원본에서 먼저 하고 복사하세요.
-
 # CABIN CARE 개발 명세서
 
 > 기내 승객이 좌석의 QR 코드로 승무원에게 서비스를 요청하고, 승무원은 앱에서 실시간으로 확인·처리하는 시스템
@@ -20,16 +18,17 @@
 
 ```
 [승객 휴대폰]                    [Supabase]                       [승무원 기기]
- QR 스캔 → 웹(브라우저)  ──요청 등록──▶  PostgreSQL (requests)  ──실시간──▶  iOS 앱 (SwiftUI)
+ QR 스캔 → 웹(브라우저)  ──요청 등록──▶  PostgreSQL (requests)  ──실시간──▶  Flutter 앱 (갤럭시·아이폰)
                          ◀──상태 변경 실시간── Realtime(WebSocket) ◀──상태 변경──  / crew.html (웹 보드)
 ```
 
 | 구성 요소 | 기술 | 위치 |
 |---|---|---|
-| 승객 웹 | HTML/CSS/JavaScript (빌드 도구 없음), supabase-js 2.118.0 | `web/index.html`, `web/app.js` |
-| 승무원 웹 보드 (테스트·백업용) | HTML/JavaScript | `web/crew.html` |
-| 데이터 계층 (웹 공통) | Supabase 연결 / 미설정 시 localStorage 시연 모드 | `web/api.js`, `web/config.js` |
-| 승무원 iOS 앱 | SwiftUI, iOS 17+, 외부 라이브러리 없음 | `ios/CabinCareCrew.xcodeproj` |
+| 승객 웹 | HTML/CSS/JavaScript (빌드 도구 없음), supabase-js 2.118.0 | `passenger-web/index.html`, `passenger-web/app.js` |
+| 승무원 웹 보드 (테스트·백업용) | HTML/JavaScript | `passenger-web/crew.html` |
+| 데이터 계층 (웹 공통) | Supabase 연결 / 미설정 시 localStorage 시연 모드 | `passenger-web/api.js`, `passenger-web/config.js` |
+| 승무원 앱 (현재) | Flutter 3.47 (Android·iOS), `supabase` Dart 패키지 | `lib/`, `android/`, `ios/` |
+| 승무원 iOS 앱 (이전, 보관용) | SwiftUI, iOS 17+, 외부 라이브러리 없음 | `legacy/ios-swiftui/CabinCareCrew.xcodeproj` |
 | 백엔드 | Supabase (PostgreSQL + PostgREST + Realtime), 서울 리전, 무료 플랜 | `supabase/schema.sql` |
 
 ## 3. 기능 명세
@@ -49,7 +48,7 @@
 | P-08 | 긴급 안내 | 응급상황은 호출 버튼 사용 안내 문구 |
 | P-09 | 요청 취소 | `접수됨`일 때만 승객이 취소(행 삭제). 그 사이 승무원이 확인했으면 취소하지 않고 안내 |
 
-### 3.2 승무원 앱 (iOS) / 승무원 웹 보드
+### 3.2 승무원 앱 (Flutter) / 승무원 웹 보드
 
 | ID | 기능 | 상세 |
 |---|---|---|
@@ -161,13 +160,13 @@ pending(접수됨) ──확인·준비 시작──▶ in_progress(준비 중) 
 |---|---|
 | macOS | 27.2.1 (MacBook Air M2, 8GB) |
 | Xcode | 27.2 (iOS 27.2 SDK / 시뮬레이터) |
+| Flutter | 3.47.9, Android SDK 37 / NDK 28.2, 실기기 갤럭시 S24 FE (Android 17) |
 | 백엔드 | Supabase 무료 플랜 (7일 미사용 시 일시 정지 → 대시보드에서 Restore) |
 | 웹 호스팅 | Netlify (정적 배포) |
 
 실행 방법은 루트 [README.md](../README.md) 참고.
 
 ## 8. 향후 계획
-- 승무원 앱을 **Flutter**로 전환해 갤럭시·아이폰 모두 지원 (별도 저장소 `cabin-care-crew`)
 - 웹 Netlify 재배포, 좌석별 QR 코드 생성기
 - (선택) 승무원 로그인, 다국어, 웹 푸시
 - 앱이 꺼져 있거나 백그라운드일 때도 받는 푸시 알림(FCM·APNs)
