@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142f4e">
+<title>CABIN CARE | 승무원 요청 보드</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.crew .hero{padding:22px 20px 24px}
+.crew h1{font-size:23px;margin:14px 0 4px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.bar input{width:auto;flex:1;min-width:90px;padding:9px 11px;font-size:13px}
+.tabs{display:flex;gap:6px;margin:6px 0 14px}
+.tabs button{flex:1;border:1px solid var(--l);background:#fff;border-radius:10px;padding:9px 4px;font-size:12px;font-weight:700;color:#5b6c7e}
+.tabs button.on{background:var(--n);color:#fff;border-color:var(--n)}
+.card{border:1px solid var(--l);border-radius:14px;padding:14px;margin:10px 0;background:#fff;transition:box-shadow .3s}
+.card.fresh{box-shadow:0 0 0 3px var(--g)}
+.card.late{border-color:#e7a33e}
+.card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.seat{font-size:22px;font-weight:900;color:var(--n);letter-spacing:-.02em}
+.card .what{font-size:15px;font-weight:800;margin:6px 0 2px}
+.card .meta{font-size:12px;color:#6b7c8e;line-height:1.7}
+.card .note{background:#f6f9fc;border-radius:9px;padding:8px 10px;font-size:13px;margin-top:8px}
+.acts{display:flex;gap:8px;margin-top:12px}
+.acts button{flex:1;border-radius:10px;padding:11px;font-weight:800;border:1px solid var(--l);background:#fff;color:var(--n)}
+.acts .go{background:var(--n);color:#fff;border-color:var(--n)}
+.empty{text-align:center;color:#8a99a8;font-size:13px;padding:40px 0}
+.sound{font-size:12px;color:#5b6c7e;display:flex;align-items:center;gap:5px;margin:0}
+.sound input{padding:0;margin:0;width:16px;height:16px}
+</style>
+</head>
+<body class="crew">
+<main class="app">
+  <header class="hero">
+    <div class="brand">CABIN CARE <span>✦</span>　<small>CREW BOARD</small></div>
+    <h1>승무원 요청 보드</h1>
+    <p id="sub" style="margin:0">아이폰 승무원 앱 완성 전 테스트용 화면입니다.</p>
+  </header>
+  <div class="content">
+    <div class="bar">
+      <label style="margin:0">편명</label><input id="flight" maxlength="10">
+      <label style="margin:0">이름</label><input id="me" maxlength="30" placeholder="담당 승무원">
+      <label class="sound"><input type="checkbox" id="sound" style="width:auto" checked> 알림음</label>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-f="open" class="on">진행 중 <span id="cOpen"></span></button>
+      <button data-f="pending">접수됨 <span id="cPending"></span></button>
+      <button data-f="in_progress">준비 중 <span id="cProg"></span></button>
+      <button data-f="done">완료 <span id="cDone"></span></button>
+    </div>
+    <div id="list"></div>
+    <button class="secondary" id="clear">이 편명의 시연 요청 전체 삭제</button>
+  </div>
+  <footer class="foot">CABIN CARE · CREW TEST BOARD<div class="mode" id="modeTag"></div></footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const API = window.CabinAPI, esc = API.esc;
+const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+let flight = (new URLSearchParams(location.search).get('flight') || ls.get('crew-flight') || API.defaultFlight).toUpperCase();
+let filter = 'open', rows = [], fresh = new Set(), unsub = null;
+$('#flight').value = flight;
+$('#me').value = ls.get('crew-name') || '';
+$('#modeTag').textContent = API.mode === 'server' ? '● 실시간 서버 연결됨' : '● 로컬 시연 모드 (같은 브라우저 탭끼리만 공유)';
+
+function beep() {
+  if (!$('#sound').checked) return;
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)();
+    [0, .18].forEach(t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + .12); });
+  } catch {}
+  if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+}
+
+function render() {
+  const cnt = s => rows.filter(r => r.status === s).length;
+  $('#cPending').textContent = cnt('pending'); $('#cProg').textContent = cnt('in_progress'); $('#cDone').textContent = cnt('done');
+  $('#cOpen').textContent = cnt('pending') + cnt('in_progress');
+  const shown = rows.filter(r => filter === 'open' ? r.status !== 'done' : r.status === filter)
+    // 진행 중: 오래된 요청이 위로 / 완료: 최근이 위로
+    .sort((a, b) => filter === 'done' ? b.updated_at.localeCompare(a.updated_at) : a.created_at.localeCompare(b.created_at));
+  const now = Date.now();
+  $('#list').innerHTML = shown.length ? shown.map(r => {
+    const mins = Math.floor((now - new Date(r.created_at)) / 60000);
+    const late = r.status !== 'done' && mins >= 10;
+    return `<div class="card ${fresh.has(r.id) ? 'fresh' : ''} ${late ? 'late' : ''}">
+      <div class="card-top"><span class="seat">${esc(r.seat)}</span><span class="badge s-${r.status}">${API.STATUS_LABEL[r.status]}</span></div>
+      <div class="what">${esc(r.category_label)} · ${esc(r.item)}${r.quantity > 1 ? ' ×' + r.quantity : ''}</div>
+      <div class="meta">${r.meal ? '🍽️ ' + esc(r.meal) + '<br>' : ''}${API.timeText(r.created_at)} 요청 · ${mins < 1 ? '방금' : mins + '분 전'}${late ? ' ⏰' : ''}${r.handled_by ? ' · 담당 ' + esc(r.handled_by) : ''}</div>
+      ${r.note ? `<div class="note">💬 ${esc(r.note)}</div>` : ''}
+      <div class="acts">
+        ${r.status === 'pending' ? `<button class="go" data-id="${r.id}" data-s="in_progress">확인 · 준비 시작</button>` : ''}
+        ${r.status === 'in_progress' ? `<button data-id="${r.id}" data-s="pending">되돌리기</button><button class="go" data-id="${r.id}" data-s="done">완료</button>` : ''}
+        ${r.status === 'done' ? `<button data-id="${r.id}" data-s="in_progress">다시 열기</button>` : ''}
+      </div></div>`;
+  }).join('') : '<div class="empty">표시할 요청이 없습니다.</div>';
+}
+
+async function connect() {
+  if (unsub) unsub();
+  ls.set('crew-flight', flight);
+  $('#sub').textContent = `편명 ${flight}의 요청을 실시간으로 보여줍니다.`;
+  try { rows = await API.list(flight); } catch (e) { console.error(e); alert('요청 목록을 불러오지 못했습니다.'); rows = []; }
+  render();
+  unsub = API.subscribe(flight, (t, n, o) => {
+    if (t === 'INSERT') { rows = rows.filter(r => r.id !== n.id).concat(n); fresh.add(n.id); setTimeout(() => { fresh.delete(n.id); render(); }, 6000); beep(); }
+    else if (t === 'UPDATE') rows = rows.map(r => r.id === n.id ? n : r);
+    else if (t === 'DELETE') rows = rows.filter(r => r.id !== (o && o.id));
+    render();
+  });
+}
+
+$('#tabs').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+$('#list').onclick = async e => {
+  const b = e.target.closest('[data-id]'); if (!b) return;
+  b.disabled = true;
+  const me = $('#me').value.trim();
+  try {
+    const row = await API.setStatus(b.dataset.id, b.dataset.s, b.dataset.s === 'pending' ? null : (me || undefined));
+    if (row) { rows = rows.map(r => r.id === row.id ? row : r); render(); }
+  } catch (err) { console.error(err); alert('상태를 바꾸지 못했습니다.'); b.disabled = false; }
+};
+$('#flight').onchange = () => { flight = ($('#flight').value.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'DEMO'); $('#flight').value = flight; connect(); };
+$('#me').onchange = () => ls.set('crew-name', $('#me').value.trim());
+$('#clear').onclick = async () => { if (confirm(`편명 ${flight}의 요청을 모두 삭제할까요?`)) { await API.clearFlight(flight); rows = []; render(); } };
+setInterval(render, 30000); // '몇 분 전' 갱신
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142f4e">
+<title>CABIN CARE | 기내 서비스 요청</title>
+<link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+<main class="app">
+  <header class="hero">
+    <div class="brand">CABIN CARE <span>✦</span>　<small>QR SERVICE</small></div>
+    <div class="seat-chip hidden" id="seatChip"></div>
+    <h1>필요한 서비스를<br>미리 알려주세요.</h1>
+    <p>좌석에서 편리하게 요청을 작성하세요.<br>승무원이 이해하기 쉽도록 내용을 정리해 드립니다.</p>
+  </header>
+
+  <!-- 진행 표시 (누를 수 있는 탭처럼 보이지 않도록 막대 형태) -->
+  <div class="progress" aria-hidden="true">
+    <div class="progress-top"><b id="stepName">서비스 선택</b><span id="stepCount">1 / 3 단계</span></div>
+    <div class="progress-bar"><i id="stepFill" style="width:33.33%"></i></div>
+  </div>
+
+  <div class="content">
+    <!-- 전송 직후 안내 (몇 초 뒤 사라짐) -->
+    <div id="sentBanner" class="ok sent hidden" role="status">✓ 요청이 전달되었습니다 <span id="sentText"></span><small>승무원이 확인하면 아래 '내 요청'에 바로 표시됩니다.</small></div>
+    <!-- 내 요청 현황 (실시간) -->
+    <section id="myBox" class="my hidden">
+      <div class="my-head"><span class="kicker">MY REQUESTS</span><button type="button" class="link-btn hidden" id="clearDone">완료된 요청 정리</button></div>
+      <div id="myList"></div>
+      <div class="my-more" id="myMore"><div id="myMoreList"></div></div>
+      <button type="button" class="more-btn hidden" id="myToggle" aria-expanded="false"></button>
+    </section>
+
+    <!-- 1. 서비스 선택 -->
+    <section id="p1">
+      <div class="kicker">SELECT SERVICE</div>
+      <h2>무엇을 도와드릴까요?</h2>
+      <p class="desc">필요한 서비스를 선택해 주세요.</p>
+      <div class="grid" id="tiles"></div>
+      <div class="alert">⚠️ <b>긴급한 상황인가요?</b><br>응급상황이나 심한 알레르기 반응은 이 화면 대신 <b>즉시 승무원 호출 버튼</b>을 사용해 주세요.</div>
+    </section>
+
+    <!-- 2. 요청 작성 -->
+    <section id="p2" class="hidden">
+      <div class="kicker">SERVICE DETAILS</div>
+      <h2 id="heading"></h2>
+      <p class="desc">요청 사항을 구체적으로 선택해 주세요.</p>
+
+      <div id="mealPanel" class="meal-panel hidden">
+        <div class="meal-title">🍽️ 기내식 메뉴 살펴보기</div>
+        <p class="desc">메뉴 사진을 선택하면 문의할 식사가 지정됩니다. 실제 제공 메뉴와 재고는 항공편에 따라 달라질 수 있습니다.</p>
+        <div class="meal-grid" id="mealGrid"></div>
+        <p class="desc meal-caption">※ 메뉴 사진은 이해를 돕기 위한 예시 이미지로, 실제 제공되는 식사와 다를 수 있습니다. 너그러운 양해 부탁드립니다.</p>
+      </div>
+
+      <div class="panel">
+        <b style="font-size:13px">요청 항목</b>
+        <div id="options" class="options"></div>
+        <div id="qtyBox">
+        <label>수량</label>
+        <div class="qty"><button id="minus" type="button" aria-label="수량 줄이기">−</button><output id="quantity">1</output><button id="plus" type="button" aria-label="수량 늘리기">+</button></div>
+        </div>
+      </div>
+
+      <label for="seat">좌석 번호 *</label>
+      <input id="seat" maxlength="4" placeholder="예: 24A" autocomplete="off" autocapitalize="characters">
+      <p class="desc" id="seatHelp">좌석 번호는 숫자와 영문으로 입력해 주세요.</p>
+
+      <label for="note">추가 요청 사항 (선택)</label>
+      <textarea id="note" maxlength="300" placeholder="예: 얼음은 빼주세요. 가능할 때 부탁드립니다."></textarea>
+
+      <button class="primary" id="reviewBtn">요청 내용 확인하기 →</button>
+      <button class="secondary" id="back1">← 서비스 다시 선택</button>
+    </section>
+
+    <!-- 3. 내용 확인 -->
+    <section id="p3" class="hidden">
+      <div class="kicker">REVIEW REQUEST</div>
+      <h2>요청 내용을 확인해 주세요</h2>
+      <p class="desc">좌석과 요청 항목이 정확한지 확인해 주세요.</p>
+      <div class="summary" id="review"></div>
+      <div class="alert" id="sendNote">요청을 보내시면 승무원에게 바로 전달됩니다.</div>
+      <button class="primary" id="register">요청 보내기 →</button>
+      <button class="secondary" id="back2">← 내용 수정하기</button>
+    </section>
+  </div>
+
+  <!-- 기내식 재료·알레르기 정보 -->
+  <dialog id="mealInfo" class="sheet" aria-labelledby="mealInfoName">
+    <img id="mealInfoImg" alt="">
+    <div class="sheet-body">
+      <span class="meal-tag" id="mealInfoTag"></span>
+      <h3 id="mealInfoName"></h3>
+      <div class="sheet-label">주요 재료</div>
+      <div class="chips" id="mealInfoIngredients"></div>
+      <div class="sheet-label">알레르기 유발 성분</div>
+      <div class="chips" id="mealInfoAllergens"></div>
+      <p class="desc sheet-note">※ 안내해 드리는 재료는 예시이며 실제와 다를 수 있습니다. 알레르기가 있으신 경우 승무원에게 꼭 확인해 주시기 바랍니다.</p>
+      <button type="button" class="primary" id="mealInfoPick">이 메뉴로 문의하기</button>
+      <button type="button" class="secondary" id="mealInfoClose">닫기</button>
+    </div>
+  </dialog>
+
+  <footer class="foot">
+    CABIN CARE · CAPSTONE PROTOTYPE<br>빠르고 정확한 기내 서비스 경험을 위한 콘셉트 시연
+    <div class="mode" id="modeTag"></div>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="api.js?v=4"></script>
+<script src="app.js?v=4"></script>
+</body>
+</html>
