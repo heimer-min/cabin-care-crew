@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>좌석 QR 만들기 | CABIN CARE</title>
+<!-- 좌석별 QR 인쇄용 페이지 (승무원·운영자용). 승객 화면에서는 링크하지 않는다. -->
+<style>
+:root{--n:#142f4e;--b:#295d88;--g:#c9aa73;--l:#dce5ed}
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f6;color:#1c2d40;font-family:system-ui,-apple-system,sans-serif}
+.panel{max-width:760px;margin:0 auto;padding:24px 20px 8px}
+h1{font-size:22px;margin:0 0 4px;color:var(--n)}
+.desc{font-size:13px;color:#68798b;line-height:1.7;margin:0 0 16px}
+.form{background:#fff;border:1px solid var(--l);border-radius:16px;padding:18px;display:grid;gap:14px}
+label{display:block;font-weight:750;font-size:13px;margin-bottom:6px}
+input,select,textarea{font:inherit;border:1px solid #ccd9e5;border-radius:10px;width:100%;padding:11px;font-size:14px;background:#fff}
+textarea{min-height:64px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hint{font-size:12px;color:#7a8a9b;margin-top:4px;line-height:1.6}
+.warn{background:#fff4dc;color:#8a6116;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.6}
+.btns{display:flex;gap:10px}
+button{font:inherit;cursor:pointer;border-radius:12px;padding:13px;font-weight:800;flex:1}
+.primary{background:var(--n);color:#fff;border:0}
+.secondary{background:#fff;color:var(--n);border:1px solid var(--l)}
+.summary{font-size:13px;color:var(--n);font-weight:700;margin:14px 0 0}
+.hidden{display:none}
+@media(max-width:520px){.row{grid-template-columns:1fr}}
+
+/* 인쇄 카드: A4 한 장에 3×4 = 12장 */
+.sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:0;max-width:760px;margin:16px auto 40px;background:#fff}
+.card{border:1px dashed #b8c2cc;padding:14px 10px 12px;text-align:center;break-inside:avoid;page-break-inside:avoid;height:92mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.brand{font-size:10px;font-weight:900;letter-spacing:.18em;color:var(--n)}
+.brand span{color:var(--g)}
+.card img{width:42mm;height:42mm;image-rendering:pixelated}
+.seat{font-size:30px;font-weight:900;color:var(--n);letter-spacing:-.02em;line-height:1}
+.how{font-size:10px;color:#4c5d70;line-height:1.5}
+.flight{font-size:9px;color:#8291a1}
+
+@media print{
+  @page{size:A4;margin:8mm}
+  body{background:#fff}
+  .panel{display:none}
+  .sheet{margin:0;max-width:none}
+}
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>좌석 QR 만들기</h1>
+  <p class="desc">좌석마다 승객 요청 페이지로 연결되는 QR 코드를 만들어 인쇄합니다. QR에는 <b>기체 번호와 좌석</b>만 들어가므로 비행기에 한 번 붙이면 매일 다른 편명으로 운항해도 그대로 쓸 수 있습니다(오늘의 편명은 승무원 앱의 '비행 시작'으로 연결). A4 한 장에 12장씩 인쇄되며 점선을 따라 자르면 됩니다.</p>
+
+  <div class="form">
+    <div>
+      <label for="site">승객 웹 주소</label>
+      <input id="site" placeholder="https://○○.netlify.app" autocomplete="off">
+      <div class="hint">배포한 사이트에서 이 페이지를 열면 자동으로 채워집니다.</div>
+      <div class="warn hidden" id="localWarn">⚠️ 지금 주소는 이 컴퓨터에서만 열리는 주소입니다. 다른 휴대폰에서 스캔하려면 Netlify에 배포한 주소를 넣어 주세요.</div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="tail">기체 번호</label>
+        <input id="tail" value="HL8250" maxlength="10" autocapitalize="characters" autocomplete="off">
+      </div>
+      <div>
+        <label for="mode">좌석 범위</label>
+        <select id="mode">
+          <option value="demo">시연용 기내 배치 전체 (비즈니스 1–6열, 일반석 10–48열)</option>
+          <option value="range">열 범위 + 좌석 문자</option>
+          <option value="list">좌석 직접 입력</option>
+        </select>
+      </div>
+    </div>
+    <div class="row hidden" id="rangeBox">
+      <div>
+        <label for="rows">열 번호</label>
+        <input id="rows" value="20-29" autocomplete="off">
+        <div class="hint">예: <b>20-29</b> 또는 <b>1-6, 10-12</b></div>
+      </div>
+      <div>
+        <label for="letters">좌석 문자</label>
+        <input id="letters" value="ABCDEFGHJK" autocapitalize="characters" autocomplete="off">
+        <div class="hint">예: <b>ABCDEFGHJK</b> (I는 보통 쓰지 않음)</div>
+      </div>
+    </div>
+    <div class="hidden" id="listBox">
+      <label for="list">좌석 목록</label>
+      <textarea id="list" placeholder="24A, 24B, 31C">24A, 24B, 31C</textarea>
+      <div class="hint">쉼표나 줄바꿈으로 구분합니다.</div>
+    </div>
+    <div class="btns">
+      <button class="secondary" id="make">미리보기</button>
+      <button class="primary" id="print">인쇄하기</button>
+    </div>
+  </div>
+  <p class="summary" id="summary"></p>
+</div>
+
+<div class="sheet" id="sheet"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const SEAT_RE = /^[1-9][0-9]{0,2}[A-Z]$/;
+// 앱의 lib/models/cabin_layout.dart 와 같은 시연용 배치
+const DEMO = [
+  { rows: [1, 6], letters: 'ACDFHK', skip: [] },
+  { rows: [10, 48], letters: 'ABCDEFGHJK', skip: [13] },
+];
+
+// 이 페이지가 있는 사이트 주소를 기본값으로
+const here = location.origin + location.pathname.replace(/qr\.html$/, '');
+$('#site').value = location.protocol.startsWith('http') ? here : '';
+const params = new URLSearchParams(location.search);
+if (params.get('tail')) $('#tail').value = params.get('tail');
+
+function checkLocal() {
+  let host = '';
+  try { host = new URL($('#site').value).hostname; } catch {}
+  $('#localWarn').classList.toggle('hidden', !/^(localhost|127\.|\[?::1\]?|$)/.test(host));
+}
+$('#site').oninput = checkLocal;
+checkLocal();
+
+$('#mode').onchange = () => {
+  $('#rangeBox').classList.toggle('hidden', $('#mode').value !== 'range');
+  $('#listBox').classList.toggle('hidden', $('#mode').value !== 'list');
+};
+
+function parseRows(text) {
+  const out = [];
+  for (const part of text.split(',')) {
+    const m = part.trim().match(/^(\d+)\s*(?:-\s*(\d+))?$/);
+    if (!m) continue;
+    const a = +m[1], b = +(m[2] || m[1]);
+    for (let r = Math.min(a, b); r <= Math.max(a, b) && r <= 999; r++) out.push(r);
+  }
+  return out;
+}
+
+function seats() {
+  const mode = $('#mode').value;
+  if (mode === 'list') {
+    return $('#list').value.toUpperCase().split(/[\s,]+/).filter(s => SEAT_RE.test(s));
+  }
+  const groups = mode === 'demo' ? DEMO
+    : [{ rows: null, list: parseRows($('#rows').value), letters: $('#letters').value.toUpperCase().replace(/[^A-Z]/g, ''), skip: [] }];
+  const out = [];
+  for (const g of groups) {
+    const rows = g.list || Array.from({ length: g.rows[1] - g.rows[0] + 1 }, (_, i) => g.rows[0] + i);
+    for (const r of rows) {
+      if (g.skip.includes(r)) continue;
+      for (const l of g.letters) out.push(r + l);
+    }
+  }
+  return [...new Set(out)];
+}
+
+function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+function render() {
+  const tail = $('#tail').value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
+  if (!tail) { alert('기체 번호를 입력해 주세요. 예: HL8250'); return false; }
+  $('#tail').value = tail;
+  let base = $('#site').value.trim();
+  if (base && !/^https?:\/\//.test(base)) base = 'https://' + base;
+  if (!base) { alert('승객 웹 주소를 입력해 주세요.'); return false; }
+  if (!base.endsWith('/')) base += '/';
+  const list = seats();
+  if (!list.length) { alert('만들 좌석이 없습니다. 좌석 범위를 확인해 주세요.'); return false; }
+  $('#sheet').innerHTML = list.map(seat => {
+    const url = `${base}?tail=${encodeURIComponent(tail)}&seat=${seat}`;
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    return `<div class="card">
+      <div class="brand">CABIN CARE <span>✦</span></div>
+      <img src="${qr.createDataURL(6, 2)}" alt="${seat} 좌석 QR 코드">
+      <div class="seat">${seat}</div>
+      <div class="how">휴대폰 카메라로 스캔하면<br>승무원에게 서비스를 요청할 수 있습니다.</div>
+      <div class="flight">${esc(tail)}</div>
+    </div>`;
+  }).join('');
+  $('#summary').textContent = `QR ${list.length}장 · A4 ${Math.ceil(list.length / 12)}쪽 · 예: ${base}?tail=${tail}&seat=${list[0]}`;
+  return true;
+}
+
+$('#make').onclick = render;
+$('#print').onclick = () => { if (render()) setTimeout(() => window.print(), 300); };
+</script>
+</body>
+</html>

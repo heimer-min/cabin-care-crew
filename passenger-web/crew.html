@@ -35,11 +35,11 @@
   <header class="hero">
     <div class="brand">CABIN CARE <span>✦</span>　<small>CREW BOARD</small></div>
     <h1>승무원 요청 보드</h1>
-    <p id="sub" style="margin:0">아이폰 승무원 앱 완성 전 테스트용 화면입니다.</p>
+    <p id="sub" style="margin:0">승무원 앱의 테스트·백업용 화면입니다.</p>
   </header>
   <div class="content">
     <div class="bar">
-      <label style="margin:0">편명</label><input id="flight" maxlength="10">
+      <label style="margin:0">기체 번호</label><input id="tail" maxlength="10" placeholder="예: HL8250" autocapitalize="characters">
       <label style="margin:0">이름</label><input id="me" maxlength="30" placeholder="담당 승무원">
       <label class="sound"><input type="checkbox" id="sound" style="width:auto" checked> 알림음</label>
     </div>
@@ -50,7 +50,7 @@
       <button data-f="done">완료 <span id="cDone"></span></button>
     </div>
     <div id="list"></div>
-    <button class="secondary" id="clear">이 편명의 시연 요청 전체 삭제</button>
+    <button class="secondary" id="clear">이 운항편의 시연 요청 전체 삭제</button>
   </div>
   <footer class="foot">CABIN CARE · CREW TEST BOARD<div class="mode" id="modeTag"></div></footer>
 </main>
@@ -63,9 +63,11 @@ const $ = s => document.querySelector(s);
 const API = window.CabinAPI, esc = API.esc;
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
-let flight = (new URLSearchParams(location.search).get('flight') || ls.get('crew-flight') || API.defaultFlight).toUpperCase();
+// 기체 번호로 지금 운항 중인 운항편을 찾아 그 요청을 보여준다 (비행 시작·종료는 승무원 앱에서)
+let tail = (new URLSearchParams(location.search).get('tail') || ls.get('crew-tail') || 'HL8250').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+let flightRow = null, unsubFlight = null;
 let filter = 'open', rows = [], fresh = new Set(), unsub = null;
-$('#flight').value = flight;
+$('#tail').value = tail;
 $('#me').value = ls.get('crew-name') || '';
 $('#modeTag').textContent = API.mode === 'server' ? '● 실시간 서버 연결됨' : '● 로컬 시연 모드 (같은 브라우저 탭끼리만 공유)';
 
@@ -103,12 +105,20 @@ function render() {
 }
 
 async function connect() {
-  if (unsub) unsub();
-  ls.set('crew-flight', flight);
-  $('#sub').textContent = `편명 ${flight}의 요청을 실시간으로 보여줍니다.`;
-  try { rows = await API.list(flight); } catch (e) { console.error(e); alert('요청 목록을 불러오지 못했습니다.'); rows = []; }
+  if (unsub) { unsub(); unsub = null; }
+  if (unsubFlight) unsubFlight();
+  ls.set('crew-tail', tail);
+  try { flightRow = await API.activeFlight(tail); } catch (e) { console.error(e); flightRow = null; }
+  unsubFlight = API.watchFlight(tail, connect); // 비행 시작·종료되면 다시 연결
+  if (!flightRow) {
+    $('#sub').textContent = `기체 ${tail}에 운항 중인 비행이 없습니다. 승무원 앱에서 비행을 시작해 주세요.`;
+    rows = []; render(); return;
+  }
+  const [, m, d] = flightRow.flight_date.split('-').map(Number);
+  $('#sub').textContent = `${flightRow.flight_no} · ${m}/${d} · 기체 ${tail}의 요청을 실시간으로 보여줍니다.`;
+  try { rows = await API.list(flightRow.id); } catch (e) { console.error(e); alert('요청 목록을 불러오지 못했습니다.'); rows = []; }
   render();
-  unsub = API.subscribe(flight, (t, n, o) => {
+  unsub = API.subscribe(flightRow.id, (t, n, o) => {
     if (t === 'INSERT') { rows = rows.filter(r => r.id !== n.id).concat(n); fresh.add(n.id); setTimeout(() => { fresh.delete(n.id); render(); }, 6000); beep(); }
     else if (t === 'UPDATE') rows = rows.map(r => r.id === n.id ? n : r);
     else if (t === 'DELETE') rows = rows.filter(r => r.id !== (o && o.id));
@@ -126,9 +136,9 @@ $('#list').onclick = async e => {
     if (row) { rows = rows.map(r => r.id === row.id ? row : r); render(); }
   } catch (err) { console.error(err); alert('상태를 바꾸지 못했습니다.'); b.disabled = false; }
 };
-$('#flight').onchange = () => { flight = ($('#flight').value.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'DEMO'); $('#flight').value = flight; connect(); };
+$('#tail').onchange = () => { tail = ($('#tail').value.toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'HL8250'); $('#tail').value = tail; connect(); };
 $('#me').onchange = () => ls.set('crew-name', $('#me').value.trim());
-$('#clear').onclick = async () => { if (confirm(`편명 ${flight}의 요청을 모두 삭제할까요?`)) { await API.clearFlight(flight); rows = []; render(); } };
+$('#clear').onclick = async () => { if (flightRow && confirm(`${flightRow.id}의 요청을 모두 삭제할까요?`)) { await API.clearFlight(flightRow.id); rows = []; render(); } };
 setInterval(render, 30000); // '몇 분 전' 갱신
 connect();
 </script>

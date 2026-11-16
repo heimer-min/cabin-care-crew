@@ -32,17 +32,36 @@ const SEAT_RE = /^[1-9][0-9]{0,2}[A-Z]$/;
 // 수량을 고르는 서비스 (문의 성격의 서비스는 수량 없음)
 const HAS_QTY = ['drink', 'comfort'];
 
-// ---------- QR 파라미터: ?flight=KE123&seat=24A ----------
+// ---------- QR 파라미터: ?tail=HL8250&seat=45A ----------
+// 좌석 QR에는 실제 비행기(기체 번호)와 좌석만 들어 있다. 오늘 어떤 편명으로 운항하는지는
+// 승무원이 앱에서 '비행 시작'을 누를 때 서버에 연결되고, 웹은 그 운항편을 찾아 쓴다.
 const params = new URLSearchParams(location.search);
-const FLIGHT = (params.get('flight') || API.defaultFlight).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'DEMO';
+const TAIL = (params.get('tail') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
 const qrSeat = (params.get('seat') || '').toUpperCase().replace(/\s/g, '');
 if (SEAT_RE.test(qrSeat)) {
   $('#seat').value = qrSeat;
   $('#seatHelp').textContent = 'QR 코드로 좌석이 자동 입력되었습니다. 다르면 수정해 주세요.';
 }
-const chip = $('#seatChip');
-chip.textContent = `✈ ${FLIGHT}${SEAT_RE.test(qrSeat) ? ' · 좌석 ' + qrSeat : ''}`;
-chip.classList.remove('hidden');
+let FLIGHT_ROW = null; // 지금 운항 중인 운항편 {id: 'KE901-20261112', flight_no, flight_date, tail_no, status}
+let flightChecked = false; // 서버에 한 번 확인했는지
+
+function flightDateText(f) {
+  const [, m, d] = (f.flight_date || '').split('-').map(Number);
+  return m ? `${m}월 ${d}일` : '';
+}
+function renderFlight() {
+  const chip = $('#seatChip');
+  const seat = SEAT_RE.test(qrSeat) ? ' · 좌석 ' + qrSeat : '';
+  chip.textContent = FLIGHT_ROW ? `✈ ${FLIGHT_ROW.flight_no} · ${flightDateText(FLIGHT_ROW)}${seat}`
+    : flightChecked ? `✈${seat ? seat.replace(' · ', ' ') : ' 좌석 미지정'}` : `✈ 운항 정보 확인 중${seat}`;
+  chip.classList.remove('hidden');
+  const off = !FLIGHT_ROW;
+  $('#tiles').classList.toggle('off', off);
+  $('#noFlight').classList.toggle('hidden', !off || !flightChecked);
+  $('#noFlightText').textContent = !TAIL
+    ? '좌석의 QR 코드를 다시 스캔해 주세요.'
+    : '현재 운항 중인 항공편이 없습니다. 승무원이 비행을 시작하면 바로 요청하실 수 있습니다.';
+}
 
 $('#modeTag').textContent = API.mode === 'server' ? '● 실시간 서버 연결됨' : '● 로컬 시연 모드 (서버 미설정)';
 if (API.mode !== 'server') $('#sendNote').textContent = '서버가 설정되지 않아 이 브라우저 안에서만 공유되는 시연 모드입니다.';
@@ -69,7 +88,7 @@ function show(n) {
 }
 
 $('#tiles').onclick = e => {
-  const b = e.target.closest('[data-type]'); if (!b) return;
+  const b = e.target.closest('[data-type]'); if (!b || !FLIGHT_ROW) return;
   type = SERVICES.find(d => d[0] === b.dataset.type);
   opt = ''; mealChoice = ''; qty = 1;
   selectMeal(-1);
@@ -123,7 +142,8 @@ $('#back1').onclick = () => show(1);
 $('#back2').onclick = () => show(2);
 
 function receiptText(r) {
-  return `편명: ${r.flight}\n좌석 번호: ${r.seat}\n서비스: ${r.category_label}\n요청 항목: ${r.item}` +
+  const f = FLIGHT_ROW || { flight_no: r.flight };
+  return `편명: ${f.flight_no}${FLIGHT_ROW ? ' (' + flightDateText(FLIGHT_ROW) + ')' : ''}\n좌석 번호: ${r.seat}\n서비스: ${r.category_label}\n요청 항목: ${r.item}` +
     (r.meal ? `\n선택 메뉴: ${r.meal}` : '') + (HAS_QTY.includes(r.category) ? `\n수량: ${r.quantity}` : '') +
     `\n추가 요청: ${r.note || '없음'}`;
 }
@@ -135,7 +155,7 @@ $('#reviewBtn').onclick = () => {
   if (!SEAT_RE.test(seat)) { alert('좌석 번호를 확인해 주세요. 예: 24A'); $('#seat').focus(); return; }
   $('#seat').value = seat;
   draft = {
-    flight: FLIGHT, seat, category: type[0], category_label: type[2], item: opt,
+    tail_no: TAIL, seat, category: type[0], category_label: type[2], item: opt,
     meal: type[0] === 'meal' ? mealChoice : null, quantity: HAS_QTY.includes(type[0]) ? qty : 1, note: $('#note').value.trim() || null,
   };
   $('#review').textContent = receiptText(draft);
@@ -160,7 +180,14 @@ $('#register').onclick = async () => {
     sentTimer = setTimeout(() => { $('#sentBanner').classList.add('hidden'); justSentId = null; renderMine(); }, 6000);
   } catch (err) {
     console.error(err);
-    alert('요청을 보내지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.\n급한 요청은 승무원 호출 버튼을 이용해 주세요.');
+    if (String(err && err.message).includes('NO_ACTIVE_FLIGHT')) {
+      // 그 사이 비행이 종료됨
+      await loadFlight();
+      alert('운항 중인 항공편이 없어 요청을 보낼 수 없습니다.\n급한 요청은 승무원 호출 버튼을 이용해 주세요.');
+      show(1);
+    } else {
+      alert('요청을 보내지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.\n급한 요청은 승무원 호출 버튼을 이용해 주세요.');
+    }
   } finally {
     btn.disabled = false; btn.textContent = '요청 보내기 →';
   }
@@ -172,7 +199,8 @@ function resetForm() {
 }
 
 // ---------- 내 요청 (실시간 상태) ----------
-const MY_KEY = 'cabin-care-my-ids:' + FLIGHT;
+// 이 기기에서 보낸 요청 id — 운항편마다 따로 보관
+let MY_KEY = 'cabin-care-my-ids:none';
 let myRows = [];
 function myIds() { try { return JSON.parse(localStorage.getItem(MY_KEY) || '[]'); } catch { return []; } }
 function saveMyId(id) { try { localStorage.setItem(MY_KEY, JSON.stringify([id, ...myIds()].slice(0, 20))); } catch {} }
@@ -256,8 +284,33 @@ function onChange(t, n, o) {
   if (prev && prev.status !== n.status && navigator.vibrate) navigator.vibrate(150);
 }
 
-(async () => {
-  try { myRows = await API.getMany(myIds()); } catch (e) { console.error(e); }
+// ---------- 시작: 기체 번호로 운항 중인 운항편 찾기 ----------
+let unsubRequests = null;
+async function loadFlight() {
+  let f = null;
+  if (TAIL) {
+    try { f = await API.activeFlight(TAIL); } catch (e) { console.error(e); }
+  }
+  const changed = (f && f.id) !== (FLIGHT_ROW && FLIGHT_ROW.id);
+  FLIGHT_ROW = f;
+  flightChecked = true;
+  renderFlight();
+  if (!changed) return;
+  // 운항편이 바뀌면 내 요청 목록·실시간 구독도 그 운항편으로
+  if (unsubRequests) { unsubRequests(); unsubRequests = null; }
+  MY_KEY = 'cabin-care-my-ids:' + (f ? f.id : 'none');
+  myRows = [];
+  if (f) {
+    try { myRows = await API.getMany(myIds()); } catch (e) { console.error(e); }
+    unsubRequests = API.subscribe(f.id, onChange);
+  }
   renderMine();
-  API.subscribe(FLIGHT, onChange);
+}
+$('#retryFlight').onclick = loadFlight;
+
+(async () => {
+  renderFlight();
+  await loadFlight();
+  // 승무원이 비행을 시작·종료하면 바로 반영
+  if (TAIL) API.watchFlight(TAIL, loadFlight);
 })();

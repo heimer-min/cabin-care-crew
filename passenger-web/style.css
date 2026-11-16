@@ -92,6 +92,9 @@ textarea{min-height:95px;resize:vertical}
 .sent small{display:block;font-weight:500;font-size:12px;margin-top:2px}
 /* 강조 배경만 양옆으로 넓히고 글자 위치는 다른 줄과 같게 */
 .my-item.just{background:#fff8e9;border-radius:10px;margin:0 -8px;padding-left:8px;padding-right:8px;border-bottom-color:transparent}
+/* 운항 중인 비행이 없을 때 서비스 타일 비활성 */
+.grid.off{opacity:.4;pointer-events:none}
+#noFlight{margin:0 0 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .my-head{display:flex;justify-content:space-between;align-items:center}
 .my-head .link-btn{color:#68798b}
 .my-more{overflow:hidden;max-height:0;transition:max-height .35s ease}

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#142f4e">
 <title>CABIN CARE | 기내 서비스 요청</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main class="app">
@@ -38,6 +38,7 @@
       <div class="kicker">SELECT SERVICE</div>
       <h2>무엇을 도와드릴까요?</h2>
       <p class="desc">필요한 서비스를 선택해 주세요.</p>
+      <div class="alert hidden" id="noFlight" role="status"><span id="noFlightText"></span><button type="button" class="link-btn" id="retryFlight">다시 확인</button></div>
       <div class="grid" id="tiles"></div>
       <div class="alert">⚠️ <b>긴급한 상황인가요?</b><br>응급상황이나 심한 알레르기 반응은 이 화면 대신 <b>즉시 승무원 호출 버튼</b>을 사용해 주세요.</div>
     </section>
@@ -111,7 +112,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="api.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="api.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

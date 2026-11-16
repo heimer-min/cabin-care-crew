@@ -13,9 +13,23 @@
     const ok = ({ data, error }) => { if (error) throw error; return data; };
     return {
       mode: 'server',
+      // 요청 등록: tail_no 만 보내면 서버가 그 기체의 운항 중인 운항편(flight_uid·flight)을 붙인다
       async create(r) { return ok(await db.from(TABLE).insert(r).select().single()); },
-      async list(flight) {
-        return ok(await db.from(TABLE).select('*').eq('flight', flight)
+      // 기체 번호로 지금 운항 중인 운항편 (없으면 null)
+      async activeFlight(tail) {
+        const rows = ok(await db.from('flights').select('*').eq('tail_no', tail).eq('status', 'active').limit(1));
+        return rows[0] || null;
+      },
+      // 그 기체의 비행 시작·종료를 실시간으로 알림
+      watchFlight(tail, onChange) {
+        const ch = db.channel('flights-' + tail + '-' + Math.random().toString(36).slice(2))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'flights', filter: 'tail_no=eq.' + tail }, () => onChange())
+          .subscribe();
+        return () => db.removeChannel(ch);
+      },
+      // 운항편(flight_uid)의 요청 목록
+      async list(flightUid) {
+        return ok(await db.from(TABLE).select('*').eq('flight_uid', flightUid)
           .order('created_at', { ascending: false }).limit(200));
       },
       async getMany(ids) {
@@ -32,12 +46,12 @@
       async cancel(id) {
         return ok(await db.from(TABLE).delete().eq('id', id).eq('status', 'pending').select()).length > 0;
       },
-      async clearFlight(flight) { ok(await db.from(TABLE).delete().eq('flight', flight)); },
-      // onChange(eventType, newRow, oldRow)
-      subscribe(flight, onChange) {
-        const ch = db.channel('requests-' + flight + '-' + Math.random().toString(36).slice(2))
+      async clearFlight(flightUid) { ok(await db.from(TABLE).delete().eq('flight_uid', flightUid)); },
+      // 운항편 요청의 변경을 실시간으로. onChange(eventType, newRow, oldRow)
+      subscribe(flightUid, onChange) {
+        const ch = db.channel('requests-' + flightUid + '-' + Math.random().toString(36).slice(2))
           .on('postgres_changes',
-            { event: '*', schema: 'public', table: TABLE, filter: 'flight=eq.' + flight },
+            { event: '*', schema: 'public', table: TABLE, filter: 'flight_uid=eq.' + flightUid },
             p => onChange(p.eventType, p.new, p.old))
           .subscribe();
         return () => db.removeChannel(ch);
@@ -59,12 +73,19 @@
       mode: 'local',
       async create(r) {
         const now = new Date().toISOString();
-        const row = { id: crypto.randomUUID(), created_at: now, updated_at: now, status: 'pending', handled_by: null, ...r };
+        const f = await this.activeFlight(r.tail_no);
+        const row = { id: crypto.randomUUID(), created_at: now, updated_at: now, status: 'pending', handled_by: null, ...r, flight: f.flight_no, flight_uid: f.id };
         const v = load(); v.unshift(row); save(v);
         fire('INSERT', row); emit('INSERT', row);
         return row;
       },
-      async list(flight) { return load().filter(r => r.flight === flight); },
+      // 로컬 시연 모드에는 운항편이 없으므로 기체마다 'DEMO' 운항편이 항상 운항 중인 것으로 본다
+      async activeFlight(tail) {
+        const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+        return { id: 'DEMO-' + ymd, flight_no: 'DEMO', flight_date: d.toISOString().slice(0, 10), tail_no: tail, status: 'active' };
+      },
+      watchFlight() { return () => {}; },
+      async list(uid) { return load().filter(r => r.flight_uid === uid); },
       async getMany(ids) { return load().filter(r => ids.includes(r.id)); },
       async setStatus(id, status, handledBy) {
         const v = load(); const r = v.find(x => x.id === id); if (!r) return null;
@@ -80,9 +101,9 @@
         await this.remove(id);
         return true;
       },
-      async clearFlight(flight) { const all = load(); save(all.filter(x => x.flight !== flight)); all.filter(x => x.flight === flight).forEach(o => { fire('DELETE', null, o); emit('DELETE', null, o); }); },
-      subscribe(flight, onChange) {
-        const f = (t, n, o) => { const r = n || o; if (r && r.flight === flight) onChange(t, n, o); };
+      async clearFlight(uid) { const all = load(); save(all.filter(x => x.flight_uid !== uid)); all.filter(x => x.flight_uid === uid).forEach(o => { fire('DELETE', null, o); emit('DELETE', null, o); }); },
+      subscribe(uid, onChange) {
+        const f = (t, n, o) => { const r = n || o; if (r && r.flight_uid === uid) onChange(t, n, o); };
         listeners.add(f);
         return () => listeners.delete(f);
       },
