@@ -193,13 +193,59 @@ class _BoardScreenState extends State<BoardScreen> {
                 ],
               ]),
             ),
+            const SizedBox(height: 10),
+            _flightPill(context),
           ]),
         ),
       ),
     );
   }
 
-  Widget _empty() => ListView(children: [
+  /// 기체 번호 + 운항 상태 (누르면 설정)
+  Widget _flightPill(BuildContext context) {
+    final active = store.flightActive;
+    final ended = store.flightInfo != null && !active;
+    final (dot, text) = active
+        ? (Colors.greenAccent.shade400, '${store.tailNo} · 운항 중')
+        : ended
+            ? (Colors.white54, '${store.tailNo} · 비행 종료됨')
+            : (const Color(0xFFFFB74D), '${store.tailNo} · 비행 시작 전 — 설정에서 비행 시작');
+    return GestureDetector(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => SettingsScreen(store: store), fullscreenDialog: true),
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(text,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _empty() {
+    if (!store.flightActive && _filter != BoardFilter.done) {
+      return ListView(children: const [
+        SizedBox(height: 120),
+        Icon(Icons.flight_takeoff_rounded, size: 56, color: Colors.black38),
+        SizedBox(height: 12),
+        Text('비행 시작 전입니다', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        SizedBox(height: 6),
+        Text('설정(⚙️)에서 기체 번호·편명·출발일을 넣고\n비행 시작을 누르면 승객 요청을 받을 수 있습니다.',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+      ]);
+    }
+    return _emptyList();
+  }
+
+  Widget _emptyList() => ListView(children: [
         const SizedBox(height: 120),
         Icon(_filter == BoardFilter.done ? Icons.check_circle_outline : Icons.inbox_outlined,
             size: 56, color: Colors.black38),

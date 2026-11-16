@@ -2,6 +2,7 @@ import 'package:supabase/supabase.dart';
 
 import '../config.dart';
 import '../models/cabin_request.dart';
+import '../models/flight.dart';
 
 enum ChangeType { insert, update, delete }
 
@@ -11,17 +12,45 @@ class RequestRepository {
 
   final SupabaseClient _db;
 
-  /// 편명 + 기간(운항일 0시 ~ 다음 날 끝)의 요청. 같은 편명은 매일 운항하므로 날짜로 구분한다.
-  Future<List<CabinRequest>> list(String flight, {required DateTime from, required DateTime until}) async {
+  /// 운항편(예: KE901-20261112)의 요청
+  Future<List<CabinRequest>> list(String flightUid) async {
     final rows = await _db
         .from('requests')
         .select()
-        .eq('flight', flight)
-        .gte('created_at', from.toUtc().toIso8601String())
-        .lt('created_at', until.toUtc().toIso8601String())
+        .eq('flight_uid', flightUid)
         .order('created_at', ascending: false)
         .limit(200);
     return rows.map(CabinRequest.fromJson).toList();
+  }
+
+  // ---------- 운항편 ----------
+
+  Future<Flight?> getFlight(String id) async {
+    final rows = await _db.from('flights').select().eq('id', id);
+    return rows.isEmpty ? null : Flight.fromJson(rows.first);
+  }
+
+  /// 비행 시작 (이미 같은 운항편이면 합류). 그 기체에서 다른 운항편이 운항 중이면
+  /// [FlightBusy] 를 던진다 → [replace] = true 로 다시 부르면 그 운항편을 종료하고 시작.
+  Future<Flight> startFlight(String flightNo, DateTime date, String tailNo, {bool replace = false}) async {
+    try {
+      final row = await _db.rpc('start_flight', params: {
+        'p_flight_no': flightNo,
+        'p_flight_date': '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+        'p_tail_no': tailNo,
+        'p_replace': replace,
+      });
+      return Flight.fromJson(Map<String, dynamic>.from(row as Map));
+    } on PostgrestException catch (e) {
+      final m = RegExp(r'TAIL_BUSY:(\S+)').firstMatch(e.message);
+      if (m != null) throw FlightBusy(m.group(1)!);
+      rethrow;
+    }
+  }
+
+  Future<Flight?> endFlight(String id) async {
+    final row = await _db.rpc('end_flight', params: {'p_id': id});
+    return row == null ? null : Flight.fromJson(Map<String, dynamic>.from(row as Map));
   }
 
   Future<CabinRequest?> get(String id) async {
@@ -42,20 +71,30 @@ class RequestRepository {
     return rows.isEmpty ? null : CabinRequest.fromJson(rows.first);
   }
 
-  /// 해당 편명의 변경을 실시간으로 구독합니다.
+  /// 운항편 요청의 변경과 운항편 자체(시작·종료)를 실시간으로 구독합니다.
   /// [onStatus] 는 true(구독됨) / false(끊김·오류)
   RealtimeChannel subscribe({
-    required String flight,
+    required String flightUid,
     required void Function(ChangeType type, CabinRequest? row, String? oldId) onChange,
+    required void Function(Flight flight) onFlight,
     required void Function(bool live) onStatus,
   }) {
-    final channel = _db.channel('crew-$flight-${DateTime.now().millisecondsSinceEpoch}');
+    final channel = _db.channel('crew-$flightUid-${DateTime.now().millisecondsSinceEpoch}');
     channel
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
+          table: 'flights',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'id', value: flightUid),
+          callback: (p) {
+            if (p.newRecord.isNotEmpty) onFlight(Flight.fromJson(p.newRecord));
+          },
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
           table: 'requests',
-          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'flight', value: flight),
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'flight_uid', value: flightUid),
           callback: (p) {
             switch (p.eventType) {
               case PostgresChangeEvent.insert:
@@ -109,6 +148,12 @@ class RequestRepository {
   }
 
   Future<void> trackCrew(RealtimeChannel channel, CrewMember me) => channel.track(me.toPayload());
+}
+
+/// 비행 시작 시 그 기체에서 다른 운항편이 이미 운항 중
+class FlightBusy implements Exception {
+  const FlightBusy(this.currentId);
+  final String currentId;
 }
 
 /// 배치 현황에 보이는 승무원 한 명

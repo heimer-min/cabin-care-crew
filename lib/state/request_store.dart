@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../config.dart';
 import '../models/cabin_request.dart';
+import '../models/flight.dart';
 import '../services/alerts.dart';
 import '../services/request_repository.dart';
 
@@ -29,6 +30,7 @@ const reminderMinutes = [5, 10];
 class RequestStore extends ChangeNotifier {
   RequestStore(this._prefs, {RequestRepository? repository}) : _repo = repository ?? RequestRepository() {
     flight = _prefs.getString('flight') ?? AppConfig.defaultFlight;
+    tailNo = _prefs.getString('tailNo') ?? AppConfig.defaultTail;
     crewName = _prefs.getString('crewName') ?? '';
     soundOn = _prefs.getBool('soundOn') ?? true;
     keepAwake = _prefs.getBool('keepAwake') ?? true;
@@ -39,7 +41,7 @@ class RequestStore extends ChangeNotifier {
     _loadDoneCleared();
   }
 
-  /// 저장된 운항일. 없거나 이틀 이상 지난 날짜면 오늘 (밤샘 비행은 전날 날짜를 그대로 둔다)
+  /// 저장된 출발일. 없거나 이틀 이상 지난 날짜면 오늘 (밤샘 비행은 전날 날짜를 그대로 둔다)
   DateTime _loadFlightDate() {
     final today = _dateOnly(DateTime.now());
     final saved = DateTime.tryParse(_prefs.getString('flightDate') ?? '');
@@ -60,7 +62,8 @@ class RequestStore extends ChangeNotifier {
   final RequestRepository _repo;
 
   // 설정
-  late String flight;
+  late String flight; // 편명 (예: KE901)
+  late String tailNo; // 기체 번호 (예: HL8250) — 좌석 QR에 들어 있는 값
   late String crewName;
   late bool soundOn;
   late bool keepAwake;
@@ -68,14 +71,19 @@ class RequestStore extends ChangeNotifier {
   int? zoneTo; // 담당 구역 끝 열 (null = 끝까지)
   DateTime? _doneClearedAt; // 이 시각까지 완료된 요청은 '완료' 목록에서 숨김 (이 폰에서만)
   late final String deviceId; // 배치 현황에서 이 기기를 구별하는 값
-  /// 운항일 — 같은 편명(KE901 등)은 매일 운항하므로, 이 날 0시부터 다음 날 끝까지의 요청만 본다
+  /// 출발일 — 같은 편명은 매일 운항하므로 '편명 + 출발일'이 운항편 하나다.
   late DateTime flightDate;
-  DateTime get _windowEnd => flightDate.add(const Duration(days: 2));
-  bool _inWindow(CabinRequest r) => !r.createdAt.isBefore(flightDate) && r.createdAt.isBefore(_windowEnd);
-  String get _dateKey =>
-      '${flightDate.year}${flightDate.month.toString().padLeft(2, '0')}${flightDate.day.toString().padLeft(2, '0')}';
 
-  /// 헤더 표시용 (예: 11/11)
+  /// 운항편 id (예: KE901-20261112). 요청 목록·실시간 구독·배치 현황 모두 이 값 기준
+  String get flightUid => Flight.idOf(flight, flightDate);
+
+  /// 서버의 운항편 정보 (비행 시작 전이면 null)
+  Flight? flightInfo;
+
+  /// 이 운항편이 지금 운항 중인지 (비행 시작됨 → 승객이 요청 가능)
+  bool get flightActive => flightInfo != null && flightInfo!.active;
+
+  /// 헤더 표시용 (예: 11/12)
   String get flightDateLabel => '${flightDate.month}/${flightDate.day}';
 
   // 상태
@@ -126,16 +134,21 @@ class RequestStore extends ChangeNotifier {
 
     final gen = ++_generation; // 이전 채널에서 늦게 도착한 알림은 무시
     _channel = _repo.subscribe(
-      flight: flight,
+      flightUid: flightUid,
       onChange: (type, row, oldId) {
         if (gen == _generation) _apply(type, row, oldId);
+      },
+      onFlight: (f) {
+        if (gen != _generation) return;
+        flightInfo = f; // 다른 승무원이 비행을 시작·종료함
+        notifyListeners();
       },
       onStatus: (live) {
         if (gen == _generation) _liveChanged(live);
       },
     );
     _crewChannel = _repo.joinCrew(
-      flight: '$flight-$_dateKey', // 같은 편명이라도 날짜가 다르면 다른 비행
+      flight: flightUid, // 같은 운항편으로 시작한 승무원끼리
       deviceId: deviceId,
       onSync: (members) {
         if (gen != _generation) return;
@@ -162,7 +175,8 @@ class RequestStore extends ChangeNotifier {
 
   Future<void> reload() async {
     try {
-      final rows = await _repo.list(flight, from: flightDate, until: _windowEnd);
+      flightInfo = await _repo.getFlight(flightUid);
+      final rows = await _repo.list(flightUid);
       final known = _requests.map((r) => r.id).toSet();
       // 끊긴 동안 들어온 요청은 다시 받을 때 NEW 로 표시
       final missed = _loadedOnce
@@ -197,7 +211,7 @@ class RequestStore extends ChangeNotifier {
   void _apply(ChangeType type, CabinRequest? row, String? oldId) {
     switch (type) {
       case ChangeType.insert:
-        if (row == null || row.flight != flight || !_inWindow(row) || _requests.any((r) => r.id == row.id)) return;
+        if (row == null || row.flightUid != flightUid || _requests.any((r) => r.id == row.id)) return;
         _requests = [row, ..._requests];
         _reminded[row.id] = 0;
         if (inZone(row)) {
@@ -205,13 +219,13 @@ class RequestStore extends ChangeNotifier {
           Alerts.newRequest(row, sound: soundOn);
         }
       case ChangeType.update:
-        if (row == null || row.flight != flight || !_inWindow(row)) return;
+        if (row == null || row.flightUid != flightUid) return;
         final i = _requests.indexWhere((r) => r.id == row.id);
         _requests = [..._requests];
         i >= 0 ? _requests[i] = row : _requests.insert(0, row);
         if (row.status != RequestStatus.pending) freshIds.remove(row.id); // 다른 승무원이 맡음
       case ChangeType.delete:
-        // 삭제 이벤트는 모든 편명에서 오므로 내 목록에 있는 것만 처리
+        // 삭제 이벤트는 모든 운항편에서 오므로 내 목록에 있는 것만 처리
         final gone = _requests.where((r) => r.id == oldId).firstOrNull;
         if (gone == null) return;
         _requests = _requests.where((r) => r.id != oldId).toList();
@@ -232,7 +246,7 @@ class RequestStore extends ChangeNotifier {
         .catchError((_) => ChannelResponse.error);
   }
 
-  /// 서비스 대응 횟수 집계용 — 구역과 상관없이 이 편의 모든 요청
+  /// 서비스 대응 횟수 집계용 — 구역과 상관없이 이 운항편의 모든 요청
   List<CabinRequest> get allRequests => _requests;
 
   /// 카드를 눌러 확인 → NEW 표시 해제
@@ -353,27 +367,43 @@ class RequestStore extends ChangeNotifier {
     final done = _requests.where((r) => r.status == RequestStatus.done);
     if (done.isEmpty) return;
     _doneClearedAt = done.map((r) => r.updatedAt).reduce((a, b) => a.isAfter(b) ? a : b);
-    await _prefs.setString('doneClearedAt:$flight', _doneClearedAt!.toUtc().toIso8601String());
+    await _prefs.setString('doneClearedAt:$flightUid', _doneClearedAt!.toUtc().toIso8601String());
     notifyListeners();
   }
 
   void _loadDoneCleared() {
-    final s = _prefs.getString('doneClearedAt:$flight');
+    final s = _prefs.getString('doneClearedAt:$flightUid');
     _doneClearedAt = s == null ? null : DateTime.tryParse(s)?.toLocal();
   }
 
   // ---------- 설정 ----------
 
-  /// 편명·운항일 변경 → 목록과 구독을 새로 시작
-  Future<void> changeFlight(String value, {DateTime? date}) async {
-    final cleaned = value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-    final next = cleaned.isEmpty ? AppConfig.defaultFlight : cleaned.substring(0, cleaned.length.clamp(0, 10));
+  static String cleanFlightNo(String v) {
+    final c = v.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    return c.substring(0, c.length.clamp(0, 10));
+  }
+
+  static String cleanTailNo(String v) {
+    final c = v.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9-]'), '');
+    return c.substring(0, c.length.clamp(0, 10));
+  }
+
+  /// 편명·출발일·기체 번호 변경 → 목록과 구독을 새 운항편으로 다시 시작
+  Future<void> changeFlight(String value, {DateTime? date, String? tail}) async {
+    final cleaned = cleanFlightNo(value);
+    final next = cleaned.isEmpty ? AppConfig.defaultFlight : cleaned;
     final nextDate = _dateOnly(date ?? flightDate);
+    final nextTail = tail == null ? tailNo : (cleanTailNo(tail).isEmpty ? AppConfig.defaultTail : cleanTailNo(tail));
+    if (nextTail != tailNo) {
+      tailNo = nextTail;
+      await _prefs.setString('tailNo', tailNo);
+    }
     if (next == flight && nextDate == flightDate) return;
     flight = next;
     flightDate = nextDate;
     await _prefs.setString('flight', flight);
     await _prefs.setString('flightDate', flightDate.toIso8601String());
+    flightInfo = null;
     _requests = [];
     crew = const [];
     freshIds.clear();
@@ -381,6 +411,32 @@ class RequestStore extends ChangeNotifier {
     _loadedOnce = false;
     _loadDoneCleared();
     await connect();
+  }
+
+  // ---------- 비행 시작·종료 ----------
+
+  /// 비행 시작 (같은 운항편이 이미 시작돼 있으면 합류). 성공하면 null, 실패하면 안내 문구.
+  /// 그 기체에서 다른 운항편이 운항 중이면 [FlightBusy] 를 그대로 던진다 → 화면에서 확인 후 replace: true.
+  Future<String?> startFlight({bool replace = false}) async {
+    try {
+      flightInfo = await _repo.startFlight(flight, flightDate, tailNo, replace: replace);
+      notifyListeners();
+      return null;
+    } on FlightBusy {
+      rethrow;
+    } catch (_) {
+      return '비행을 시작하지 못했습니다. 기체 번호·편명을 확인하고 다시 시도해 주세요.';
+    }
+  }
+
+  Future<String?> endFlight() async {
+    try {
+      flightInfo = await _repo.endFlight(flightUid);
+      notifyListeners();
+      return null;
+    } catch (_) {
+      return '비행을 종료하지 못했습니다. 다시 시도해 주세요.';
+    }
   }
 
   /// [from]–[to] 구역이 지금 접속한 다른 승무원의 구역과 겹치면 그 승무원들. 둘 다 null(전체 좌석)이면 검사 안 함.

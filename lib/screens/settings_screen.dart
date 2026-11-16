@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../config.dart';
-import '../services/request_repository.dart' show CrewMember;
+import '../models/flight.dart';
+import '../services/request_repository.dart' show CrewMember, FlightBusy;
 import '../state/request_store.dart';
 import '../widgets/connection_badge.dart';
 import 'seat_map_screen.dart';
@@ -16,14 +17,17 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late final _flight = TextEditingController(text: widget.store.flight);
+  late final _tail = TextEditingController(text: widget.store.tailNo);
   late final _name = TextEditingController(text: widget.store.crewName);
   late final _zoneFrom = TextEditingController(text: widget.store.zoneFrom?.toString() ?? '');
   late final _zoneTo = TextEditingController(text: widget.store.zoneTo?.toString() ?? '');
   late DateTime _date = widget.store.flightDate;
+  bool _flightBusy = false; // 비행 시작·종료 처리 중
 
   @override
   void dispose() {
     _flight.dispose();
+    _tail.dispose();
     _name.dispose();
     _zoneFrom.dispose();
     _zoneTo.dispose();
@@ -35,8 +39,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!await _zoneOk()) return;
     await store.setCrewName(_name.text);
     await store.setZone(_row(_zoneFrom.text), _row(_zoneTo.text));
-    await store.changeFlight(_flight.text, date: _date);
+    await store.changeFlight(_flight.text, date: _date, tail: _tail.text);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  /// 입력한 기체·편명·출발일로 비행 시작 (같은 운항편이 이미 시작돼 있으면 합류)
+  Future<void> _start() async {
+    final store = widget.store;
+    if (RequestStore.cleanFlightNo(_flight.text).length < 2 || RequestStore.cleanTailNo(_tail.text).length < 2) {
+      _toast('기체 번호와 편명을 입력해 주세요. 예: HL8250, KE901');
+      return;
+    }
+    setState(() => _flightBusy = true);
+    await store.changeFlight(_flight.text, date: _date, tail: _tail.text);
+    String? error;
+    try {
+      error = await store.startFlight();
+    } on FlightBusy catch (busy) {
+      // 이 기체에서 다른 운항편이 운항 중 → 확인 후 그 비행을 종료하고 시작
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('기체가 다른 비행에 연결돼 있습니다'),
+          content: Text('${store.tailNo}은(는) 지금 ${busy.currentId} 운항 중입니다.\n그 비행을 종료하고 ${store.flightUid}을(를) 시작할까요?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('종료하고 시작')),
+          ],
+        ),
+      );
+      error = ok == true ? await store.startFlight(replace: true) : '비행을 시작하지 않았습니다.';
+    }
+    if (!mounted) return;
+    setState(() => _flightBusy = false);
+    _toast(error ?? '${store.flightUid} 비행을 시작했습니다. 이제 승객 요청을 받을 수 있습니다.');
+  }
+
+  Future<void> _end() async {
+    final store = widget.store;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('비행을 종료할까요?'),
+        content: Text('${store.flightUid} 비행을 종료하면 승객이 더 이상 요청을 보낼 수 없습니다.\n받은 요청 목록은 그대로 남습니다.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('비행 종료')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _flightBusy = true);
+    final error = await store.endFlight();
+    if (!mounted) return;
+    setState(() => _flightBusy = false);
+    _toast(error ?? '비행을 종료했습니다.');
+  }
+
+  void _toast(String msg) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+
+  /// 입력칸이 지금 연결된 운항편과 같은지 (다르면 '비행 시작'으로 새 운항편)
+  bool _formMatches(RequestStore store) =>
+      RequestStore.cleanFlightNo(_flight.text) == store.flight &&
+      RequestStore.cleanTailNo(_tail.text) == store.tailNo &&
+      DateUtils.isSameDay(_date, store.flightDate);
+
+  Widget _flightStatus(RequestStore store) {
+    final f = store.flightInfo;
+    final same = _formMatches(store);
+    final (icon, color, text) = !same
+        ? (Icons.edit_note_rounded, Colors.black54, '입력한 운항편 ${Flight.idOf(RequestStore.cleanFlightNo(_flight.text), _date)} — 아래 비행 시작을 눌러 연결')
+        : store.flightActive
+            ? (Icons.flight_takeoff_rounded, const Color(0xFF21653F), '운항 중 · ${store.flightUid} · ${f!.tailNo}')
+            : f != null
+                ? (Icons.flight_land_rounded, Colors.black54, '종료된 비행 · ${store.flightUid}')
+                : (Icons.schedule_rounded, const Color(0xFFE08A00), '비행 시작 전 · ${store.flightUid}');
+    return ListTile(
+      leading: Icon(icon, color: color),
+      title: Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: color, fontSize: 14)),
+    );
   }
 
   /// 다른 승무원과 구역이 겹치면 안내하고 저장하지 않는다
@@ -69,7 +153,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       initialDate: _date,
       firstDate: now.subtract(const Duration(days: 30)),
       lastDate: now.add(const Duration(days: 30)),
-      helpText: '운항일 선택',
+      helpText: '출발일 선택',
     );
     if (picked != null) setState(() => _date = picked);
   }
@@ -106,26 +190,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [TextButton(onPressed: _done, child: const Text('완료', style: TextStyle(fontWeight: FontWeight.w800)))],
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([store, _zoneFrom, _zoneTo]),
+        listenable: Listenable.merge([store, _zoneFrom, _zoneTo, _flight, _tail]),
         builder: (context, _) => ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
-          const _Header('담당 항공편'),
+          const _Header('운항편'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              controller: _flight,
-              textCapitalization: TextCapitalization.characters,
-              autocorrect: false,
-              decoration: const InputDecoration(hintText: '예: KE123', border: OutlineInputBorder()),
-            ),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _tail,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: '기체 번호', hintText: '예: HL8250', border: OutlineInputBorder()),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _flight,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: '편명', hintText: '예: KE901', border: OutlineInputBorder()),
+                ),
+              ),
+            ]),
           ),
-          const _Footer('승객 QR 주소의 flight 값과 같아야 합니다. 예: ?flight=KE123&seat=24A'),
           ListTile(
             leading: const Icon(Icons.event_rounded),
-            title: const Text('운항일'),
+            title: const Text('출발일'),
             trailing: Text(_dateText(_date), style: const TextStyle(fontWeight: FontWeight.w700)),
             onTap: _pickDate,
           ),
-          const _Footer('같은 편명은 매일 운항하므로 날짜로 구분합니다. 운항일 0시부터 다음 날까지 들어온 요청만 표시합니다.'),
+          _flightStatus(store),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _flightBusy || (store.flightActive && _formMatches(store)) ? null : _start,
+                  icon: const Icon(Icons.flight_takeoff_rounded, size: 20),
+                  label: const Text('비행 시작'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _flightBusy || !store.flightActive || !_formMatches(store) ? null : _end,
+                  icon: const Icon(Icons.flight_land_rounded, size: 20),
+                  label: const Text('비행 종료'),
+                ),
+              ),
+            ]),
+          ),
+          const _Footer('좌석 QR에는 기체 번호만 들어 있습니다. 비행을 시작하면 그 기체의 QR로 들어온 요청이 이 운항편(편명 + 출발일)으로 연결됩니다. 다른 승무원이 같은 운항편으로 이미 시작했으면 그대로 합류합니다.'),
           const _Header('승무원'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

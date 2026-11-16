@@ -4,4 +4,5 @@ class AppConfig {
   static const supabaseUrl = 'https://aeivpynpmwbkmbmoxose.supabase.co';
   static const supabaseKey = 'sb_publishable_cipAViTKV9DrQIlMeZiRAg_83EiQuVQ';
   static const defaultFlight = 'DEMO';
+  static const defaultTail = 'HL8250';
 }

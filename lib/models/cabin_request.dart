@@ -29,6 +29,8 @@ class CabinRequest {
     required this.item,
     required this.quantity,
     required this.status,
+    this.flightUid,
+    this.tailNo,
     this.meal,
     this.note,
     this.handledBy,
@@ -38,6 +40,8 @@ class CabinRequest {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String flight;
+  final String? flightUid; // 운항편 (예: KE901-20261112). 예전 방식 요청은 null
+  final String? tailNo; // 기체 번호 (예: HL8250)
   final String seat;
   final String category;
   final String categoryLabel;
@@ -53,6 +57,8 @@ class CabinRequest {
         createdAt: DateTime.parse(j['created_at'] as String).toLocal(),
         updatedAt: DateTime.parse((j['updated_at'] ?? j['created_at']) as String).toLocal(),
         flight: j['flight'] as String,
+        flightUid: j['flight_uid'] as String?,
+        tailNo: j['tail_no'] as String?,
         seat: j['seat'] as String,
         category: j['category'] as String,
         categoryLabel: j['category_label'] as String,
