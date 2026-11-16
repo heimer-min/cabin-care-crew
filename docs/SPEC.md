@@ -37,10 +37,11 @@
 
 | ID | 기능 | 상세 |
 |---|---|---|
-| P-01 | QR 진입 | `?flight=KE123&seat=24A` 파라미터로 편명·좌석 자동 입력. 상단에 "✈ KE123 · 좌석 24A" 표시 |
+| P-01 | QR 진입 | `?tail=HL8250&seat=45A` — QR에는 **기체 번호와 좌석만**(비행기에 한 번 붙이면 매일 그대로). 기체에서 운항 중인 운항편을 찾아 상단에 "✈ KE901 · 11월 12일 · 좌석 45A" 표시. 운항 중인 비행이 없으면 서비스 선택을 막고 `현재 운항 중인 항공편이 없습니다…` + [다시 확인], 승무원이 비행을 시작하면 자동으로 풀림 |
 | P-02 | 서비스 선택 | 5개 카테고리 (아래 3.3) |
 | P-03 | 요청 작성 | 세부 항목 선택(필수), 수량 1~10(음료 및 다과·편의용품만, 나머지는 수량 없이 1로 저장), 좌석번호(형식 `24A`), 추가 메모(최대 300자) |
 | P-04 | 기내식 메뉴 | 기내식 문의 선택 시 메뉴 사진 5종 중 선택(필수). 각 메뉴 `ⓘ 재료 보기` → 주요 재료·알레르기 유발 성분(시연용 예시) 시트, `이 메뉴로 문의하기`로 바로 선택 |
+| P-11 | 좌석 QR 만들기 | `passenger-web/qr.html` (운영자용, 승객 화면에서 링크 안 함): 사이트 주소(자동)·**기체 번호**·좌석 범위(시연용 배치 전체 / 열 범위+문자 / 직접 입력) → A4 한 장 12장 인쇄. localhost 주소면 경고 |
 | P-10 | 진행 표시 | 상단에 `서비스 선택 · 1 / 3 단계` + 금색 진행 막대 (누를 수 없는 형태) |
 | P-05 | 내용 확인 | 편명·좌석·서비스·항목·메뉴·수량·메모 요약 후 전송 |
 | P-06 | 전송 후 | 첫 화면으로 돌아가 `✓ 요청이 전달되었습니다` 안내(6초)와 내 요청 목록을 함께 표시. 방금 보낸 요청은 강조 |
@@ -52,7 +53,7 @@
 
 | ID | 기능 | 상세 |
 |---|---|---|
-| C-01 | 요청 보드 | 담당 편명의 요청 목록. 탭: 접수됨(기본) / 준비 중 / 완료 (개수 표시) |
+| C-01 | 요청 보드 | 연결된 운항편(편명+출발일)의 요청 목록. 탭: 접수됨(기본) / 준비 중 / 완료 (개수 표시) |
 | C-02 | 정렬 | 접수됨·준비 중 탭: 오래 기다린 요청이 위 / 완료 탭: 최근 처리가 위 |
 | C-03 | 요청 카드 | 좌석(크게), 상태 배지, 카테고리·항목·수량, 기내식 메뉴, 승객 메모, 요청 시각·경과 시간, 담당자 |
 | C-04 | 지연 강조 | 접수 후 10분 이상 미완료 시 주황 테두리·⏰ |
@@ -63,9 +64,10 @@
 | C-09 | 새로고침 | 당겨서 새로고침, 앱 복귀 시 자동 재조회 (끊긴 동안 들어온 접수 요청은 NEW 표시) |
 | C-10 | 대기 알림 | `접수됨` 상태로 5분·10분이 지나면 진동 + 알림 한 번씩 |
 | C-11 | 담당 구역 | 설정에서 시작·끝 열 지정 시 그 범위 좌석의 요청만 목록·알림에 표시. 지금 접속한 다른 승무원 구역과 겹치면 빨간 경고 + 저장 막음 |
-| C-16 | 운항일 | 같은 편명은 매일 운항하므로 운항일(기본 오늘, 이틀 이상 지난 값은 오늘로)로 구분. 운항일 0시 ~ 다음 날 끝(48시간)에 생긴 요청만 표시. 헤더 `KE901 · 11/11` |
+| C-16 | 운항편·비행 시작 | 설정의 `기체 번호`·`편명`·`출발일` → [비행 시작]: 서버에 운항편(`KE901-20261112`)을 만들고 그 기체에 연결(같은 운항편이 이미 시작돼 있으면 합류). 그 기체가 다른 운항편에 연결돼 있으면 확인창 후 그 비행을 종료하고 시작. [비행 종료]: 승객이 더 이상 요청 못 함, 목록은 남음. 요청 목록·실시간·배치 현황 모두 운항편 기준(날짜·시각 추정 없음). 헤더 `KE901 · 11/12` + 상태 알약 `HL8250 · 운항 중`/`비행 시작 전`/`비행 종료됨` |
 | C-12 | 완료 목록 비우기 | 완료 탭의 요청을 이 기기에서만 숨김 (서버 데이터·승객 화면은 그대로) |
-| C-15 | 배치 현황 | 설정 → `담당 구역 배치 현황 보기`. 같은 편명에 앱을 켜 둔 승무원의 이름·담당 구역을 실시간 공유(Supabase Realtime Presence, DB 저장 없음). 좌석 배치도(시연용: 비즈니스 1–6열 2-2-2, 일반석 10–48열 3-4-3, 13열 없음)에 구역을 색으로 칠하고, 진행 중 요청 좌석에 점 표시. 구역별 완료·진행 건수 |
+| C-15 | 배치 현황 | 설정 → `담당 구역 배치 현황 보기`. 같은 운항편에 앱을 켜 둔 승무원의 이름·담당 구역을 실시간 공유(Supabase Realtime Presence, DB 저장 없음). 좌석 배치도(시연용: 비즈니스 1–6열 2-2-2, 일반석 10–48열 3-4-3, 13열 없음)에 구역을 색으로 칠하고, 진행 중 요청 좌석에 점 표시. 구역별 완료·진행 건수 |
+| C-17 | 승무원 웹 보드 | `crew.html?tail=HL8250`: 기체에서 운항 중인 운항편의 요청 표시(비행 시작·종료는 앱에서) |
 | C-14 | 상세 보기 | 카드 오른쪽 위 `⋯` → 하단 시트에 서비스·항목·수량·메뉴·메모·요청/완료 시각·담당 표시 |
 | C-13 | 승객 취소 표시 | 승객이 취소하면 카드가 사라지고 하단에 `24A 승객이 요청을 취소했습니다 (담요)` |
 
@@ -100,6 +102,19 @@
 | `note` | text | null 가능, ≤300자 | 승객 메모 |
 | `status` | text | pending/in_progress/done | 상태 |
 | `handled_by` | text | null 가능, ≤30자 | 담당 승무원 |
+| `flight_uid` | text | null 가능, `flights.id` 참조 | 운항편. 승객이 `tail_no`로 요청하면 **서버 트리거가** 그 기체의 운항 중인 운항편을 넣음(없으면 `NO_ACTIVE_FLIGHT` 오류). v1.x 요청은 null |
+| `tail_no` | text | null 가능 | 기체 번호 (QR 값) |
+
+`flight`(편명)도 트리거가 운항편의 편명으로 채운다(예전 앱 호환).
+
+### 4.1.1 `public.aircraft` · `public.flights` 테이블 (v2.0)
+| 테이블 | 컬럼 | 설명 |
+|---|---|---|
+| `aircraft` | `tail_no`(PK, `^[A-Z0-9-]{2,10}$`), `model`, `created_at` | 실제 비행기. 비행 시작 때 없으면 자동 추가 |
+| `flights` | `id`(PK, `편명-YYYYMMDD`), `flight_no`, `flight_date`, `tail_no`(FK), `status`(active/closed), `started_at`, `ended_at` | 운항편. **기체 하나에 active는 하나만**(부분 유니크 인덱스) |
+
+- 편명(KE901)은 매일 같은 번호로 운항하는 노선, 기체 번호(HL8250)는 실제 비행기, 운항편 = 편명 + 출발일
+- 함수: `start_flight(p_flight_no, p_flight_date, p_tail_no, p_replace)` / `end_flight(p_id)` (security definer — 승무원 앱이 호출. 그 기체가 다른 운항편에 연결돼 있으면 `TAIL_BUSY:<id>`, `p_replace = true`면 그 비행을 종료하고 시작)
 
 ### 4.2 상태 전이
 
@@ -120,6 +135,8 @@ pending(접수됨) ──확인·준비 시작──▶ in_progress(준비 중) 
 | SELECT | anon | 전체 |
 | UPDATE | anon | `status`, `handled_by` 컬럼만 (컬럼 단위 GRANT) |
 | DELETE | anon | 전체 (시연 데이터 정리용) |
+| `aircraft`·`flights` SELECT | anon | 전체 |
+| `aircraft`·`flights` 변경 | anon | 직접 불가, `start_flight`·`end_flight` 함수로만 |
 
 실서비스 전환 시: 승무원 로그인(Supabase Auth) 후에만 SELECT/UPDATE/DELETE 허용, 승객은 본인 요청 id로만 조회.
 
@@ -130,18 +147,20 @@ pending(접수됨) ──확인·준비 시작──▶ in_progress(준비 중) 
 
 | 용도 | 메서드 · 경로 |
 |---|---|
-| 편명별 목록 | `GET /requests?select=*&flight=eq.KE123&created_at=gte.<운항일 0시>&created_at=lt.<+2일>&order=created_at.desc&limit=200` |
-| 요청 등록 | `POST /requests` (본문: 4.1 컬럼, `Prefer: return=representation`) |
+| 운항편 요청 목록 | `GET /requests?select=*&flight_uid=eq.KE901-20261112&order=created_at.desc&limit=200` |
+| 기체의 운항 중인 운항편 | `GET /flights?select=*&tail_no=eq.HL8250&status=eq.active` |
+| 비행 시작 / 종료 | `POST /rpc/start_flight` `{p_flight_no, p_flight_date, p_tail_no, p_replace}` / `POST /rpc/end_flight` `{p_id}` |
+| 요청 등록 | `POST /requests` (본문: `tail_no`, `seat`, `category`…, `Prefer: return=representation`. `flight_uid`·`flight`는 서버가 채움) |
 | 상태 변경 | `PATCH /requests?id=eq.<id>&status=eq.<이전 상태>` (본문: `{"status": "...", "handled_by": "..."}`, 바뀐 행이 없으면 충돌) |
 | 승객 취소 | `DELETE /requests?id=eq.<id>&status=eq.pending` (`Prefer: return=representation`, 지워진 행이 없으면 취소 불가) |
-| 편명 데이터 삭제 | `DELETE /requests?flight=eq.<flight>` |
+| 운항편 데이터 삭제 | `DELETE /requests?flight_uid=eq.<운항편>` |
 
 ### 5.2 Realtime (WebSocket, Phoenix 프로토콜)
 - 접속: `wss://<project>.supabase.co/realtime/v1/websocket?apikey=<key>&vsn=1.0.0`
-- 구독: `phx_join` + `postgres_changes: [{event:"*", schema:"public", table:"requests", filter:"flight=eq.<편명>"}]`
+- 구독: `phx_join` + `postgres_changes: [{event:"*", schema:"public", table:"requests", filter:"flight_uid=eq.<운항편>"}]`, 운항편 시작·종료는 `table:"flights"` (승객 웹 `tail_no=eq.<기체>`, 앱 `id=eq.<운항편>`)
 - 수신: `event: "postgres_changes"` → `payload.data.type` (INSERT/UPDATE/DELETE), `payload.data.record`
 - 25초마다 `heartbeat` 전송
-- 승무원 배치: 채널 `crew-presence-<편명>-<운항일 YYYYMMDD>`, presence key = 기기 id, payload `{name, from, to}` (구역 열 번호, 없으면 null)
+- 승무원 배치: 채널 `crew-presence-<운항편 id>`, presence key = 기기 id, payload `{name, from, to}` (구역 열 번호, 없으면 null)
 - 참고: 필터가 걸린 구독에는 DELETE 이벤트가 오지 않는다. 앱은 DELETE 만 필터 없이 따로 구독하고(이벤트에는 `id` 만 옴) 목록에 있는 id 면 지운다. 재연결·복귀 시에도 목록을 다시 조회
 
 ## 6. 비기능 요구사항

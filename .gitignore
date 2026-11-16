@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 배포용 APK 등 결과물 (저장소에 올리지 않음)
+/dist/
