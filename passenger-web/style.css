@@ -29,7 +29,8 @@ button{cursor:pointer}
 .emoji{font-size:29px}
 .tile:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--g);outline-offset:2px}
 .alert{background:#fff8e9;color:#735626;border-radius:12px;padding:14px;font-size:12px;line-height:1.8;margin:22px 0}
-.hidden{display:none}
+/* 숨김은 항상 이긴다 — #id·뒤에 오는 클래스의 display 설정보다 우선 (예전에 이 때문에 숨김이 안 먹었음) */
+.hidden{display:none !important}
 .panel{padding:16px;border-radius:15px;background:#f6f9fc;border:1px solid var(--l)}
 .options{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}
 .option{border:1px solid #d1dce7;border-radius:10px;background:white;padding:12px 8px;font-size:13px;min-height:48px}

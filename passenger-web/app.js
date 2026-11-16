@@ -302,11 +302,24 @@ async function loadFlight() {
   myRows = [];
   if (f) {
     try { myRows = await API.getMany(myIds()); } catch (e) { console.error(e); }
-    unsubRequests = API.subscribe(f.id, onChange);
+    unsubRequests = API.subscribe(f.id, onChange, refreshMine);
   }
   renderMine();
 }
 $('#retryFlight').onclick = loadFlight;
+
+// 내 요청 상태를 서버에서 다시 받아 옴 (연결이 끊긴 동안 바뀐 상태 보충)
+async function refreshMine() {
+  if (!FLIGHT_ROW) return;
+  try { (await API.getMany(myIds())).forEach(upsertMine); renderMine(); } catch (e) { console.error(e); }
+}
+
+// 휴대폰 화면을 다시 켜거나 다른 앱에서 돌아오면 운항 상태·내 요청을 다시 확인
+// (모바일 브라우저는 백그라운드에서 실시간 연결을 멈춰, 그 사이 '비행 시작'을 놓칠 수 있음)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { loadFlight(); refreshMine(); }
+});
+window.addEventListener('online', () => { loadFlight(); refreshMine(); });
 
 (async () => {
   renderFlight();

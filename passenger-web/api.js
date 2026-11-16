@@ -20,11 +20,12 @@
         const rows = ok(await db.from('flights').select('*').eq('tail_no', tail).eq('status', 'active').limit(1));
         return rows[0] || null;
       },
-      // 그 기체의 비행 시작·종료를 실시간으로 알림
+      // 그 기체의 비행 시작·종료를 실시간으로 알림.
+      // (재)연결될 때마다도 한 번 알린다 — 휴대폰 화면이 꺼져 연결이 끊긴 동안 놓친 변경을 보충하기 위해
       watchFlight(tail, onChange) {
         const ch = db.channel('flights-' + tail + '-' + Math.random().toString(36).slice(2))
           .on('postgres_changes', { event: '*', schema: 'public', table: 'flights', filter: 'tail_no=eq.' + tail }, () => onChange())
-          .subscribe();
+          .subscribe(status => { if (status === 'SUBSCRIBED') onChange(); });
         return () => db.removeChannel(ch);
       },
       // 운항편(flight_uid)의 요청 목록
@@ -47,13 +48,13 @@
         return ok(await db.from(TABLE).delete().eq('id', id).eq('status', 'pending').select()).length > 0;
       },
       async clearFlight(flightUid) { ok(await db.from(TABLE).delete().eq('flight_uid', flightUid)); },
-      // 운항편 요청의 변경을 실시간으로. onChange(eventType, newRow, oldRow)
-      subscribe(flightUid, onChange) {
+      // 운항편 요청의 변경을 실시간으로. onChange(eventType, newRow, oldRow), onReady: (재)연결될 때마다
+      subscribe(flightUid, onChange, onReady) {
         const ch = db.channel('requests-' + flightUid + '-' + Math.random().toString(36).slice(2))
           .on('postgres_changes',
             { event: '*', schema: 'public', table: TABLE, filter: 'flight_uid=eq.' + flightUid },
             p => onChange(p.eventType, p.new, p.old))
-          .subscribe();
+          .subscribe(status => { if (status === 'SUBSCRIBED' && onReady) onReady(); });
         return () => db.removeChannel(ch);
       },
     };

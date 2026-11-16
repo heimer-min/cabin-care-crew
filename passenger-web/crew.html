@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#142f4e">
 <title>CABIN CARE | 승무원 요청 보드</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=6">
 <style>
 .crew .hero{padding:22px 20px 24px}
 .crew h1{font-size:23px;margin:14px 0 4px}
@@ -57,7 +57,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="api.js"></script>
+<script src="api.js?v=7"></script>
 <script>
 const $ = s => document.querySelector(s);
 const API = window.CabinAPI, esc = API.esc;
@@ -104,12 +104,25 @@ function render() {
   }).join('') : '<div class="empty">표시할 요청이 없습니다.</div>';
 }
 
-async function connect() {
-  if (unsub) { unsub(); unsub = null; }
+// 기체가 바뀔 때만 감시를 새로 건다. 감시는 (재)연결·비행 시작·종료 때마다 connect 를 부른다
+function watch() {
   if (unsubFlight) unsubFlight();
+  unsubFlight = API.watchFlight(tail, connect);
+}
+
+async function connect() {
   ls.set('crew-tail', tail);
-  try { flightRow = await API.activeFlight(tail); } catch (e) { console.error(e); flightRow = null; }
-  unsubFlight = API.watchFlight(tail, connect); // 비행 시작·종료되면 다시 연결
+  let next = null;
+  try { next = await API.activeFlight(tail); } catch (e) { console.error(e); }
+  // 운항편이 그대로면 구독은 유지하고 목록만 새로 받음
+  if (next && flightRow && next.id === flightRow.id && unsub) {
+    flightRow = next;
+    try { rows = await API.list(flightRow.id); } catch (e) { console.error(e); }
+    render();
+    return;
+  }
+  if (unsub) { unsub(); unsub = null; }
+  flightRow = next;
   if (!flightRow) {
     $('#sub').textContent = `기체 ${tail}에 운항 중인 비행이 없습니다. 승무원 앱에서 비행을 시작해 주세요.`;
     rows = []; render(); return;
@@ -136,11 +149,12 @@ $('#list').onclick = async e => {
     if (row) { rows = rows.map(r => r.id === row.id ? row : r); render(); }
   } catch (err) { console.error(err); alert('상태를 바꾸지 못했습니다.'); b.disabled = false; }
 };
-$('#tail').onchange = () => { tail = ($('#tail').value.toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'HL8250'); $('#tail').value = tail; connect(); };
+$('#tail').onchange = () => { tail = ($('#tail').value.toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'HL8250'); $('#tail').value = tail; flightRow = null; watch(); connect(); };
 $('#me').onchange = () => ls.set('crew-name', $('#me').value.trim());
 $('#clear').onclick = async () => { if (flightRow && confirm(`${flightRow.id}의 요청을 모두 삭제할까요?`)) { await API.clearFlight(flightRow.id); rows = []; render(); } };
 setInterval(render, 30000); // '몇 분 전' 갱신
-connect();
+watch(); // 연결되면 connect() 가 불려 목록을 받음
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') connect(); });
 </script>
 </body>
 </html>
