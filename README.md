@@ -7,7 +7,7 @@
                     ◀──────────── 상태 변경 (접수됨 → 준비 중 → 완료) ────────────
 ```
 
-- 현재 버전: **v2.0.0** — 변경 이력 [CHANGELOG.md](CHANGELOG.md)
+- 현재 버전: **v2.0.1** — 변경 이력 [CHANGELOG.md](CHANGELOG.md)
 - 문서: [포트폴리오 요약](docs/PORTFOLIO.md) · [개발 명세서](docs/SPEC.md) · [UI·디자인 명세서](docs/UI_SPEC.md) · [개발 과정·문제 해결 기록](docs/DEVELOPMENT_LOG.md) · [아이폰 설치](docs/IPHONE_INSTALL.md)
 
 ## 폴더 구성
