@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s);
 const API = window.CabinAPI;
 const esc = API.esc;
+const L = window.I18N; // 다국어 (i18n.js) — 서버로 보내는 값은 한국어 그대로, 화면 글자만 번역
 
 const SERVICES = [
   ['drink', '☕', '음료 및 다과', '물·주스·커피 등', ['생수', '탄산음료', '주스', '커피', '차', '기타 음료']],
@@ -38,53 +39,54 @@ const HAS_QTY = ['drink', 'comfort'];
 const params = new URLSearchParams(location.search);
 const TAIL = (params.get('tail') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
 const qrSeat = (params.get('seat') || '').toUpperCase().replace(/\s/g, '');
-if (SEAT_RE.test(qrSeat)) {
-  $('#seat').value = qrSeat;
-  $('#seatHelp').textContent = 'QR 코드로 좌석이 자동 입력되었습니다. 다르면 수정해 주세요.';
-}
+const seatFromQr = SEAT_RE.test(qrSeat);
+if (seatFromQr) $('#seat').value = qrSeat;
 let FLIGHT_ROW = null; // 지금 운항 중인 운항편 {id: 'KE901-20261112', flight_no, flight_date, tail_no, status}
 let flightChecked = false; // 서버에 한 번 확인했는지
 
 function flightDateText(f) {
   const [, m, d] = (f.flight_date || '').split('-').map(Number);
-  return m ? `${m}월 ${d}일` : '';
+  return m ? L.date(m, d) : '';
 }
 function renderFlight() {
   const chip = $('#seatChip');
-  const seat = SEAT_RE.test(qrSeat) ? ' · 좌석 ' + qrSeat : '';
+  const seat = SEAT_RE.test(qrSeat) ? ` · ${L.t('seatWord')} ${qrSeat}` : '';
   chip.textContent = FLIGHT_ROW ? `✈ ${FLIGHT_ROW.flight_no} · ${flightDateText(FLIGHT_ROW)}${seat}`
-    : flightChecked ? `✈${seat ? seat.replace(' · ', ' ') : ' 좌석 미지정'}` : `✈ 운항 정보 확인 중${seat}`;
+    : flightChecked ? `✈${seat ? seat.replace(' · ', ' ') : ' ' + L.t('fNoSeat')}` : `✈ ${L.t('fChecking')}${seat}`;
   chip.classList.remove('hidden');
   const off = !FLIGHT_ROW;
   $('#tiles').classList.toggle('off', off);
   $('#noFlight').classList.toggle('hidden', !off || !flightChecked);
-  $('#noFlightText').textContent = !TAIL
-    ? '좌석의 QR 코드를 다시 스캔해 주세요.'
-    : '현재 운항 중인 항공편이 없습니다. 승무원이 비행을 시작하면 바로 요청하실 수 있습니다.';
+  $('#noFlightText').textContent = L.t(!TAIL ? 'noTail' : 'noFlight');
 }
 
-$('#modeTag').textContent = API.mode === 'server' ? '● 실시간 서버 연결됨' : '● 로컬 시연 모드 (서버 미설정)';
-if (API.mode !== 'server') $('#sendNote').textContent = '서버가 설정되지 않아 이 브라우저 안에서만 공유되는 시연 모드입니다.';
 
 // ---------- 상태 ----------
-let type = null, opt = '', qty = 1, mealChoice = '', draft = null, justSentId = null, sentTimer = null;
+let type = null, opt = '', qty = 1, mealChoice = '', mealIdx = -1, draft = null, justSentId = null, sentTimer = null;
 
-$('#tiles').innerHTML = SERVICES.map(d =>
-  `<button class="tile" data-type="${d[0]}"><span class="emoji">${d[1]}</span><b>${d[2]}</b><small>${d[3]}</small></button>`).join('');
-// 메뉴 카드: 위(사진·이름)를 누르면 선택, 아래 '재료 보기'를 누르면 재료·알레르기 정보
-$('#mealGrid').innerHTML = MEALS.map((m, i) =>
-  `<div class="meal-item" data-item="${i}"><button type="button" class="meal-card" data-meal="${i}" aria-pressed="false"><img src="img/meal-${i}.webp" alt="${m[2]} 기내식 사진"><span class="meal-meta"><span class="meal-tag">${m[0]} · ${m[1]}</span><strong>${m[2]}</strong></span><span class="meal-check">선택</span></button><button type="button" class="meal-info-btn" data-info="${i}">ⓘ 재료 보기</button></div>`).join('');
+function buildTiles() {
+  $('#tiles').innerHTML = SERVICES.map(d => { const t = L.svc(d[0]);
+    return `<button class="tile" data-type="${d[0]}"><span class="emoji">${d[1]}</span><b>${esc(t[0])}</b><small>${esc(t[1])}</small></button>`; }).join('');
+}
+function mealName(i) { return L.meal(i)[0] || MEALS[i][2]; }
+// 메뉴 카드: 위(사진·이름)를 누르면 선택, 아래 '요리 소개·재료'를 누르면 소개·재료·알레르기 정보
+function buildMeals() {
+  $('#mealGrid').innerHTML = MEALS.map((m, i) =>
+    `<div class="meal-item" data-item="${i}"><button type="button" class="meal-card" data-meal="${i}" aria-pressed="false"><img src="img/meal-${i}.webp" alt="${esc(mealName(i))}"><span class="meal-meta"><span class="meal-tag">${esc(L.term(m[0]))} · ${esc(L.term(m[1]))}</span><strong>${esc(mealName(i))}</strong></span><span class="meal-check">${esc(L.t('mealPick'))}</span></button><button type="button" class="meal-info-btn" data-info="${i}">${esc(L.t('mealInfo'))}</button></div>`).join('');
+  selectMeal(mealIdx);
+}
 
-const STEP_NAMES = ['서비스 선택', '요청 작성', '내용 확인'];
-function show(n) {
+let curStep = 1;
+function show(n, keepScroll) {
+  curStep = n;
   for (let i = 1; i <= 3; i++) $('#p' + i).classList.toggle('hidden', i !== n);
   // 진행 표시 (누를 수 없는 막대)
-  $('#stepName').textContent = STEP_NAMES[n - 1];
-  $('#stepCount').textContent = `${n} / 3 단계`;
+  $('#stepName').textContent = L.t('step')[n - 1];
+  $('#stepCount').textContent = L.t('stepCount', { n });
   $('#stepFill').style.width = (n / 3 * 100) + '%';
   if (n !== 1) $('#sentBanner').classList.add('hidden');
   $('#myBox').classList.toggle('hidden', n !== 1 || !myRows.length);
-  window.scrollTo(0, 0);
+  if (!keepScroll) window.scrollTo(0, 0);
 }
 
 $('#tiles').onclick = e => {
@@ -95,11 +97,16 @@ $('#tiles').onclick = e => {
   $('#mealPanel').classList.toggle('hidden', type[0] !== 'meal');
   $('#quantity').textContent = qty;
   $('#qtyBox').classList.toggle('hidden', !HAS_QTY.includes(type[0]));
-  $('#heading').textContent = type[2];
-  $('#options').innerHTML = type[4].map(x => `<button type="button" class="option" data-option="${x}">${x}</button>`).join('');
+  renderOptions();
   show(2);
 };
+function renderOptions() {
+  if (!type) return;
+  $('#heading').textContent = L.svc(type[0])[0];
+  $('#options').innerHTML = type[4].map(x => `<button type="button" class="option${x === opt ? ' active' : ''}" data-option="${x}">${esc(L.opt(x))}</button>`).join('');
+}
 function selectMeal(i) {
+  mealIdx = i;
   mealChoice = i >= 0 ? MEALS[i][0] + ' · ' + MEALS[i][2] : '';
   document.querySelectorAll('.meal-item').forEach(x => {
     const yes = +x.dataset.item === i;
@@ -117,15 +124,22 @@ $('#mealGrid').onclick = e => {
 // ---------- 기내식 재료·알레르기 정보 (아래에서 올라오는 창) ----------
 let infoIndex = -1;
 function openMealInfo(i) {
-  const m = MEALS[i];
   infoIndex = i;
+  renderMealInfo();
   $('#mealInfoImg').src = `img/meal-${i}.webp`;
-  $('#mealInfoImg').alt = `${m[2]} 기내식 사진`;
-  $('#mealInfoTag').textContent = `${m[0]} · ${m[1]}`;
-  $('#mealInfoName').textContent = m[2];
-  $('#mealInfoIngredients').innerHTML = m[3].map(x => `<span class="chip">${esc(x)}</span>`).join('');
-  $('#mealInfoAllergens').innerHTML = m[4].map(x => `<span class="chip warn">${esc(x)}</span>`).join('');
   $('#mealInfo').showModal();
+}
+function renderMealInfo() {
+  const i = infoIndex, m = MEALS[i];
+  $('#mealInfoImg').alt = mealName(i);
+  $('#mealInfoTag').textContent = `${L.term(m[0])} · ${L.term(m[1])}`;
+  $('#mealInfoName').textContent = mealName(i);
+  // 한국어가 아니면 한국어 원래 이름도 함께 (승무원과 이야기할 때 도움)
+  $('#mealInfoOrig').textContent = m[2];
+  $('#mealInfoOrig').classList.toggle('hidden', !L.meal(i)[0]);
+  $('#mealInfoAbout').textContent = L.meal(i)[1];
+  $('#mealInfoIngredients').innerHTML = m[3].map(x => `<span class="chip">${esc(L.term(x))}</span>`).join('');
+  $('#mealInfoAllergens').innerHTML = m[4].map(x => `<span class="chip warn">${esc(L.term(x))}</span>`).join('');
 }
 $('#mealInfoClose').onclick = () => $('#mealInfo').close();
 $('#mealInfoPick').onclick = () => { selectMeal(infoIndex); $('#mealInfo').close(); };
@@ -143,16 +157,17 @@ $('#back2').onclick = () => show(2);
 
 function receiptText(r) {
   const f = FLIGHT_ROW || { flight_no: r.flight };
-  return `편명: ${f.flight_no}${FLIGHT_ROW ? ' (' + flightDateText(FLIGHT_ROW) + ')' : ''}\n좌석 번호: ${r.seat}\n서비스: ${r.category_label}\n요청 항목: ${r.item}` +
-    (r.meal ? `\n선택 메뉴: ${r.meal}` : '') + (HAS_QTY.includes(r.category) ? `\n수량: ${r.quantity}` : '') +
-    `\n추가 요청: ${r.note || '없음'}`;
+  const t = k => L.t(k);
+  return `${t('rFlight')}: ${f.flight_no}${FLIGHT_ROW ? ' (' + flightDateText(FLIGHT_ROW) + ')' : ''}\n${t('rSeat')}: ${r.seat}\n${t('rSvc')}: ${L.svc(r.category)[0]}\n${t('rItem')}: ${L.opt(r.item)}` +
+    (r.meal ? `\n${t('rMeal')}: ${mealName(mealIdx)}` : '') + (HAS_QTY.includes(r.category) ? `\n${t('rQty')}: ${r.quantity}` : '') +
+    `\n${t('rNote')}: ${r.note || t('rNone')}`;
 }
 
 $('#reviewBtn').onclick = () => {
   const seat = $('#seat').value.trim().toUpperCase().replace(/\s/g, '');
-  if (!opt) { alert('요청 항목을 선택해 주세요.'); return; }
-  if (type[0] === 'meal' && !mealChoice) { alert('문의할 기내식 메뉴를 사진에서 선택해 주세요.'); $('#mealPanel').scrollIntoView({ behavior: 'smooth' }); return; }
-  if (!SEAT_RE.test(seat)) { alert('좌석 번호를 확인해 주세요. 예: 24A'); $('#seat').focus(); return; }
+  if (!opt) { alert(L.t('aOpt')); return; }
+  if (type[0] === 'meal' && !mealChoice) { alert(L.t('aMeal')); $('#mealPanel').scrollIntoView({ behavior: 'smooth' }); return; }
+  if (!SEAT_RE.test(seat)) { alert(L.t('aSeat')); $('#seat').focus(); return; }
   $('#seat').value = seat;
   draft = {
     tail_no: TAIL, seat, category: type[0], category_label: type[2], item: opt,
@@ -164,7 +179,7 @@ $('#reviewBtn').onclick = () => {
 
 $('#register').onclick = async () => {
   const btn = $('#register');
-  btn.disabled = true; btn.textContent = '보내는 중…';
+  btn.disabled = true; btn.textContent = L.t('sending');
   try {
     const row = await API.create(draft);
     saveMyId(row.id);
@@ -174,7 +189,7 @@ $('#register').onclick = async () => {
     justSentId = row.id;
     show(1);
     renderMine();
-    $('#sentText').textContent = `${row.category_label} · ${row.item}${row.quantity > 1 ? ' ×' + row.quantity : ''}`;
+    $('#sentText').textContent = `${L.svc(row.category)[0]} · ${L.opt(row.item)}${row.quantity > 1 ? ' ×' + row.quantity : ''}`;
     $('#sentBanner').classList.remove('hidden');
     clearTimeout(sentTimer);
     sentTimer = setTimeout(() => { $('#sentBanner').classList.add('hidden'); justSentId = null; renderMine(); }, 6000);
@@ -183,17 +198,17 @@ $('#register').onclick = async () => {
     if (String(err && err.message).includes('NO_ACTIVE_FLIGHT')) {
       // 그 사이 비행이 종료됨
       await loadFlight();
-      alert('운항 중인 항공편이 없어 요청을 보낼 수 없습니다.\n급한 요청은 승무원 호출 버튼을 이용해 주세요.');
+      alert(L.t('aGone'));
       show(1);
     } else {
-      alert('요청을 보내지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.\n급한 요청은 승무원 호출 버튼을 이용해 주세요.');
+      alert(L.t('aFail'));
     }
   } finally {
-    btn.disabled = false; btn.textContent = '요청 보내기 →';
+    btn.disabled = false; btn.textContent = L.t('register');
   }
 };
 function resetForm() {
-  type = null; opt = ''; qty = 1; mealChoice = ''; draft = null;
+  type = null; opt = ''; qty = 1; mealChoice = ''; mealIdx = -1; draft = null;
   if (!SEAT_RE.test(qrSeat)) $('#seat').value = '';
   $('#note').value = '';
 }
@@ -214,18 +229,18 @@ function upsertMine(row) {
 async function cancelRequest(id) {
   const r = myRows.find(x => x.id === id);
   if (!r || r.status !== 'pending') return;
-  if (!confirm(`${r.category_label} · ${r.item} 요청을 취소할까요?`)) return;
+  if (!confirm(L.t('cancelAsk', { x: `${L.svc(r.category)[0]} · ${L.opt(r.item)}` }))) return;
   let done = false;
   try { done = await API.cancel(id); } catch (e) {
     console.error(e);
-    alert('요청을 취소하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.');
+    alert(L.t('aCancelFail'));
     return;
   }
   if (!done) {
     // 그 사이 승무원이 확인함 → 최신 상태로 갱신
     try { (await API.getMany([id])).forEach(upsertMine); } catch {}
     renderMine();
-    alert('승무원이 이미 요청을 확인해 취소할 수 없습니다.\n변경이 필요하면 승무원 호출 버튼을 이용해 주세요.');
+    alert(L.t('aCancelLate'));
     return;
   }
   forgetMyId(id);
@@ -249,14 +264,15 @@ $('#clearDone').onclick = () => {
   renderMine();
 };
 
+const timeText = iso => new Date(iso).toLocaleTimeString(L.locale(), { hour: '2-digit', minute: '2-digit' });
 function myItem(r) {
   return `
     <div class="my-item${r.id === justSentId ? ' just' : ''}">
-      <div><b>${esc(r.category_label)} · ${esc(r.item)}</b>${r.quantity > 1 ? ' ×' + r.quantity : ''}<br>
-      <small>${esc(r.seat)} · ${API.timeText(r.created_at)}${r.handled_by ? ' · 담당 ' + esc(r.handled_by) : ''}</small></div>
+      <div><b>${esc(L.svc(r.category)[0])} · ${esc(L.opt(r.item))}</b>${r.quantity > 1 ? ' ×' + r.quantity : ''}<br>
+      <small>${esc(r.seat)} · ${timeText(r.created_at)}${r.handled_by ? ' · ' + L.t('by') + ' ' + esc(r.handled_by) : ''}</small></div>
       <div class="my-side">
-        <span class="badge s-${r.status}">${API.STATUS_LABEL[r.status]}</span>
-        ${r.status === 'pending' ? `<button type="button" class="link-btn" data-cancel="${esc(r.id)}">취소</button>` : ''}
+        <span class="badge s-${r.status}">${L.status(r.status)}</span>
+        ${r.status === 'pending' ? `<button type="button" class="link-btn" data-cancel="${esc(r.id)}">${esc(L.t('cancel'))}</button>` : ''}
       </div>
     </div>`;
 }
@@ -269,7 +285,7 @@ function renderMine() {
   more.style.maxHeight = myOpen && rest.length ? more.scrollHeight + 'px' : '0px';
   const t = $('#myToggle');
   t.classList.toggle('hidden', !rest.length);
-  t.textContent = myOpen ? '접기 ▴' : `이전 요청 ${rest.length}개 더 보기 ▾`;
+  t.textContent = myOpen ? L.t('moreOpen') : L.t('moreClosed', { n: rest.length });
   t.setAttribute('aria-expanded', String(myOpen));
   $('#clearDone').classList.toggle('hidden', !myRows.some(r => r.status === 'done'));
   $('#myBox').classList.toggle('hidden', !myRows.length || $('#p1').classList.contains('hidden'));
@@ -283,6 +299,43 @@ function onChange(t, n, o) {
   renderMine();
   if (prev && prev.status !== n.status && navigator.vibrate) navigator.vibrate(150);
 }
+
+// ---------- 언어 ----------
+function setText(sel, key, html) { const e = $(sel); if (e) e[html ? 'innerHTML' : 'textContent'] = L.t(key); }
+function applyLang() {
+  document.title = L.t('title');
+  setText('.hero h1', 'h1', 1); setText('.hero p', 'hero', 1);
+  setText('#sentTitle', 'sent'); setText('#sentBanner small', 'sentSub'); setText('#clearDone', 'clearDone');
+  setText('#p1 h2', 's1h'); setText('#p1 .desc', 's1d'); setText('#retryFlight', 'retry');
+  $('#p1 .alert:last-child').innerHTML = L.t('emergency');
+  setText('#p2 > .desc', 's2d');
+  setText('.meal-title', 'mealTitle'); setText('.meal-panel > .desc', 'mealDesc'); setText('.meal-caption', 'mealCaption');
+  setText('#lblAbout', 'sheetAbout'); setText('#lblIng', 'sheetIng'); setText('#lblAll', 'sheetAll');
+  setText('.sheet-note', 'sheetNote'); setText('#mealInfoPick', 'sheetPick'); setText('#mealInfoClose', 'close');
+  setText('.panel b', 'optLabel'); setText('#qtyBox label', 'qtyLabel');
+  $('#minus').setAttribute('aria-label', L.t('qtyMinus')); $('#plus').setAttribute('aria-label', L.t('qtyPlus'));
+  setText('label[for=seat]', 'seatLabel'); $('#seat').placeholder = L.t('seatPh');
+  setText('#seatHelp', seatFromQr ? 'seatHelpQr' : 'seatHelp');
+  setText('label[for=note]', 'noteLabel'); $('#note').placeholder = L.t('notePh');
+  setText('#noteWarn', 'noteWarn'); $('#noteWarn').classList.toggle('hidden', L.lang === 'ko');
+  setText('#reviewBtn', 'review'); setText('#back1', 'back1');
+  setText('#p3 h2', 'p3h'); setText('#p3 .desc', 'p3d'); setText('#back2', 'back2');
+  setText('#sendNote', API.mode === 'server' ? 'sendNote' : 'sendNoteLocal');
+  $('#register').textContent = L.t('register');
+  const tag = $('#modeTag');
+  setText('.foot', 'foot', 1);
+  $('.foot').appendChild(tag);
+  tag.textContent = L.t(API.mode === 'server' ? 'modeServer' : 'modeLocal');
+  buildTiles(); buildMeals(); renderOptions();
+  $('#tiles').classList.toggle('off', !FLIGHT_ROW);
+  show(curStep, true);
+  if (draft) $('#review').textContent = receiptText(draft);
+  if ($('#mealInfo').open) renderMealInfo();
+  renderFlight(); renderMine();
+  $('#langSel').value = L.lang;
+}
+$('#langSel').innerHTML = L.LANGS.map(l => `<option value="${l[0]}">${l[1]}</option>`).join('');
+$('#langSel').onchange = e => { L.set(e.target.value); applyLang(); };
 
 // ---------- 시작: 기체 번호로 운항 중인 운항편 찾기 ----------
 let unsubRequests = null;
@@ -322,7 +375,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => { loadFlight(); refreshMine(); });
 
 (async () => {
-  renderFlight();
+  applyLang();
   await loadFlight();
   // 승무원이 비행을 시작·종료하면 바로 반영
   if (TAIL) API.watchFlight(TAIL, loadFlight);

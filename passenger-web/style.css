@@ -112,3 +112,12 @@ textarea{min-height:95px;resize:vertical}
 .s-in_progress{background:#e3effa;color:#215a8c}
 .s-done{background:#e4f4ea;color:#21653f}
 .mode{margin-top:8px;font-size:10px;color:#9aa8b6}
+
+/* 언어 선택 · 요리 소개 */
+.top-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lang{display:flex;align-items:center;gap:4px;margin:0;font-size:13px;font-weight:700;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:20px;padding:2px 6px 2px 10px}
+.lang select{appearance:none;-webkit-appearance:none;width:auto;border:0;background:transparent;color:#fff;font-size:13px;font-weight:700;padding:6px 4px;border-radius:0}
+.lang select option{color:#1c2d40}
+.note-warn{font-size:11px;margin:6px 0 0}
+.meal-orig{font-size:12px;color:#68798b;margin-bottom:2px}
+.meal-about{font-size:13px;line-height:1.75;margin:0;color:#34475a}
