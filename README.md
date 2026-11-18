@@ -96,7 +96,7 @@ cd ~/cabin-care-crew
 
 1. **프로젝트 만들기**: https://supabase.com 에서 New project(지역 Northeast Asia (Seoul)).
 2. **구조 만들기**: 왼쪽 **SQL Editor → New query**에 `supabase/schema.sql` 전체를 붙여 넣고 **Run**. "RLS를 켤까요" 같은 경고가 뜨면 **Run and enable RLS**를 눌러도 됩니다(이미 켜져 있음).
-3. **운영 관리자·노선**: `dart run tool/create_admin_account.dart`로 admin01을 만든 뒤 SQL Editor에서 `supabase/migrations/20261119_ops_flights.sql`을 실행합니다(명단에 넣고 시연 노선 7개를 넣음 — 노선의 기본 기체가 있어야 들어가므로, 새 프로젝트면 운영 페이지 `기체`에서 기체를 먼저 추가하고 `노선`을 만듭니다). 이어서 `supabase/migrations/20261119_crew_assign.sql`도 실행합니다(승무원 배치 — 1단계 SQL을 다시 실행했다면 2단계 SQL도 꼭 다시 실행해야 함수가 최신이 됩니다). 그다음 운영 페이지(6.5장) `운항편 → 정기 스케줄로 만들기`로 운항편을 만듭니다.
+3. **운영 관리자·노선**: `dart run tool/create_admin_account.dart`로 admin01을 만든 뒤 SQL Editor에서 `supabase/migrations/20261119_ops_flights.sql`을 실행합니다(명단에 넣고 시연 노선 7개를 넣음 — 노선의 기본 기체가 있어야 들어가므로, 새 프로젝트면 운영 페이지 `기체`에서 기체를 먼저 추가하고 `노선`을 만듭니다). 이어서 `supabase/migrations/20261119_crew_assign.sql`, `supabase/migrations/20261119_bookings_ops.sql`도 차례로 실행합니다(승무원 배치 — 1단계 SQL을 다시 실행했다면 2단계 SQL도 꼭 다시 실행해야 함수가 최신이 됩니다). 그다음 운영 페이지(6.5장) `운항편 → 정기 스케줄로 만들기`로 운항편을 만듭니다.
 4. **이메일 인증 끄기**: Authentication → Sign In / Providers → Email에서 **Confirm email**을 끕니다. 켜 두면 가입마다 인증 메일이 필요해 시연과 점검이 막힙니다.
 5. **키 넣기**: Project Settings → API Keys에서 Project URL과 `sb_publishable_…` 공개 키를 복사해 `passenger-web/config.js`와 `packages/cabin_core/lib/config.dart`에 넣습니다. `service_role`·`secret` 키는 모든 권한을 가진 키라 절대 코드에 넣지 않습니다.
 6. **점검 + 테스트 회원**: `dart run tool/smoke_test.dart` (처음 실행할 때 테스트 회원이 만들어짐). 끝에 `모두 통과`가 나오면 서버 규칙이 제대로 들어간 것입니다.
@@ -248,7 +248,7 @@ AI는 요청 "후보"만 만들고, 실제 요청은 승객이 확인 버튼을 
 
 ## 6.5 항공사 운영 페이지 (v4, `admin-web/`)
 
-운영 관리자가 PC에서 운항편을 편성하고 승무원을 배치하는 웹입니다(화면: UI_SPEC 6장, 설계: [DESIGN_V4](docs/DESIGN_V4.md)). 지금은 2단계(운항편·노선·기체·승무원·승무원 배치·경고·변경 기록)까지이고, 예매 현황·탑승객 명단은 다음 단계입니다. 승무원 앱(로그인 구성)은 여기서 배치한 대로 자동 연결되고, 비행 시작·종료는 그 편의 사무장이 합니다.
+운영 관리자가 PC에서 운항편을 편성하고 승무원을 배치하는 웹입니다(화면: UI_SPEC 6장, 설계: [DESIGN_V4](docs/DESIGN_V4.md)). 지금은 3단계(운항편·예매 현황·노선·기체·승무원·승무원 배치·경고·변경 기록)까지이고, 대시보드는 다음 단계입니다. 탑승객 명단은 열 때마다 열람 기록이 남습니다. 승무원 앱(로그인 구성)은 여기서 배치한 대로 자동 연결되고, 비행 시작·종료는 그 편의 사무장이 합니다.
 
 처음 한 번 (Mac 터미널, `admin-web` 폴더):
 
