@@ -1,0 +1,218 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 고객 앱 문구 (docs/UI_SPEC.md 4.6). 우선 한국어·English.
+/// 서버에 저장하는 값(서비스·항목 이름)은 번역하지 않는다 — 화면 글자만.
+class L {
+  L._();
+
+  static const langs = [('ko', '한국어', null), ('en', 'English', null)];
+  static final lang = ValueNotifier<String>('ko');
+  static const _key = 'cabin-care-passenger-lang';
+
+  static bool get en => lang.value == 'en';
+
+  static Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    final saved = p.getString(_key);
+    final sys = PlatformDispatcher.instance.locale.languageCode;
+    lang.value = saved ?? (sys == 'ko' ? 'ko' : 'en');
+  }
+
+  static Future<void> set(String v) async {
+    lang.value = v;
+    (await SharedPreferences.getInstance()).setString(_key, v);
+  }
+
+  static String langName(String code) => langs.firstWhere((l) => l.$1 == code).$2;
+
+  /// 문구. {n} 같은 자리는 vars로 바꾼다
+  static String t(String key, [Map<String, Object>? vars]) {
+    var s = (_s[lang.value] ?? _s['ko']!)[key] ?? _s['ko']![key] ?? key;
+    vars?.forEach((k, v) => s = s.replaceAll('{$k}', '$v'));
+    return s;
+  }
+
+  // ---------- 형식 ----------
+  static const _wdKo = ['월', '화', '수', '목', '금', '토', '일'];
+  static const _wdEn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _monEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  /// 11월 20일 (금) / Nov 20 (Fri)
+  static String date(DateTime d) =>
+      en ? '${_monEn[d.month - 1]} ${d.day} (${_wdEn[d.weekday - 1]})' : '${d.month}월 ${d.day}일 (${_wdKo[d.weekday - 1]})';
+
+  /// 날짜 칩: 11/20 (금)
+  static String shortDate(DateTime d) => '${d.month}/${d.day} (${(en ? _wdEn : _wdKo)[d.weekday - 1]})';
+
+  /// 09:05
+  static String time(DateTime? t) => t == null ? '--:--' : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  /// 2시간 25분 / 2h 25m
+  static String duration(Duration d) {
+    final h = d.inMinutes ~/ 60, m = d.inMinutes % 60;
+    if (en) return '${h > 0 ? '${h}h ' : ''}${m}m'.trim();
+    return '${h > 0 ? '$h시간 ' : ''}$m분'.trim();
+  }
+
+  /// 280,000원 / KRW 280,000
+  static String price(int won) {
+    final s = won.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+    return en ? 'KRW $s' : '$s원';
+  }
+
+  static const Map<String, Map<String, String>> _s = {
+    'ko': {
+      'brandSub': 'AIRLINE',
+      'loginTitle': '즐거운 여행의 시작',
+      'loginDesc': '로그인하고 티켓을 확인하세요.',
+      'signupTitle': '회원가입',
+      'signupDesc': '가입하고 항공권을 예약하세요.',
+      'email': '이메일',
+      'password': '비밀번호',
+      'passwordHint': '6자 이상',
+      'name': '이름',
+      'nameHint': '탑승객 이름으로 쓰입니다',
+      'login': '로그인',
+      'signup': '가입하기',
+      'toSignup': '처음이신가요? 회원가입',
+      'toLogin': '이미 회원이신가요? 로그인',
+      'eWrong': '이메일 또는 비밀번호가 맞지 않습니다.',
+      'eExists': '이미 가입된 이메일입니다.',
+      'eEmail': '이메일 형식을 확인해 주세요.',
+      'ePassword': '비밀번호는 6자 이상이어야 합니다.',
+      'eName': '이름을 입력해 주세요.',
+      'eNetwork': '연결에 실패했습니다. 네트워크를 확인해 주세요.',
+      'logout': '로그아웃',
+      'hello': '안녕하세요, {name}님',
+      'helloNoName': '안녕하세요',
+      'upcomingCount': '예정된 여행 {n}건',
+      'upcoming': 'UPCOMING',
+      'past': 'PAST',
+      'noTickets': '아직 예약한 티켓이 없습니다',
+      'noTicketsDesc': '항공편을 찾아 첫 여행을 예약해 보세요.',
+      'findFlights': '✈ 항공편 찾기',
+      'loadFail': '불러오지 못했습니다. 아래로 당겨 다시 시도해 주세요.',
+      'seat': '좌석',
+      'pnr': '예약번호',
+      'whereTo': '어디로 떠나시나요?',
+      'from': '출발',
+      'to': '도착',
+      'swap': '출발·도착 바꾸기',
+      'noFlightsDay': '이 날짜에는 운항편이 없습니다.',
+      'soldOut': '판매 종료',
+      'pickSeat': '좌석을 선택해 주세요',
+      'legendFree': '선택 가능',
+      'legendMine': '선택됨',
+      'legendTaken': '판매됨',
+      'next': '다음',
+      'seatAndPrice': '좌석 {seat} · {price}',
+      'noSeatYet': '좌석을 선택해 주세요',
+      'checkoutTitle': '결제 정보 확인',
+      'flightNo': '편명',
+      'dateLabel': '날짜',
+      'route': '구간',
+      'amount': '금액',
+      'passenger': '탑승객 이름',
+      'demoPay': '시연용 결제입니다. 실제 결제가 이루어지지 않으며 카드 정보를 받지 않습니다.',
+      'pay': '결제하기 (시연)',
+      'paying': '결제 중…',
+      'eSeatTaken': '방금 다른 분이 이 좌석을 예약했습니다. 다른 좌석을 선택해 주세요.',
+      'eNotOpen': '이 항공편은 더 이상 예약할 수 없습니다.',
+      'ePayFail': '결제하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      'issued': '티켓이 발급되었습니다',
+      'viewTicket': '티켓 보기',
+      'boardingPass': 'BOARDING PASS',
+      'service': '🛎 기내 서비스 요청',
+      'serviceLater': '비행이 시작되면 좌석에서 기내 서비스를 요청할 수 있습니다.',
+      'serviceSoon': '기내 서비스 요청은 다음 업데이트에서 열립니다.',
+      'serviceEnded': '종료된 비행입니다.',
+      'serviceCancelled': '취소된 예약입니다.',
+      'cancelBooking': '예약 취소',
+      'cancelAsk': '예약을 취소할까요?',
+      'close': '닫기',
+      'cancelled': '예약이 취소되었습니다.',
+      'eCancel': '취소할 수 없습니다. 이미 출발했거나 취소된 예약입니다.',
+      'sScheduled': '예정',
+      'sActive': '운항 중',
+      'sClosed': '지난 여행',
+      'sCancelled': '취소됨',
+    },
+    'en': {
+      'brandSub': 'AIRLINE',
+      'loginTitle': 'Your journey starts here',
+      'loginDesc': 'Sign in to see your tickets.',
+      'signupTitle': 'Create account',
+      'signupDesc': 'Sign up to book your flights.',
+      'email': 'Email',
+      'password': 'Password',
+      'passwordHint': 'At least 6 characters',
+      'name': 'Name',
+      'nameHint': 'Used as the passenger name',
+      'login': 'Sign in',
+      'signup': 'Sign up',
+      'toSignup': 'New here? Create an account',
+      'toLogin': 'Already a member? Sign in',
+      'eWrong': 'The email or password is incorrect.',
+      'eExists': 'This email is already registered.',
+      'eEmail': 'Please check the email format.',
+      'ePassword': 'The password must be at least 6 characters.',
+      'eName': 'Please enter your name.',
+      'eNetwork': 'Connection failed. Please check your network.',
+      'logout': 'Sign out',
+      'hello': 'Hello, {name}',
+      'helloNoName': 'Hello',
+      'upcomingCount': '{n} upcoming trip(s)',
+      'upcoming': 'UPCOMING',
+      'past': 'PAST',
+      'noTickets': 'No tickets yet',
+      'noTicketsDesc': 'Find a flight and book your first trip.',
+      'findFlights': '✈ Find flights',
+      'loadFail': 'Could not load. Pull down to try again.',
+      'seat': 'Seat',
+      'pnr': 'Booking ref.',
+      'whereTo': 'Where are you going?',
+      'from': 'From',
+      'to': 'To',
+      'swap': 'Swap origin and destination',
+      'noFlightsDay': 'No flights on this date.',
+      'soldOut': 'Closed',
+      'pickSeat': 'Choose your seat',
+      'legendFree': 'Available',
+      'legendMine': 'Selected',
+      'legendTaken': 'Taken',
+      'next': 'Next',
+      'seatAndPrice': 'Seat {seat} · {price}',
+      'noSeatYet': 'Choose a seat',
+      'checkoutTitle': 'Review & pay',
+      'flightNo': 'Flight',
+      'dateLabel': 'Date',
+      'route': 'Route',
+      'amount': 'Amount',
+      'passenger': 'Passenger name',
+      'demoPay': 'This is a demo payment. No real payment is made and no card details are collected.',
+      'pay': 'Pay (demo)',
+      'paying': 'Processing…',
+      'eSeatTaken': 'Someone just booked this seat. Please choose another one.',
+      'eNotOpen': 'This flight can no longer be booked.',
+      'ePayFail': 'Payment failed. Please try again shortly.',
+      'issued': 'Your ticket has been issued',
+      'viewTicket': 'View ticket',
+      'boardingPass': 'BOARDING PASS',
+      'service': '🛎 Request in-flight service',
+      'serviceLater': 'Once the flight starts, you can request in-flight service from your seat.',
+      'serviceSoon': 'In-flight service requests will open in the next update.',
+      'serviceEnded': 'This flight has ended.',
+      'serviceCancelled': 'This booking has been cancelled.',
+      'cancelBooking': 'Cancel booking',
+      'cancelAsk': 'Cancel this booking?',
+      'close': 'Close',
+      'cancelled': 'Your booking has been cancelled.',
+      'eCancel': 'This booking cannot be cancelled. The flight has departed or it was already cancelled.',
+      'sScheduled': 'Scheduled',
+      'sActive': 'In flight',
+      'sClosed': 'Past trip',
+      'sCancelled': 'Cancelled',
+    },
+  };
+}

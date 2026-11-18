@@ -2,6 +2,7 @@
 /// Flutter 없이 쓰는 도구(tool/*.dart)는 이 파일 대신 config.dart·feature_flags.dart를 직접 import한다.
 library;
 
+export 'airports.dart';
 export 'config.dart';
 export 'feature_flags.dart';
 export 'models/booking.dart';
