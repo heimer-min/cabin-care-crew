@@ -153,6 +153,19 @@ class PassengerRepository {
 
   /// 요청 보내기. 좌석·운항편·기체·이름은 서버가 티켓 값으로 채우고,
   /// 요약 칸(category·item…)도 서버가 items로 다시 계산한다 → 여기서는 첫 줄만 넣어 둠
+  /// 품절·제공 중단 목록 (못 받으면 빈 목록 — 서버가 보낼 때 다시 막음)
+  Future<Unavailable> unavailable() async {
+    try {
+      final rows = await _db.from('catalog_status').select('kind, category, name') as List;
+      return Unavailable(
+        items: {for (final r in rows) if (r['kind'] == 'item') '${r['category']}|${r['name']}'},
+        meals: {for (final r in rows) if (r['kind'] == 'meal') r['name'] as String},
+      );
+    } catch (_) {
+      return Unavailable.none;
+    }
+  }
+
   Future<CabinRequest> sendRequest(Booking b, List<RequestLine> lines, String? note) async {
     final first = lines.first;
     try {
@@ -171,6 +184,8 @@ class PassengerRepository {
       }).select().single();
       return CabinRequest.fromJson(row);
     } on PostgrestException catch (e) {
+      final off = RegExp(r'ITEM_UNAVAILABLE:(.+)').firstMatch(e.message);
+      if (off != null) throw ItemUnavailable(off.group(1)!.trim());
       throw e.message.contains('NO_ACTIVE_FLIGHT') ? RequestError.noFlight : RequestError.other;
     }
   }
@@ -183,6 +198,22 @@ class PassengerRepository {
 }
 
 enum RequestError implements Exception { noFlight, other }
+
+/// 보내려던 항목이 그 사이 품절됨 (서버 ITEM_UNAVAILABLE:<이름>, v4 5단계). [name]은 한국어 항목 이름 또는 기내식 값
+class ItemUnavailable implements Exception {
+  const ItemUnavailable(this.name);
+  final String name;
+}
+
+/// 지금 제공하지 않는 항목 (운영 페이지의 품절·제공 중단, public.catalog_status)
+class Unavailable {
+  const Unavailable({this.items = const {}, this.meals = const {}});
+  static const none = Unavailable();
+  final Set<String> items; // 'drink|커피'
+  final Set<String> meals; // '첫 번째 식사 · 비빔밥'
+  bool item(String category, String name) => items.contains('$category|$name');
+  bool meal(String value) => meals.contains(value);
+}
 
 /// 서버 함수가 돌려준 이유 (SEAT_TAKEN 등)
 enum BookingError implements Exception {

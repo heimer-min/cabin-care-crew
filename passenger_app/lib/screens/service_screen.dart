@@ -30,9 +30,17 @@ class _ServiceScreenState extends State<ServiceScreen> {
   late final AiClient? _ai = Flags.aiChat ? AiClient(widget.repo.client) : null;
   bool? _aiOk;
 
+  /// 품절·제공 중단 (서비스 화면을 열 때와 보내기에서 돌아올 때 새로 받음)
+  Unavailable _off = Unavailable.none;
+  Future<void> _loadOff() async {
+    final off = await widget.repo.unavailable();
+    if (mounted) setState(() => _off = off);
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadOff();
     _ai?.available().then((ok) {
       if (mounted) setState(() => _aiOk = ok);
     });
@@ -50,7 +58,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _PickSheet(category: c, current: _cart.where((l) => l.category == c.id).toList()),
+      builder: (_) => _PickSheet(category: c, current: _cart.where((l) => l.category == c.id).toList(), off: _off),
     );
     if (result == null || !mounted) return;
     final others = _cart.where((l) => l.category != c.id).toList();
@@ -156,6 +164,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
                 MaterialPageRoute(builder: (_) => ReviewScreen(repo: widget.repo, booking: widget.booking, lines: _cart)),
               );
               if (sent == true && mounted) Navigator.of(context).pop(true);
+              if (sent != true) _loadOff(); // 품절로 거절됐을 수 있음
             },
             child: Text(L.t('cartGo')),
           ),
@@ -255,9 +264,10 @@ class LineRow extends StatelessWidget {
 
 /// 서비스 하나의 항목 고르기 (음료·편의용품: 항목별 수량 / 문의: 여러 개 선택 / 기내식: 메뉴도)
 class _PickSheet extends StatefulWidget {
-  const _PickSheet({required this.category, required this.current});
+  const _PickSheet({required this.category, required this.current, this.off = Unavailable.none});
   final ServiceCategory category;
   final List<RequestLine> current;
+  final Unavailable off; // 품절·제공 중단 (고를 수 없음)
 
   @override
   State<_PickSheet> createState() => _PickSheetState();
@@ -267,8 +277,11 @@ class _PickSheetState extends State<_PickSheet> {
   late final Map<String, int> _picks = {for (final l in widget.current) l.item: l.quantity};
   late Meal? _meal = () {
     final v = widget.current.where((l) => l.meal != null).map((l) => l.meal).firstOrNull;
-    return mealCatalog.where((m) => m.serverValue == v).firstOrNull;
+    final m = mealCatalog.where((m) => m.serverValue == v).firstOrNull;
+    return m != null && widget.off.meal(m.serverValue) ? null : m; // 그 사이 제공 중단된 메뉴는 풀어 둠
   }();
+
+  bool _soldOut(String x) => c.hasQty && widget.off.item(c.id, x);
 
   /// 시트 안에서 보이는 안내 (하단 알림은 시트에 가려져 보이지 않으므로)
   String? _error;
@@ -276,7 +289,7 @@ class _PickSheetState extends State<_PickSheet> {
   ServiceCategory get c => widget.category;
 
   void _done() {
-    final chosen = c.items.where((x) => (_picks[x] ?? 0) > 0).toList();
+    final chosen = c.items.where((x) => (_picks[x] ?? 0) > 0 && !_soldOut(x)).toList();
     if (chosen.isEmpty && widget.current.isEmpty) {
       setState(() => _error = 'aOpt');
       return;
@@ -331,6 +344,7 @@ class _PickSheetState extends State<_PickSheet> {
       );
 
   Widget _qtyRow(String x) {
+    if (_soldOut(x)) return _soldOutRow(x);
     final n = _picks[x] ?? 0;
     void set(int v) {
       HapticFeedback.selectionClick();
@@ -364,6 +378,24 @@ class _PickSheetState extends State<_PickSheet> {
       ]),
     );
   }
+
+  /// 품절 줄: 흐리게 + '품절' 알약, 누를 수 없음 (UI_SPEC 6.12)
+  Widget _soldOutRow(String x) => Opacity(
+        opacity: 0.5,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFD1DCE7))),
+          child: Row(children: [
+            Expanded(child: Text(L.item(x), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(color: const Color(0xFFEEF1F4), borderRadius: BorderRadius.circular(20)),
+              child: Text(L.t('soldOutItem'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF68798B))),
+            ),
+          ]),
+        ),
+      );
 
   Widget _round(String t, VoidCallback? onTap) => Padding(
         padding: const EdgeInsets.all(3),
@@ -416,6 +448,7 @@ class _PickSheetState extends State<_PickSheet> {
               final m = mealCatalog[i];
               final mt = m.textFor(L.lang.value);
               final sel = _meal?.index == m.index;
+              final off = widget.off.meal(m.serverValue);
               return Container(
                 width: 150,
                 clipBehavior: Clip.antiAlias,
@@ -427,15 +460,27 @@ class _PickSheetState extends State<_PickSheet> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Expanded(
                     child: InkWell(
-                      onTap: () => setState(() {
-                        _meal = m;
-                        _error = null;
-                      }),
+                      onTap: off
+                          ? null
+                          : () => setState(() {
+                                _meal = m;
+                                _error = null;
+                              }),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Stack(children: [
                           Image.asset(m.image, package: 'cabin_core', height: 98, width: 150, fit: BoxFit.cover),
                           if (sel)
                             const Positioned(right: 6, top: 6, child: Icon(Icons.check_circle_rounded, color: Color(0xFF17365D))),
+                          if (off)
+                            Positioned.fill(
+                              child: Container(
+                                color: const Color(0xB3EEF1F4),
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.all(6),
+                                child: Text(L.t('mealOff'), textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF3B4B5C))),
+                              ),
+                            ),
                         ]),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(9, 7, 9, 0),
@@ -551,6 +596,12 @@ class _ReviewState extends State<ReviewScreen> {
     try {
       await widget.repo.sendRequest(widget.booking, widget.lines, _note.text);
       if (mounted) Navigator.of(context).pop(true);
+    } on ItemUnavailable catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final meal = mealCatalog.where((m) => m.serverValue == e.name).firstOrNull;
+      toast(context, L.t('eUnavailable', {'x': meal != null ? meal.textFor(L.lang.value).name : L.item(e.name)}));
+      Navigator.of(context).pop(false); // 서비스 화면으로 돌아가 목록을 새로 받음
     } on RequestError catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

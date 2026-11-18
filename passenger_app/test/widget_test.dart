@@ -15,9 +15,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeRepo extends Fake implements PassengerRepository {
-  _FakeRepo({this.requests = const []});
+  _FakeRepo({this.requests = const [], this.off = Unavailable.none});
 
   final List<CabinRequest> requests;
+  final Unavailable off;
+
+  @override
+  Future<Unavailable> unavailable() async => off;
 
   @override
   final bookingsChanged = ValueNotifier<int>(0);
@@ -406,5 +410,27 @@ void main() {
     expect(find.byType(RebookScreen), findsOneWidget);
     expect(find.text('변경할 항공편을 선택해 주세요'), findsOneWidget);
     expect(find.text('추가 요금 없음'), findsOneWidget);
+  });
+
+  testWidgets('품절 항목은 품절 표시로 고를 수 없고, 제공 안 하는 기내식은 안내가 덮인다', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _FakeRepo(off: const Unavailable(items: {'drink|커피'}, meals: {'첫 번째 식사 · 비빔밥'}));
+    await tester.pumpWidget(_app(ServiceScreen(repo: repo, booking: _sampleBooking())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('음료 및 다과'));
+    await tester.pumpAndSettle();
+    expect(find.text('품절'), findsOneWidget);
+    await tester.tap(find.text('커피'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('요청 추가'));
+    await tester.pumpAndSettle();
+    expect(find.text('선택한 요청 1건'), findsNothing); // 품절이라 담기지 않음
+    Navigator.of(tester.element(find.text('요청 추가'))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기내식 문의'));
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 제공하지 않습니다'), findsOneWidget);
   });
 }
