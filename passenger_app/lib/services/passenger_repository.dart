@@ -80,7 +80,80 @@ class PassengerRepository {
       throw BookingError.from(e.message);
     }
   }
+  // ---------- 운항 상태 (실시간) ----------
+  /// 이 운항편이 시작·종료되면 알림. (재)연결될 때도 한 번 알려서 놓친 변경을 보충
+  void Function() watchFlight(String flightUid, void Function() onChange) {
+    final ch = _db
+        .channel('flight-$flightUid-${DateTime.now().microsecondsSinceEpoch}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'flights',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'id', value: flightUid),
+          callback: (_) => onChange(),
+        )
+        .subscribe((s, _) {
+          if (s == RealtimeSubscribeStatus.subscribed) onChange();
+        });
+    return () => _db.removeChannel(ch);
+  }
+
+  // ---------- 기내 서비스 요청 (티켓) ----------
+  /// 이 티켓으로 보낸 요청 (최근 순)
+  Future<List<CabinRequest>> myRequests(String bookingId) async {
+    final rows = await _db.from('requests').select().eq('booking_id', bookingId).order('created_at', ascending: false).limit(50);
+    return rows.map(CabinRequest.fromJson).toList();
+  }
+
+  /// 이 티켓 요청의 상태가 바뀌면 알림 (승무원이 확인·완료)
+  void Function() watchRequests(String bookingId, void Function() onChange) {
+    final ch = _db
+        .channel('req-$bookingId-${DateTime.now().microsecondsSinceEpoch}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'requests',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'booking_id', value: bookingId),
+          callback: (_) => onChange(),
+        )
+        .subscribe((s, _) {
+          if (s == RealtimeSubscribeStatus.subscribed) onChange();
+        });
+    return () => _db.removeChannel(ch);
+  }
+
+  /// 요청 보내기. 좌석·운항편·기체·이름은 서버가 티켓 값으로 채우고,
+  /// 요약 칸(category·item…)도 서버가 items로 다시 계산한다 → 여기서는 첫 줄만 넣어 둠
+  Future<CabinRequest> sendRequest(Booking b, List<RequestLine> lines, String? note) async {
+    final first = lines.first;
+    try {
+      final row = await _db.from('requests').insert({
+        'booking_id': b.id,
+        'seat': b.seat,
+        'category': first.category,
+        'category_label': first.categoryLabel,
+        'item': first.item,
+        'quantity': first.quantity,
+        'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
+        'items': [
+          for (final l in lines)
+            {'category': l.category, 'category_label': l.categoryLabel, 'item': l.item, 'quantity': l.quantity, 'meal': l.meal},
+        ],
+      }).select().single();
+      return CabinRequest.fromJson(row);
+    } on PostgrestException catch (e) {
+      throw e.message.contains('NO_ACTIVE_FLIGHT') ? RequestError.noFlight : RequestError.other;
+    }
+  }
+
+  /// 승무원이 확인하기 전(접수됨)일 때만 취소. 취소했으면 true
+  Future<bool> cancelRequest(String id) async {
+    final rows = await _db.from('requests').delete().eq('id', id).eq('status', 'pending').select();
+    return rows.isNotEmpty;
+  }
 }
+
+enum RequestError implements Exception { noFlight, other }
 
 /// 서버 함수가 돌려준 이유 (SEAT_TAKEN 등)
 enum BookingError implements Exception {

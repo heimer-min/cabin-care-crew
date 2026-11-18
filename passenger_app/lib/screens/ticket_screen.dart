@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
+import 'service_screen.dart';
 
-/// 티켓 상세 — 탑승권 카드, 기내 서비스(C단계), 예약 취소 (UI_SPEC 4.6.2)
+/// 티켓 상세 — 탑승권 카드, 기내 서비스 요청·내 요청(실시간), 예약 취소 (UI_SPEC 4.6.2)
 class TicketScreen extends StatefulWidget {
   const TicketScreen({super.key, required this.repo, required this.bookingId, this.justIssued = false});
   final PassengerRepository repo;
@@ -20,11 +21,26 @@ class _TicketScreenState extends State<TicketScreen> {
   Booking? _b;
   bool _failed = false;
   bool _busy = false;
+  List<CabinRequest> _requests = const [];
+  void Function()? _unwatchFlight, _unwatchRequests;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _load().then((_) {
+      final b = _b;
+      if (b == null || !mounted) return;
+      // 승무원이 비행을 시작·종료하면 버튼이 바로 열리고 닫히도록, 요청 상태도 실시간으로
+      _unwatchFlight = widget.repo.watchFlight(b.flightUid, _load);
+      _unwatchRequests = widget.repo.watchRequests(b.id, _loadRequests);
+    });
+  }
+
+  @override
+  void dispose() {
+    _unwatchFlight?.call();
+    _unwatchRequests?.call();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -32,8 +48,56 @@ class _TicketScreenState extends State<TicketScreen> {
       final b = await widget.repo.bookingById(widget.bookingId);
       if (mounted) setState(() => _b = b);
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && _b == null) setState(() => _failed = true);
     }
+  }
+
+  Future<void> _loadRequests() async {
+    try {
+      final r = await widget.repo.myRequests(widget.bookingId);
+      if (mounted) setState(() => _requests = r);
+    } catch (_) {}
+  }
+
+  Future<void> _openService() async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ServiceScreen(repo: widget.repo, booking: _b!)),
+    );
+    if (sent == true && mounted) {
+      toast(context, L.t('sent'));
+      _loadRequests();
+    }
+  }
+
+  Future<void> _cancelRequest(CabinRequest r) async {
+    final title = _reqTitle(r);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        content: Text(L.t('cancelReqAsk', {'x': title})),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L.t('close'))),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: Text(L.t('yes'), style: const TextStyle(color: Color(0xFFD32F2F)))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final done = await widget.repo.cancelRequest(r.id);
+      if (!mounted) return;
+      if (!done) toast(context, L.t('eCancelLate'));
+      _loadRequests();
+    } catch (_) {
+      if (mounted) toast(context, L.t('eSend'));
+    }
+  }
+
+  /// '커피 ×2 · 담요' / 한 가지면 '음료 및 다과 · 커피 ×2'
+  static String _reqTitle(CabinRequest r) {
+    String q(int n) => n > 1 ? ' ×$n' : '';
+    if (r.isMulti) return r.lines.map((l) => '${L.item(l.item)}${q(l.quantity)}').join(' · ');
+    final l = r.lines.first;
+    return '${L.svc(l.category).$1} · ${L.item(l.item)}${q(l.quantity)}';
   }
 
   Future<void> _cancel() async {
@@ -151,23 +215,62 @@ class _TicketScreenState extends State<TicketScreen> {
   Widget _service(Booking b) {
     final st = TicketState.of(b);
     final note = switch (st) {
-      TicketState.active => L.t('serviceSoon'),
+      TicketState.active => null,
       TicketState.scheduled => L.t('serviceLater'),
       TicketState.cancelled => L.t('serviceCancelled'),
       TicketState.closed => L.t('serviceEnded'),
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const FilledButton(onPressed: null, child: _ServiceLabel()),
-      const SizedBox(height: 8),
-      Text(note, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Colors.black54, height: 1.5)),
+      FilledButton(onPressed: st == TicketState.active ? _openService : null, child: Text(L.t('service'))),
+      if (note != null) ...[
+        const SizedBox(height: 8),
+        Text(note, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Colors.black54, height: 1.5)),
+      ],
+      if (_requests.isNotEmpty) ...[const SizedBox(height: 18), _myRequests()],
     ]);
   }
-}
 
-class _ServiceLabel extends StatelessWidget {
-  const _ServiceLabel();
-  @override
-  Widget build(BuildContext context) => Text(L.t('service'));
+  /// 이 티켓으로 보낸 요청 (상태는 승무원이 바꾸면 실시간)
+  Widget _myRequests() {
+    String clock(DateTime t) => L.en
+        ? '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}'
+        : '${t.hour < 12 ? '오전' : '오후'} ${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')}';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: const Color(0xFFF9FBFD), borderRadius: BorderRadius.circular(15), border: Border.all(color: AppColors.line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(L.t('myRequests'), style: const TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w800, color: AppColors.blue)),
+        for (final r in _requests)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_reqTitle(r), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  Text('${clock(r.createdAt)}${r.handledBy != null ? ' · ${L.t('by')} ${r.handledBy}' : ''}',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF7A8A9B))),
+                ]),
+              ),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: r.status.background, borderRadius: BorderRadius.circular(20)),
+                  child: Text(L.status(r.status), style: TextStyle(color: r.status.color, fontSize: 11, fontWeight: FontWeight.w800)),
+                ),
+                if (r.status == RequestStatus.pending)
+                  GestureDetector(
+                    onTap: () => _cancelRequest(r),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(L.t('cancelReq'), style: const TextStyle(fontSize: 12, color: Color(0xFF8A6116), decoration: TextDecoration.underline)),
+                    ),
+                  ),
+              ]),
+            ]),
+          ),
+      ]),
+    );
+  }
 }
 
 /// 밝은 배경 위 언어 버튼 (남색 알약)

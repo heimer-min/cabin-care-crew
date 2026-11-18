@@ -1,3 +1,4 @@
+import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -60,6 +61,68 @@ class L {
     final s = won.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
     return en ? 'KRW $s' : '$s원';
   }
+
+  // ---------- 서비스·항목 이름 (화면에만 번역, 서버에는 한국어) ----------
+  /// [이름, 설명]
+  static (String, String) svc(String id) {
+    final c = serviceById(id);
+    if (en) return _svcEn[id] ?? (c?.label ?? id, c?.subtitle ?? '');
+    return (c?.label ?? id, c?.subtitle ?? '');
+  }
+
+  static String item(String ko) => en ? (_itemEn[ko] ?? ko) : ko;
+
+  /// 서버 값('첫 번째 식사 · 비빔밥')을 화면 언어로
+  static String mealText(String? serverValue) {
+    if (serverValue == null) return '';
+    for (final m in mealCatalog) {
+      if (m.serverValue == serverValue) return en ? '${m.en.course} · ${m.en.name}' : serverValue;
+    }
+    return serverValue;
+  }
+
+  static String status(RequestStatus s) => en
+      ? switch (s) {
+          RequestStatus.pending => 'Received',
+          RequestStatus.inProgress => 'In progress',
+          RequestStatus.done => 'Done',
+        }
+      : s.label;
+
+  static const _svcEn = {
+    'drink': ('Drinks & snacks', 'Water, juice, coffee, etc.'),
+    'comfort': ('Comfort items', 'Blankets, pillows, etc.'),
+    'meal': ('Meal inquiry', 'Menu & meal questions'),
+    'duty': ('Duty-free inquiry', 'Products & stock'),
+    'other': ('Other requests', 'Anything else you need'),
+  };
+  static const _itemEn = {
+    '생수': 'Water',
+    '탄산음료': 'Soft drink',
+    '주스': 'Juice',
+    '커피': 'Coffee',
+    '차': 'Tea',
+    '기타 음료': 'Other drink',
+    '담요': 'Blanket',
+    '베개': 'Pillow',
+    '안대': 'Eye mask',
+    '귀마개': 'Earplugs',
+    '기타 용품': 'Other item',
+    '제공 메뉴 문의': 'Ask about the menu',
+    '식사 시점 문의': 'Ask about meal timing',
+    '메뉴 변경 가능 여부': 'Can I change my meal?',
+    '알레르기 문의': 'Allergy question',
+    '기타 식사 문의': 'Other meal question',
+    '상품 정보': 'Product info',
+    '재고 여부': 'Stock availability',
+    '가격 문의': 'Price inquiry',
+    '구매 절차': 'How to buy',
+    '기타 문의': 'Other inquiry',
+    '좌석·시설 문의': 'Seat / facilities',
+    '기내 환경 문의': 'Cabin environment',
+    '서비스 문의': 'Service inquiry',
+    '기타': 'Other',
+  };
 
   static const Map<String, Map<String, String>> _s = {
     'ko': {
@@ -125,8 +188,7 @@ class L {
       'boardingPass': 'BOARDING PASS',
       'service': '🛎 기내 서비스 요청',
       'serviceLater': '비행이 시작되면 좌석에서 기내 서비스를 요청할 수 있습니다.',
-      'serviceSoon': '기내 서비스 요청은 다음 업데이트에서 열립니다.',
-      'serviceEnded': '종료된 비행입니다.',
+            'serviceEnded': '종료된 비행입니다.',
       'serviceCancelled': '취소된 예약입니다.',
       'cancelBooking': '예약 취소',
       'cancelAsk': '예약을 취소할까요?',
@@ -137,6 +199,40 @@ class L {
       'sActive': '운항 중',
       'sClosed': '지난 여행',
       'sCancelled': '취소됨',
+      'svcTitle': '무엇을 도와드릴까요?',
+      'svcSub': '{flight} · 좌석 {seat}',
+      'cartHead': '담은 요청 {n}개',
+      'cartGo': '요청 확인하기 →',
+      'remove': '빼기',
+      'add': '담기',
+      'pickQty': '필요한 항목의 수량을 정해 주세요. 여러 항목을 함께 담을 수 있습니다.',
+      'pickMulti': '문의할 내용을 선택해 주세요. 여러 개를 고를 수 있습니다.',
+      'mealPickTitle': '🍽️ 문의할 메뉴',
+      'mealInfo': 'ⓘ 요리 소개·재료',
+      'sheetAbout': '이 요리는요',
+      'sheetIng': '주요 재료',
+      'sheetAll': '알레르기 유발 성분',
+      'sheetNote': '※ 안내해 드리는 재료는 예시이며 실제와 다를 수 있습니다. 알레르기가 있으신 경우 승무원에게 꼭 확인해 주시기 바랍니다.',
+      'aOpt': '요청 항목을 선택해 주세요.',
+      'aMeal': '문의할 기내식 메뉴를 선택해 주세요.',
+      'aCartFull': '한 번에 최대 10가지까지 요청할 수 있습니다.',
+      'reviewTitle': '요청 내용을 확인해 주세요',
+      'items': '요청 항목',
+      'note': '추가 요청 사항 (선택)',
+      'notePh': '예: 얼음은 빼주세요. 가능할 때 부탁드립니다.',
+      'noteWarn': '※ 추가 요청 사항은 번역되지 않고 입력하신 그대로 승무원에게 전달됩니다.',
+      'sendNote': '요청을 보내시면 승무원에게 바로 전달됩니다.',
+      'send': '요청 보내기 →',
+      'sending': '보내는 중…',
+      'sent': '요청이 전달되었습니다',
+      'eGone': '운항 중인 항공편이 없어 요청을 보낼 수 없습니다.',
+      'eSend': '요청을 보내지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.',
+      'myRequests': 'MY REQUESTS',
+      'by': '담당',
+      'cancelReq': '취소',
+      'cancelReqAsk': '{x} 요청을 취소할까요?',
+      'eCancelLate': '승무원이 이미 요청을 확인해 취소할 수 없습니다.',
+      'yes': '요청 취소',
     },
     'en': {
       'brandSub': 'AIRLINE',
@@ -201,8 +297,7 @@ class L {
       'boardingPass': 'BOARDING PASS',
       'service': '🛎 Request in-flight service',
       'serviceLater': 'Once the flight starts, you can request in-flight service from your seat.',
-      'serviceSoon': 'In-flight service requests will open in the next update.',
-      'serviceEnded': 'This flight has ended.',
+            'serviceEnded': 'This flight has ended.',
       'serviceCancelled': 'This booking has been cancelled.',
       'cancelBooking': 'Cancel booking',
       'cancelAsk': 'Cancel this booking?',
@@ -213,6 +308,40 @@ class L {
       'sActive': 'In flight',
       'sClosed': 'Past trip',
       'sCancelled': 'Cancelled',
+      'svcTitle': 'How can we help you?',
+      'svcSub': '{flight} · Seat {seat}',
+      'cartHead': 'Your list ({n})',
+      'cartGo': 'Review request →',
+      'remove': 'Remove',
+      'add': 'Add',
+      'pickQty': 'Set the quantity for each item you need. You can add several items together.',
+      'pickMulti': 'Choose what you would like to ask about. You can select more than one.',
+      'mealPickTitle': '🍽️ Meal you are asking about',
+      'mealInfo': 'ⓘ About this dish',
+      'sheetAbout': 'About this dish',
+      'sheetIng': 'Main ingredients',
+      'sheetAll': 'Allergens',
+      'sheetNote': '※ Ingredients shown are examples and may differ from the actual meal. If you have an allergy, please be sure to check with the crew.',
+      'aOpt': 'Please choose a request.',
+      'aMeal': 'Please choose the meal you are asking about.',
+      'aCartFull': 'You can request up to 10 items at once.',
+      'reviewTitle': 'Please review your request',
+      'items': 'Requests',
+      'note': 'Additional notes (optional)',
+      'notePh': 'e.g. No ice, please. Whenever convenient.',
+      'noteWarn': '※ Additional notes are not translated; the crew will see them exactly as you type them.',
+      'sendNote': 'Your request will be sent to the crew right away.',
+      'send': 'Send request →',
+      'sending': 'Sending…',
+      'sent': 'Your request has been sent',
+      'eGone': 'There is no flight in service, so the request could not be sent.',
+      'eSend': 'The request could not be sent. Please check your network and try again.',
+      'myRequests': 'MY REQUESTS',
+      'by': 'Handled by',
+      'cancelReq': 'Cancel',
+      'cancelReqAsk': 'Cancel this request: {x}?',
+      'eCancelLate': 'The crew has already seen this request, so it cannot be cancelled.',
+      'yes': 'Cancel request',
     },
   };
 }

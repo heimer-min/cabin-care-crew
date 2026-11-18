@@ -5,6 +5,7 @@ library;
 export 'airports.dart';
 export 'config.dart';
 export 'feature_flags.dart';
+export 'meal_catalog.dart';
 export 'models/booking.dart';
 export 'models/cabin_layout.dart';
 export 'models/cabin_request.dart';

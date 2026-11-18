@@ -67,6 +67,8 @@ class CabinRequest {
     this.meal,
     this.note,
     this.handledBy,
+    this.bookingId,
+    this.passengerName,
     List<RequestLine>? lines,
   }) : lines = (lines != null && lines.isNotEmpty)
             ? lines
@@ -87,6 +89,11 @@ class CabinRequest {
   final String? note;
   final RequestStatus status;
   final String? handledBy;
+
+  /// 고객 앱 티켓으로 보낸 요청이면 예약 번호와 탑승객 이름 (QR 요청은 null)
+  final String? bookingId;
+  final String? passengerName;
+  bool get viaTicket => bookingId != null || (passengerName?.isNotEmpty ?? false);
 
   /// 담긴 품목. items가 없는 예전 요청은 요약 칸으로 만든 한 줄
   final List<RequestLine> lines;
@@ -110,6 +117,8 @@ class CabinRequest {
         note: j['note'] as String?,
         status: RequestStatus.from(j['status'] as String?),
         handledBy: j['handled_by'] as String?,
+        bookingId: j['booking_id'] as String?,
+        passengerName: j['passenger_name'] as String?,
         lines: (j['items'] as List?)?.whereType<Map>().map((e) => RequestLine.fromJson(Map<String, dynamic>.from(e))).toList(),
       );
 
