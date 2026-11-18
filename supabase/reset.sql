@@ -11,3 +11,5 @@ drop function if exists public.start_flight(text, date, text, boolean);
 drop function if exists public.end_flight(text);
 drop function if exists public.requests_assign_flight();
 drop function if exists public.touch_updated_at();
+drop function if exists public.requests_fill_summary();
+drop function if exists public.valid_request_items(jsonb);
