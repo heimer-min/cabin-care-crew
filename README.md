@@ -32,6 +32,8 @@
 | 경로 | 내용 |
 |---|---|
 | `lib/`, `android/`, `ios/`, `pubspec.yaml` | 승무원 앱(Flutter). `pubspec.yaml`은 앱 이름, 버전, 사용하는 라이브러리를 적은 설정 파일입니다 |
+| `packages/cabin_core/` | 승무원 앱과 고객 앱(v3.0)이 함께 쓰는 코드: 색·테마, 좌석 배치, 요청·운항편·예약 모델, 서비스 목록, Supabase 설정, 기능 스위치 |
+| `config/types/*.json` | 시연 타입별 기능 스위치 값 (`tool/use_type.dart`로 승객 웹 설정도 만듦) |
 | `passenger-web/index.html`, `app.js`, `style.css` | 승객 웹. 빌드 과정 없이 이 파일들을 그대로 올리면 됩니다 |
 | `passenger-web/api.js` | 승객 웹이 서버와 주고받는 부분 |
 | `passenger-web/config.js` | 승객 웹이 쓰는 Supabase 주소와 공개 키 |
@@ -40,11 +42,14 @@
 | `passenger-web/img/` | 기내식 사진 |
 | `supabase/schema.sql` | 데이터베이스 테이블, 규칙(트리거·함수), 접근 권한, 실시간 설정 |
 | `supabase/reset.sql` | 데이터베이스를 통째로 지우는 SQL. 구조를 새로 만들 때만 씁니다 |
+| `supabase/migrations/` | 데이터를 지우지 않고 구조만 바꾸는 SQL (날짜 순서대로 실행) |
+| `supabase/seed_schedule.sql` | 시연용 운항 스케줄(오늘부터 14일). 날짜가 지나면 다시 실행 |
 | `web-original/index.html` | 맨 처음 만든 데모 화면. 디자인 기준으로 남겨 두고 수정하지 않습니다 |
 | `legacy/ios-swiftui/` | Flutter로 옮기기 전에 만든 아이폰 전용 앱. 보관용이고 v2 구조는 지원하지 않습니다 |
 | `docs/` | 명세서, 개발 기록, 앱 아이콘 원본 |
 | `tool/make_icons.py` | 앱 아이콘과 알림 아이콘을 만드는 파이썬 스크립트(Pillow 필요) |
-| `tool/smoke_test.dart` | 서버 점검 스크립트(v2.2). `dart run tool/smoke_test.dart` — 테스트 기체 `HLTEST`·편명 `ZZ901`로 비행 시작 → 요청·여러 물품 요약·잘못된 품목 거절·상태 변경·실시간·다시 시작 시각을 확인하고 테스트 요청을 지움 |
+| `tool/smoke_test.dart` | 서버 점검 스크립트. `dart run tool/smoke_test.dart` — 테스트 기체 `HLTEST`·편명 `ZZ901`로 비행 시작 → 요청·여러 물품 요약·잘못된 품목 거절·상태 변경·실시간·다시 시작 시각, 테스트 회원으로 티켓 사기·좌석 중복·남의 예약·취소·티켓 요청을 확인하고 테스트 요청을 지움. 테스트 회원 비밀번호는 `tool/.test_accounts.json`(저장소 제외) |
+| `tool/use_type.dart` | 시연 타입 전환 (`dart run tool/use_type.dart typeC`) |
 | `web/` | Flutter가 자체적으로 쓰는 웹 빌드 폴더입니다. 승객 웹과는 관계없습니다 |
 
 ---
@@ -66,7 +71,7 @@ cd ~/cabin-care-crew
 1. https://supabase.com 에서 **New project**를 만듭니다. 지역은 Northeast Asia (Seoul)를 고릅니다.
 2. 왼쪽 메뉴의 **SQL Editor**에서 New query를 누르고, `supabase/schema.sql` 내용을 전부 붙여 넣은 뒤 **Run**을 누릅니다. 이 파일은 여러 번 실행해도 문제가 없게 만들어 두었습니다.
 3. **Project Settings → API Keys**에서 Project URL과 `sb_publishable_...`로 시작하는 공개 키(예전 화면에서는 `anon public`)를 복사합니다. `service_role`이나 `secret` 키는 모든 권한을 가진 키라서 절대 코드에 넣으면 안 됩니다.
-4. 복사한 값을 `passenger-web/config.js`와 `lib/config.dart` 두 곳에 붙여 넣습니다.
+4. 복사한 값을 `passenger-web/config.js`와 `packages/cabin_core/lib/config.dart` 두 곳에 붙여 넣습니다.
 
 **이미 쓰던 데이터베이스의 구조를 바꿀 때**는 조금 다릅니다. `schema.sql`은 "테이블이 없으면 만든다"는 방식이라, 이미 테이블이 있으면 새로 추가된 칸을 넣어 주지 않습니다. 그래서 기존 데이터가 필요 없을 때는 `reset.sql`을 먼저 실행해 모두 지운 다음 `schema.sql`을 실행합니다. 두 파일은 SQL Editor에서 각각 따로 실행하면 됩니다. `reset.sql`은 모든 요청과 운항편 기록을 되돌릴 수 없게 지우니 조심해야 합니다. 나중에 남겨야 할 실제 데이터가 생기면 이 방법을 쓰지 말고, 바꿀 부분만 고치는 SQL을 `supabase/migrations/` 폴더에 따로 만들어 실행해야 합니다.
 
@@ -131,14 +136,19 @@ https://<사이트 주소>/?tail=HL8250&seat=45A
 ### 코드 구조
 
 ```
-lib/
-├── main.dart                     앱 시작, 다시 화면에 돌아왔을 때 목록 새로 불러오기
+packages/cabin_core/lib/          두 앱이 함께 쓰는 코드 (import 'package:cabin_core/cabin_core.dart')
 ├── config.dart                   Supabase 주소와 공개 키, 기본 기체 번호
 ├── theme.dart                    색상(남색·골드)과 버튼 모양
-├── models/
-│   ├── cabin_request.dart        요청 하나의 데이터와 상태
-│   ├── flight.dart               운항편 데이터
-│   └── cabin_layout.dart         배치 현황 화면에 쓰는 시연용 좌석 배치
+├── feature_flags.dart            기능 스위치 (시연 타입)
+├── service_catalog.dart          기내 서비스 목록 (승객 웹과 같은 내용)
+└── models/
+    ├── cabin_request.dart        요청 하나의 데이터·상태·품목 목록
+    ├── flight.dart               운항편 데이터 (상태: 예정·운항 중·종료, 스케줄)
+    ├── booking.dart              예약(티켓)
+    └── cabin_layout.dart         시연용 좌석 배치 (DB의 valid_seat와 같아야 함 — test/seat_rule_test.dart가 확인)
+
+lib/                              승무원 앱
+├── main.dart                     앱 시작, 다시 화면에 돌아왔을 때 목록 새로 불러오기
 ├── services/
 │   ├── request_repository.dart   서버와 주고받는 부분(조회, 실시간 구독, 비행 시작·종료, 승무원 구역 공유)
 │   └── alerts.dart               알림과 진동

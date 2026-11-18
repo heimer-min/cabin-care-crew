@@ -133,9 +133,30 @@ v2.0.0부터 요청을 묶는 기준이 바뀌었습니다. 처음에는 편명(
 | `flight_no` | text | 영문 대문자·숫자 2~10자 | 편명 |
 | `flight_date` | date | 필수 | 출발일 |
 | `tail_no` | text | 필수, `aircraft` 참조 | 연결된 기체 |
-| `status` | text | `active` 또는 `closed`, 기본 `active` | 운항 중 / 종료 |
+| `status` | text | `scheduled` / `active` / `closed`, 기본 `active` | 예정(티켓 판매 중) / 운항 중 / 종료 (v3.0에 `scheduled` 추가) |
 | `started_at` | timestamptz | 기본값 지금 | 비행 시작 시각 |
 | `ended_at` | timestamptz | 없어도 됨 | 비행 종료 시각 |
+| `origin`, `destination` | text | 없어도 됨, 영문 대문자 3자 | 출발·도착 공항 코드 (v3.0 스케줄) |
+| `dep_time`, `arr_time` | timestamptz | 없어도 됨, 도착이 출발보다 뒤 | 출발·도착 시각 |
+| `price` | int | 없어도 됨, 0 이상 | 시연용 가격(원) |
+
+**운항 스케줄 (v3.0).** 고객 앱에서 팔 운항편은 미리 `scheduled`(예정) 상태로 등록해 둡니다(`supabase/seed_schedule.sql`, 오늘부터 14일). 운항편 번호 규칙이 같아서, 승무원이 같은 편명·날짜로 비행을 시작하면 그 행이 그대로 `active`가 됩니다. 시연 노선은 한국·일본(같은 UTC+9)만 써서 현지 시각 계산을 단순하게 했습니다.
+
+### 5.2-1 `public.bookings` (예약·티켓, v3.0)
+
+고객 앱에서 산 티켓 한 장입니다. **같은 운항편의 같은 좌석은 한 번만** 팔리도록 `(flight_uid, seat)` 부분 유니크 인덱스(`status = 'confirmed'`)가 막습니다. 좌석은 `valid_seat` 함수가 시연용 좌석 배치(`demoCabin`)와 같은 규칙으로 검사하고, 두 규칙이 같은지는 `test/seat_rule_test.dart`가 확인합니다.
+
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| `id` | uuid | 기본 키 | 예약 번호(내부) |
+| `pnr` | text | 영문 대문자·숫자 6자, 중복 없음 | 예약번호 (헷갈리는 I·O·0·1 제외) |
+| `user_id` | uuid | 필수, `auth.users` 참조 | 구매한 회원 |
+| `flight_uid` | text | 필수, `flights` 참조 | 운항편 |
+| `seat` | text | `valid_seat` | 좌석 |
+| `passenger_name` | text | 1~40자 | 탑승객 이름 |
+| `price` | int | 0 이상 | 결제 금액(시연) |
+| `status` | text | `confirmed` / `cancelled` | 예약됨 / 취소 |
+| `created_at`, `cancelled_at` | timestamptz | | 구매·취소 시각 |
 
 ### 5.3 `public.requests` (요청)
 
@@ -155,6 +176,8 @@ v2.0.0부터 요청을 묶는 기준이 바뀌었습니다. 처음에는 편명(
 | `item` | text | 40자 이하 | 세부 항목. 여러 가지면 `커피 ×2 · 담요`, 40자가 넘으면 `생수 ×2 외 7개` (〃) |
 | `meal` | text | 없어도 됨, 60자 이하 | 고른 기내식. 여러 가지면 첫 번째 메뉴 (〃) |
 | `quantity` | int | 1~10, 기본 1 | 수량. 여러 가지면 1 (〃) |
+| `booking_id` | uuid | 없어도 됨, `bookings` 참조 | 고객 앱 티켓으로 보낸 요청 (v3.0). QR 요청은 비어 있음 |
+| `passenger_name` | text | 없어도 됨, 40자 이하 | 예약의 탑승객 이름 (트리거가 채움) |
 | `items` | jsonb | 없어도 됨(예전 요청). 있으면 1~10개, `valid_request_items` 검사 | **품목 목록 (v2.2)**: `[{category, category_label, item, quantity(1~10), meal}]`. 화면은 이 칸을 우선해서 보여 주고, 없으면 위 다섯 칸으로 한 줄을 만듦 |
 | `note` | text | 없어도 됨, 300자 이하 | 승객 메모 |
 | `status` | text | pending / in_progress / done, 기본 pending | 접수됨 / 준비 중 / 완료 |
@@ -170,7 +193,15 @@ v2.0.0부터 요청을 묶는 기준이 바뀌었습니다. 처음에는 편명(
 
 **품목 목록 요약 (`requests_fill_summary` 트리거, v2.2).** `items`가 있으면 저장 직전에 `category`·`category_label`·`item`·`quantity`·`meal`을 품목 목록에서 다시 계산해 덮어씁니다. 한 가지면 그 품목 그대로(예전과 같은 모양), 여러 가지면 서비스가 모두 같을 때 그 서비스, 섞였으면 `mixed`/`여러 요청`이 됩니다. 이 칸만 읽는 예전 승무원 앱도 새 요청을 이해할 수 있고, 승객이 요약 칸에 엉뚱한 값을 넣어도 고쳐집니다. 품목 형식이 틀리면 `BAD_ITEMS`로 거절합니다. `items`는 승객이 나중에 바꿀 수 없습니다(수정 권한은 `status`·`handled_by`뿐).
 
-**비행 시작 (`start_flight(p_flight_no, p_flight_date, p_tail_no, p_replace)`).** 승무원 앱이 부르는 함수입니다. 편명과 기체 번호에서 공백이나 특수 문자를 빼고 대문자로 바꾼 뒤 형식을 검사합니다(틀리면 `BAD_FLIGHT_NO`, `BAD_TAIL_NO`, `BAD_DATE`). 처음 보는 기체면 `aircraft`에 추가합니다. 그 기체에서 **다른** 운항편이 운항 중이면 `TAIL_BUSY:<그 운항편 번호>` 오류를 돌려주고, 앱이 확인을 받은 뒤 `p_replace = true`로 다시 부르면 그 비행을 종료하고 새 비행을 시작합니다. **같은** 운항편이 이미 운항 중이면 그대로 합류합니다. 같은 운항편이 다른 기체에서 운항 중이었다면(기체 교체) 이 기체로 옮깁니다. **종료됐던** 같은 운항편을 다시 시작하면 `started_at`을 지금으로 바꿉니다(v2.2, 승객 웹은 이 시각 이전 요청을 숨김). 결과로 운항편 한 줄을 돌려줍니다.
+**요청이 티켓으로 들어올 때 (v3.0).** `booking_id`가 있으면 같은 트리거가 그 예약이 **로그인한 회원의 것인지**, 취소되지 않았는지, 운항편이 **운항 중인지** 확인하고(`BAD_BOOKING`, `NO_ACTIVE_FLIGHT`), `flight_uid`·`flight`·`tail_no`·`seat`·`passenger_name`을 예약 값으로 덮어씁니다. 앱이 다른 좌석을 보내도 티켓 좌석으로 저장됩니다. QR 요청은 `passenger_name`을 받지 않습니다(항상 비움).
+
+**티켓 사기 (`book_ticket(p_flight_uid, p_seat, p_name)`, v3.0).** 로그인한 회원만(`LOGIN_REQUIRED`). 이름 1~40자(`BAD_NAME`), 유효한 좌석(`BAD_SEAT`), 예정·운항 중 운항편(`FLIGHT_NOT_OPEN`)인지 확인하고 예약번호를 만들어 저장합니다. 이미 팔린 좌석이면 `SEAT_TAKEN`. 가격은 운항편의 `price`.
+
+**티켓 취소 (`cancel_ticket(p_id)`).** 내 예약이고 운항편이 아직 예정(`scheduled`)일 때만 `cancelled`로 바꿉니다(`CANNOT_CANCEL`).
+
+**팔린 좌석 (`taken_seats(p_flight_uid)`).** 팔린 좌석 번호 목록만 돌려줍니다. 누구나 부를 수 있지만 다른 승객의 이름·예약번호는 보이지 않습니다.
+
+**비행 시작 (`start_flight(p_flight_no, p_flight_date, p_tail_no, p_replace)`).** 승무원 앱이 부르는 함수입니다. 편명과 기체 번호에서 공백이나 특수 문자를 빼고 대문자로 바꾼 뒤 형식을 검사합니다(틀리면 `BAD_FLIGHT_NO`, `BAD_TAIL_NO`, `BAD_DATE`). 처음 보는 기체면 `aircraft`에 추가합니다. 그 기체에서 **다른** 운항편이 운항 중이면 `TAIL_BUSY:<그 운항편 번호>` 오류를 돌려주고, 앱이 확인을 받은 뒤 `p_replace = true`로 다시 부르면 그 비행을 종료하고 새 비행을 시작합니다. **같은** 운항편이 이미 운항 중이면 그대로 합류합니다. 같은 운항편이 다른 기체에서 운항 중이었다면(기체 교체) 이 기체로 옮깁니다. **예정이었거나 종료됐던** 같은 운항편을 시작하면 `started_at`을 지금으로 바꿉니다(v2.2·v3.0, 승객 웹은 이 시각 이전 요청을 숨김). 결과로 운항편 한 줄을 돌려줍니다.
 
 **비행 종료 (`end_flight(p_id)`).** 운항 중인 운항편을 `closed`로 바꾸고 종료 시각을 적습니다. 이미 종료된 비행이면 그 정보를 그대로 돌려줍니다.
 
@@ -198,6 +229,9 @@ pending(접수됨) ──확인·준비 시작──▶ in_progress(준비 중) 
 | 요청 삭제 | 누구나 | 전체(시연 데이터 정리용) |
 | 기체·운항편 조회 | 누구나 | 전체 |
 | 기체·운항편 변경 | 누구나 | 직접은 불가, `start_flight`와 `end_flight` 함수로만 |
+| 예약 조회 | 로그인한 회원 | **본인 예약만** (`user_id = auth.uid()`) |
+| 예약 추가·취소 | 로그인한 회원 | 직접은 불가, `book_ticket`·`cancel_ticket` 함수로만 (비회원은 실행 권한 없음) |
+| 팔린 좌석 조회 | 누구나 | `taken_seats` 함수로 좌석 번호만 |
 
 실제 서비스로 바꾸려면 승무원 로그인(Supabase Auth)을 붙여서 요청 조회·수정·삭제와 비행 시작을 승무원만 할 수 있게 하고, 승객은 자기가 보낸 요청 번호로만 조회하게 해야 합니다.
 
@@ -258,7 +292,7 @@ v2.2부터 앞으로 넣을 큰 기능 세 가지를 스위치로 켜고 끕니�
 | 파일 | 역할 |
 |---|---|
 | `config/types/{base,typeA,typeB,typeC,typeD}.json` | 타입별 스위치 값. 값은 문자열 `"true"`/`"false"` |
-| `lib/feature_flags.dart` | 앱이 빌드 때 받은 스위치(`Flags.aiChat` 등, `const`), 기능 목록·의존 관계(`Flags.specs`), 조합 검사(`Flags.problems`) |
+| `packages/cabin_core/lib/feature_flags.dart` | 앱이 빌드 때 받은 스위치(`Flags.aiChat` 등, `const`), 기능 목록·의존 관계(`Flags.specs`), 조합 검사(`Flags.problems`) |
 | `tool/use_type.dart` | 타입 파일을 검사하고 승객 웹용 `passenger-web/flags.js`(`window.CABIN_FLAGS`)를 만듦 |
 | `test/feature_flags_test.dart` | 모든 타입 파일이 올바른지, 빌드한 값이 파일과 같은지 |
 
@@ -279,7 +313,7 @@ flutter build apk --dart-define-from-file=config/types/typeC.json   # 앱 빌드
 **타입 바꾸기** (A~D는 처음 정한 예시이며 언제든 바꿀 수 있습니다)
 - 조합 바꾸기: 그 JSON 파일의 `"true"`/`"false"`만 고칩니다.
 - 타입 추가·이름 바꾸기·삭제: `config/types/`에서 파일을 복사·이름 변경·삭제합니다. 파일 이름과 `BUILD_TYPE`(설정 화면에 보이는 이름, 예: `"발표용"`)은 자유롭게 정하되 `BUILD_TYPE`은 파일끼리 겹치면 안 됩니다. `base.json`은 남겨 둡니다.
-- 기능 스위치 추가: `lib/feature_flags.dart`의 상수·`specs`·`_values` 세 곳과 모든 타입 파일에 키를 추가합니다. 빠뜨리면 `tool/use_type.dart`와 테스트가 알려 줍니다.
+- 기능 스위치 추가: `packages/cabin_core/lib/feature_flags.dart`의 상수·`specs`·`_values` 세 곳과 모든 타입 파일에 키를 추가합니다. 빠뜨리면 `tool/use_type.dart`와 테스트가 알려 줍니다.
 - 바꾼 뒤에는 이 표와 UI_SPEC 4.5의 표를 함께 고칩니다.
 
 **규칙**
@@ -287,7 +321,7 @@ flutter build apk --dart-define-from-file=config/types/typeC.json   # 앱 빌드
 - 스위치 값은 `const`라서 꺼진 기능의 코드는 릴리스 빌드에서 빠집니다. 앱 용량을 늘리는 건 큰 에셋과 큰 라이브러리뿐입니다.
 - **DB는 하나의 구조로 모든 타입을 받아들여야 합니다.** 화면은 스위치로 바뀌지만 DB와 RLS는 바뀌지 않으므로, 예를 들어 로그인이 꺼진 타입도 같은 DB에서 동작하게 설계합니다. 최종 타입이 정해진 뒤에 규칙을 조입니다.
 - 서버가 필요한 기능은 "켜짐(빌드 때)"과 "사용 가능(실행 중 확인)"을 나눕니다. 서버가 응답하지 않으면 그 기능만 `현재 이용할 수 없습니다`로 바뀌고 나머지는 그대로 동작합니다.
-- 새 기능을 만들 때는 `lib/feature_flags.dart`의 상수와 `specs`, 모든 `config/types/*.json`, `tool/use_type.dart`가 만드는 웹 키에 함께 반영합니다. 다른 기능이 꼭 필요하면 `FeatureSpec(requires: [...])`에 적습니다.
+- 새 기능을 만들 때는 `packages/cabin_core/lib/feature_flags.dart`의 상수와 `specs`, 모든 `config/types/*.json`, `tool/use_type.dart`가 만드는 웹 키에 함께 반영합니다. 다른 기능이 꼭 필요하면 `FeatureSpec(requires: [...])`에 적습니다.
 - 시연할 조합이 정해지면 그 상태에 태그(예: `demo-final`)를 찍어 고정합니다.
 
 ## 10. 앞으로 할 일 (버전 계획)
