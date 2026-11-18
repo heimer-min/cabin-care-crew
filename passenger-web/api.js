@@ -15,6 +15,11 @@
       mode: 'server',
       // 요청 등록: tail_no 만 보내면 서버가 그 기체의 운항 중인 운항편(flight_uid·flight)을 붙인다
       async create(r) { return ok(await db.from(TABLE).insert(r).select().single()); },
+      // 품절·제공 중단 (운영 페이지, v4 5단계): { items: Set('drink|커피'), meals: Set('첫 번째 식사 · 비빔밥') }
+      async unavailable() {
+        const rows = ok(await db.from('catalog_status').select('kind, category, name'));
+        return { items: new Set(rows.filter(r => r.kind === 'item').map(r => r.category + '|' + r.name)), meals: new Set(rows.filter(r => r.kind === 'meal').map(r => r.name)) };
+      },
       // 기체 번호로 지금 운항 중인 운항편 (없으면 null)
       async activeFlight(tail) {
         const rows = ok(await db.from('flights').select('*').eq('tail_no', tail).eq('status', 'active').limit(1));
@@ -72,6 +77,7 @@
     if (bc) bc.onmessage = e => fire(e.data.type, e.data.n, e.data.o);
     return {
       mode: 'local',
+      async unavailable() { return { items: new Set(), meals: new Set() }; },
       async create(r) {
         const now = new Date().toISOString();
         const f = await this.activeFlight(r.tail_no);

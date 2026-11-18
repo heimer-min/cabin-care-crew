@@ -166,3 +166,10 @@ button:not(:disabled):active,.tile:active{transform:scale(.97);filter:brightness
 .brand{white-space:nowrap}
 @media(max-width:400px){.brand small{font-size:10px;letter-spacing:.1em}}
 @media(max-width:379px){.brand small{display:none}}
+
+/* 품절·제공 중단 (v4 5단계) */
+.pick-row.off{opacity:.5;min-height:54px;padding:6px 12px 6px 4px}
+.pick-row.off .pick-name{cursor:default}
+.soldout{background:#eef1f4;color:#68798b;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:800;white-space:nowrap}
+.meal-item.off .meal-card{cursor:default}
+.meal-off{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;background:rgba(238,241,244,.72);color:#3b4b5c;font-size:13px;font-weight:800}

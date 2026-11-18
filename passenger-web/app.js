@@ -71,6 +71,11 @@ function renderFlight() {
 
 // ---------- 상태 ----------
 let type = null, mealChoice = '', mealIdx = -1, draft = null, justSentId = null, sentTimer = null;
+// 품절·제공 중단 (서비스 고르기를 열 때마다 새로 받음, v4 5단계)
+let OFF = { items: new Set(), meals: new Set() };
+const isOff = (cat, x) => OFF.items.has(cat + '|' + x);
+const mealOff = i => OFF.meals.has(MEALS[i][0] + ' · ' + MEALS[i][2]);
+async function loadOff() { try { OFF = await API.unavailable(); } catch (e) { console.error(e); } }
 // 지금 서비스 안에서 고른 항목 { 항목: 수량 } — 음료·편의용품은 항목마다 수량, 문의 서비스는 고르면 1
 let picks = {};
 // 담은 요청: [{category, category_label, item, quantity, meal, mealIdx}] — mealIdx는 화면 번역용(서버로 보내지 않음)
@@ -94,7 +99,7 @@ function mealName(i) { return L.meal(i)[0] || MEALS[i][2]; }
 // 메뉴 카드: 위(사진·이름)를 누르면 선택, 아래 '요리 소개·재료'를 누르면 소개·재료·알레르기 정보
 function buildMeals() {
   $('#mealGrid').innerHTML = MEALS.map((m, i) =>
-    `<div class="meal-item" data-item="${i}"><button type="button" class="meal-card" data-meal="${i}" aria-pressed="false"><img src="img/meal-${i}.webp" alt="${esc(mealName(i))}"><span class="meal-meta"><span class="meal-tag">${esc(L.term(m[0]))} · ${esc(L.term(m[1]))}</span><strong>${esc(mealName(i))}</strong></span><span class="meal-check">${esc(L.t('mealPick'))}</span></button><button type="button" class="meal-info-btn" data-info="${i}">${esc(L.t('mealInfo'))}</button></div>`).join('');
+    `<div class="meal-item${mealOff(i) ? ' off' : ''}" data-item="${i}"><button type="button" class="meal-card" data-meal="${i}" aria-pressed="false"${mealOff(i) ? ' disabled' : ''}>${mealOff(i) ? `<span class="meal-off">${esc(L.t('mealOff'))}</span>` : ''}<img src="img/meal-${i}.webp" alt="${esc(mealName(i))}"><span class="meal-meta"><span class="meal-tag">${esc(L.term(m[0]))} · ${esc(L.term(m[1]))}</span><strong>${esc(mealName(i))}</strong></span><span class="meal-check">${esc(L.t('mealPick'))}</span></button><button type="button" class="meal-info-btn" data-info="${i}">${esc(L.t('mealInfo'))}</button></div>`).join('');
   selectMeal(mealIdx);
 }
 
@@ -112,13 +117,16 @@ function show(n, keepScroll) {
   if (!keepScroll) window.scrollTo(0, 0);
 }
 
-$('#tiles').onclick = e => {
+$('#tiles').onclick = async e => {
   const b = e.target.closest('[data-type]'); if (!b || !FLIGHT_ROW) return;
+  await loadOff(); // 그 사이 바뀐 품절 반영
   type = SERVICES.find(d => d[0] === b.dataset.type);
   // 이미 담은 서비스면 담은 수량·선택·메뉴를 그대로 채워서 보여 준다 (고친 대로 바뀜)
   const mine = cart.filter(l => l.category === type[0]);
   picks = Object.fromEntries(mine.map(l => [l.item, l.quantity]));
-  const m = mine.find(l => l.mealIdx >= 0);
+  for (const x of Object.keys(picks)) if (isOff(type[0], x)) delete picks[x]; // 품절된 건 풀어 둠
+  const m = mine.find(l => l.mealIdx >= 0 && !mealOff(l.mealIdx));
+  if (type[0] === 'meal') buildMeals();
   selectMeal(m ? m.mealIdx : -1);
   $('#mealPanel').classList.toggle('hidden', type[0] !== 'meal');
   renderOptions();
@@ -133,6 +141,8 @@ function renderOptions() {
   $('#options').classList.toggle('rows', withQty);
   $('#options').innerHTML = type[4].map(x => {
     const n = picks[x] || 0;
+    if (withQty && isOff(type[0], x)) // 품절: 흐리게 + '품절', 누를 수 없음 (UI_SPEC 6.12)
+      return `<div class="pick-row off" aria-disabled="true"><span class="pick-name">${esc(L.opt(x))}</span><span class="soldout">${esc(L.t('soldOut'))}</span></div>`;
     return withQty
       ? `<div class="pick-row${n ? ' on' : ''}"><button type="button" class="pick-name" data-add="${esc(x)}">${esc(L.opt(x))}</button>` +
         `<div class="qty"><button type="button" data-dec="${esc(x)}" aria-label="${esc(L.t('qtyMinus'))}"${n ? '' : ' disabled'}>−</button>` +
@@ -298,6 +308,15 @@ $('#register').onclick = async () => {
     sentTimer = setTimeout(() => { $('#sentBanner').classList.add('hidden'); justSentId = null; renderMine(); }, 6000);
   } catch (err) {
     console.error(err);
+    const off = String(err && err.message).match(/ITEM_UNAVAILABLE:(.+)$/);
+    if (off) {
+      // 그 사이 품절됨 → 안내하고 목록 새로 받기
+      const name = off[1].trim(), mi = MEALS.findIndex(m => m[0] + ' · ' + m[2] === name);
+      await loadOff();
+      alert(L.t('aUnavailable', { x: mi >= 0 ? mealName(mi) : L.opt(name) }));
+      show(1);
+      return;
+    }
     if (String(err && err.message).includes('NO_ACTIVE_FLIGHT')) {
       // 그 사이 비행이 종료됨
       await loadFlight();
