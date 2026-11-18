@@ -56,7 +56,7 @@ sh ai-server/deploy.sh
 컨테이너 이름 `cabin-ai`, 포트 8787(집 안에서만), 재부팅 자동 시작. 코드를 고치면 `deploy.sh`만 다시 실행합니다.
 
 ## 6. 점검
-- 모델 정답률·속도(질문 12개, 젯슨에서 실행):
+- 모델 정답률·속도(질문 12개 + 품절 상황 2개 = 14개, 젯슨에서 실행, 지금 14/14). 모델 없이 검증 코드만 시험: Mac에서 `python3 ai-server/test_assistant.py`:
 ```bash
 scp ai-server/assistant.py ai-server/bench.py ai-server/catalog.json hi_xavier@192.168.50.2:~/cabin-ai/ && ssh hi_xavier@192.168.50.2 "cd ~/cabin-ai && python3 bench.py qwen2.5:7b"
 ```
@@ -74,6 +74,32 @@ python3 ai-server/publish_url.py
 ```
 `publish_url.py`는 승무원 계정 crew01(`tool/.crew_accounts.json`)로 로그인해 Supabase `app_config.ai_url`에 주소를 넣습니다. 앱은 이 값을 읽으므로 다시 빌드할 필요가 없습니다. 바깥 주소로 점검하려면 `python3 ai-server/test_api.py https://….trycloudflare.com`.
 
+## 8. 집 밖(카페 등)에서 젯슨 작업: Tailscale
+젯슨 주소 192.168.50.2는 집 공유기 안에서만 통합니다. 밖에서도 SSH·배포·모델 비교를 하려고 Mac과 젯슨을 **Tailscale**(무료 개인용 가상 사설망)에 넣었습니다. 공유기 포트는 열지 않고, 같은 Tailscale 계정에 로그인한 기기만 접속할 수 있습니다. 젯슨 전원과 집 인터넷은 켜져 있어야 합니다.
+
+| 항목 | 값 |
+|---|---|
+| 젯슨의 Tailscale 이름 | `hi-xavier` (100.118.74.5) — 젯슨 시스템 이름(`ubuntu`)·사용자(`hi_xavier`)와는 별개. 밑줄은 못 써서 `hi-xavier` |
+| Mac | 메뉴 막대 Tailscale 앱이 켜져(Connected) 있어야 함 |
+| 젯슨 | `tailscaled` 서비스, 재부팅해도 자동으로 켜짐 |
+
+처음 설치(집 와이파이에서, 비밀번호 입력 + 마지막에 뜨는 주소를 같은 계정으로 승인):
+```bash
+scp ai-server/install_tailscale.sh hi_xavier@192.168.50.2:~/ && ssh -t hi_xavier@192.168.50.2 'sh ~/install_tailscale.sh'
+```
+
+밖에서 쓰기 — **명령은 집에서와 같습니다.** `deploy.sh`·`start_tunnel.sh`·`publish_url.py`·`test_api.py`는 192.168.50.2로 바로 안 되면 자동으로 `hi-xavier`로 접속합니다(`ai-server/jetson_host.sh`). 직접 들어가려면:
+```bash
+ssh hi_xavier@hi-xavier
+```
+모델 비교도 같은 방식으로:
+```bash
+scp ai-server/assistant.py ai-server/bench.py ai-server/catalog.json hi_xavier@hi-xavier:~/cabin-ai/ && ssh hi_xavier@hi-xavier "cd ~/cabin-ai && python3 bench.py qwen2.5:7b"
+```
+- 휴대폰 핫스팟에서 확인(2026-11-19): 집 주소는 안 닿고 `hi-xavier`로 SSH·`http://hi-xavier:8787/health`·컨테이너 확인 모두 됨, 중계 없이 직접 연결 약 76ms.
+- 카페·회사 와이파이 중 일부는 이런 연결을 막을 수 있습니다 → 휴대폰 핫스팟으로.
+- 기기 이름 바꾸기: `ssh -t hi_xavier@hi-xavier 'sudo tailscale set --hostname=새이름'` (또는 Tailscale 관리 페이지).
+
 ## 자주 쓰는 확인
 | 하고 싶은 것 | 명령 |
 |---|---|
@@ -85,4 +111,4 @@ python3 ai-server/publish_url.py
 
 ## 시연 전에
 - 젯슨을 켜고 위 "서버 상태"가 `ok:true`인지, `python3 ai-server/publish_url.py`로 주소를 다시 등록했는지 확인.
-- 주소가 바뀌지 않게 하려면 Tailscale Funnel(무료 계정 필요)이나 Cloudflare 이름 있는 터널(도메인 필요)로 바꿀 수 있습니다(설계서 5장). 앱은 `app_config.ai_url`만 읽으므로 앱은 그대로입니다.
+- 주소가 바뀌지 않게 하려면 Tailscale Funnel(8장의 Tailscale이 이미 있으니 젯슨에서 켜기만 하면 됨)이나 Cloudflare 이름 있는 터널(도메인 필요)로 바꿀 수 있습니다(설계서 5장). 앱은 `app_config.ai_url`만 읽으므로 앱은 그대로입니다.

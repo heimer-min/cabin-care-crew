@@ -243,6 +243,7 @@ flutter run --dart-define-from-file=../config/types/typeD.json
 | 지금 터널 주소를 앱에 알려 주기 (젯슨 재부팅·터널 재시작 뒤 꼭) | `python3 ai-server/publish_url.py` |
 | AI 끄기(앱의 AI 버튼만 비활성) | `python3 ai-server/publish_url.py --off` |
 | 서버 점검 | `python3 ai-server/test_api.py` |
+| 집 밖(카페 등)에서 젯슨 접속 | `ssh hi_xavier@hi-xavier` (Tailscale, [JETSON_SETUP 8장](ai-server/JETSON_SETUP.md)) — 위 명령들도 집 밖이면 자동으로 이 이름을 씀 |
 
 AI는 요청 "후보"만 만들고, 실제 요청은 승객이 확인 버튼을 눌러야 갑니다. 젯슨이 꺼져 있으면 AI 버튼만 "현재 이용할 수 없습니다"로 바뀌고 나머지는 그대로 동작합니다.
 
@@ -276,7 +277,8 @@ npm run dev
 | 운영 페이지 | `cd admin-web && npm test && npm run typecheck` | 모두 통과 / 오류 없음 |
 | 실제 서버 규칙 | `dart run tool/smoke_test.dart` | `모두 통과` (테스트 기체 `HLTEST`·편명 `ZZ…`만 사용, 만든 요청·임시편은 지움. 운영 관리자 점검은 `tool/.admin_accounts.json`이 있을 때) |
 | AI 서버 | `python3 ai-server/test_api.py` | `모두 통과` (같은 회원으로 1분 안에 두 번 돌리면 횟수 제한에 걸림) |
-| AI 모델 정답률 | [JETSON_SETUP 6장](ai-server/JETSON_SETUP.md) | 12/12 |
+| AI 모델 정답률 | [JETSON_SETUP 6장](ai-server/JETSON_SETUP.md) | 14/14 (품절 상황 포함) |
+| AI 출력 검증 코드 | `python3 ai-server/test_assistant.py` (모델·네트워크 없이) | 모두 통과 |
 
 수동으로 확인할 때는 실제 값과 섞이지 않게 기체 `HLTEST`, 편명 `ZZ901`·`ZZ801`처럼 테스트용 값을 씁니다. 시연용 노선(KE…)으로 비행을 시작했다가 종료하면 그날 그 운항편은 더 이상 팔 수 없게 되니 주의합니다.
 
