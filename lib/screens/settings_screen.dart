@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../config.dart';
-import '../feature_flags.dart';
-import '../models/flight.dart';
+import 'package:cabin_core/cabin_core.dart';
 import '../services/request_repository.dart' show CrewMember, FlightBusy;
 import '../state/request_store.dart';
 import '../widgets/connection_badge.dart';
@@ -116,15 +114,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final same = _formMatches(store);
     final (icon, color, text) = !same
         ? (Icons.edit_note_rounded, Colors.black54, '입력한 운항편 ${Flight.idOf(RequestStore.cleanFlightNo(_flight.text), _date)} — 아래 비행 시작을 눌러 연결')
-        : store.flightActive
-            ? (Icons.flight_takeoff_rounded, const Color(0xFF21653F), '운항 중 · ${store.flightUid} · ${f!.tailNo}')
-            : f != null
-                ? (Icons.flight_land_rounded, Colors.black54, '종료된 비행 · ${store.flightUid}')
-                : (Icons.schedule_rounded, const Color(0xFFE08A00), '비행 시작 전 · ${store.flightUid}');
+        : switch (f?.status) {
+            FlightStatus.active => (Icons.flight_takeoff_rounded, const Color(0xFF21653F), '운항 중 · ${store.flightUid} · ${f!.tailNo}'),
+            FlightStatus.closed => (Icons.flight_land_rounded, Colors.black54, '종료된 비행 · ${store.flightUid}'),
+            // 운항 스케줄에 등록된 운항편 (고객 앱에서 티켓 판매 중)
+            FlightStatus.scheduled => (Icons.event_available_rounded, const Color(0xFFE08A00),
+                '예정된 운항편 · ${store.flightUid}${_route(f!)} — 비행 시작을 누르면 운항 중'),
+            null => (Icons.schedule_rounded, const Color(0xFFE08A00), '비행 시작 전 · ${store.flightUid}'),
+          };
     return ListTile(
       leading: Icon(icon, color: color),
       title: Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: color, fontSize: 14)),
     );
+  }
+
+  /// ' · ICN→NRT 09:00' (스케줄이 있을 때만)
+  static String _route(Flight f) {
+    if (f.origin == null || f.destination == null) return '';
+    final t = f.depTime;
+    return ' · ${f.origin}→${f.destination}${t == null ? '' : ' ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}'}';
   }
 
   /// 다른 승무원과 구역이 겹치면 안내하고 저장하지 않는다

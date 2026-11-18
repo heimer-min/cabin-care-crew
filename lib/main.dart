@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/board_screen.dart';
 import 'services/alerts.dart';
 import 'state/request_store.dart';
-import 'theme.dart';
+import 'package:cabin_core/cabin_core.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

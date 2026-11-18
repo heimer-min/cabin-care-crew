@@ -1,8 +1,6 @@
 import 'package:supabase/supabase.dart';
 
-import '../config.dart';
-import '../models/cabin_request.dart';
-import '../models/flight.dart';
+import 'package:cabin_core/cabin_core.dart';
 
 enum ChangeType { insert, update, delete }
 

@@ -8,7 +8,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:cabin_care_crew/feature_flags.dart';
+import 'package:cabin_core/feature_flags.dart';
 
 void main(List<String> args) {
   final dir = Directory('config/types');

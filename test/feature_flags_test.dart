@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:cabin_care_crew/feature_flags.dart';
+import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

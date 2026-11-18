@@ -2,12 +2,18 @@
 // 테스트 기체 HLTEST · 편명 ZZ901 로 비행을 시작해서
 //   실시간 구독 → 예전 방식 요청 → 여러 물품 요청(요약 칸 자동 채움) → 잘못된 품목 거절
 //   → 상태 변경 → 삭제 → 비행 종료 → 다시 시작하면 시작 시각이 새로 바뀌는지
+//   → (v3.0) 회원 로그인 · 티켓 사기 · 좌석 중복 막힘 · 남의 예약 안 보임 · 취소 · 티켓으로 요청(좌석 강제)
 // 를 확인하고, 만든 요청은 지운다. (운항편 행은 anon 권한으로 지울 수 없어 closed 로 남는다)
+// 티켓 점검에는 회원 두 명이 필요하다. 처음 실행하면 tool/.test_accounts.json(저장소 제외)에
+// 무작위 비밀번호로 테스트 회원을 만들어 두고 다음부터 그 계정으로 로그인한다.
+// Supabase에서 'Confirm email'이 켜져 있으면 가입 직후 로그인이 안 되므로 꺼 두어야 한다.
 // ignore_for_file: avoid_print
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
-import 'package:cabin_care_crew/config.dart';
+import 'package:cabin_core/config.dart';
 import 'package:supabase/supabase.dart';
 
 const tail = 'HLTEST';
@@ -17,6 +23,44 @@ var failed = 0;
 void check(String name, bool ok, [Object? detail]) {
   print('${ok ? '✅' : '❌'} $name${ok || detail == null ? '' : '  → $detail'}');
   if (!ok) failed++;
+}
+
+/// 테스트 회원 (tool/.test_accounts.json). 없으면 만들고 가입한다
+String freeSeat2(List used) {
+  final u = used.map((e) => e.toString()).toSet();
+  for (var row = 48; row >= 10; row--) {
+    if (row == 13) continue;
+    for (final l in ['K', 'J', 'H', 'G', 'F', 'E', 'D', 'C', 'B', 'A']) {
+      if (!u.contains('$row$l')) return '$row$l';
+    }
+  }
+  throw StateError('빈 좌석 없음');
+}
+
+Future<SupabaseClient> member(String key) async {
+  final file = File('tool/.test_accounts.json');
+  final all = file.existsSync() ? Map<String, dynamic>.from(jsonDecode(file.readAsStringSync()) as Map) : <String, dynamic>{};
+  if (all[key] == null) {
+    final r = Random.secure();
+    all[key] = {
+      'email': 'smoke-$key-${r.nextInt(1 << 30).toRadixString(36)}@cabincare.test',
+      'password': List.generate(20, (_) => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[r.nextInt(56)]).join(),
+    };
+    file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(all));
+  }
+  final acc = all[key] as Map;
+  // 명령줄 스크립트에는 PKCE 코드를 보관할 저장소가 없어서 implicit 방식으로 로그인
+  final c = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey,
+      authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
+  try {
+    await c.auth.signInWithPassword(email: acc['email'] as String, password: acc['password'] as String);
+  } on AuthException {
+    final res = await c.auth.signUp(email: acc['email'] as String, password: acc['password'] as String);
+    if (res.session == null) {
+      throw StateError('가입은 됐지만 로그인되지 않음 → Supabase Authentication 설정에서 Confirm email을 꺼 주세요');
+    }
+  }
+  return c;
 }
 
 Future<void> main() async {
@@ -119,6 +163,79 @@ Future<void> main() async {
     check('실시간 이벤트 수신 (INSERT·UPDATE)', events.any((e) => e.startsWith('insert')) && events.contains('update:in_progress'), events);
     await db.removeChannel(ch);
 
+    // 9-1) (v3.0) 회원 · 티켓 ------------------------------------------------
+    final a = await member('a');
+    final b = await member('b');
+    check('테스트 회원 로그인 (A·B)', a.auth.currentUser != null && b.auth.currentUser != null);
+    try {
+      // 예정된 운항편(seed_schedule.sql의 ZZ801) 중 가장 가까운 것
+      final sched = await db.from('flights').select().eq('flight_no', 'ZZ801').eq('status', 'scheduled').order('flight_date', ascending: true).limit(1);
+      check('예정 운항편 ZZ801 있음 (seed_schedule.sql)', sched.isNotEmpty);
+      if (sched.isNotEmpty) {
+        final sid = sched.first['id'] as String;
+        Future<Set<String>> taken(String id) async => {for (final s in await db.rpc('taken_seats', params: {'p_flight_uid': id}) as List) s.toString()};
+        String freeSeat(Set<String> used) {
+          for (var row = 40; row <= 48; row++) {
+            for (final l in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K']) {
+              if (!used.contains('$row$l')) return '$row$l';
+            }
+          }
+          throw StateError('빈 좌석 없음');
+        }
+        final seat = freeSeat(await taken(sid));
+        final t = await a.rpc('book_ticket', params: {'p_flight_uid': sid, 'p_seat': seat, 'p_name': '스모크 A'});
+        final pnrOk = RegExp(r'^[A-Z0-9]{6}$').hasMatch(t['pnr'] as String);
+        check('티켓 사기 ($sid $seat, 예약번호 ${t['pnr']})', pnrOk && t['status'] == 'confirmed' && t['price'] == 1000, t);
+        check('팔린 좌석 목록에 보임 (비회원도)', (await taken(sid)).contains(seat));
+
+        Future<String> err(Future<Object?> Function() f) async {
+          try {
+            await f();
+            return '성공해 버림';
+          } on PostgrestException catch (e) {
+            return e.message;
+          }
+        }
+        check('같은 좌석 다시 사기 → SEAT_TAKEN', (await err(() => b.rpc('book_ticket', params: {'p_flight_uid': sid, 'p_seat': seat, 'p_name': '스모크 B'}))).contains('SEAT_TAKEN'));
+        check('없는 좌석(13A) → BAD_SEAT', (await err(() => a.rpc('book_ticket', params: {'p_flight_uid': sid, 'p_seat': '13A', 'p_name': '스모크 A'}))).contains('BAD_SEAT'));
+        check('없는 좌석(7A) → BAD_SEAT', (await err(() => a.rpc('book_ticket', params: {'p_flight_uid': sid, 'p_seat': '7A', 'p_name': '스모크 A'}))).contains('BAD_SEAT'));
+        check('비회원은 티켓을 못 삼', (await err(() => db.rpc('book_ticket', params: {'p_flight_uid': sid, 'p_seat': '48K', 'p_name': 'x'}))) != '성공해 버림');
+        final seenByB = await b.from('bookings').select().eq('id', t['id']);
+        check('다른 회원에게는 내 예약이 안 보임', seenByB.isEmpty);
+        final mine = await a.from('bookings').select('*, flight:flights(*)').eq('id', t['id']).single();
+        check('내 예약은 운항편과 함께 보임', (mine['flight'] as Map)['id'] == sid);
+        final c = await a.rpc('cancel_ticket', params: {'p_id': t['id']});
+        check('출발 전 취소 → cancelled, 좌석 다시 빔', c['status'] == 'cancelled' && !(await taken(sid)).contains(seat));
+      }
+
+      // 운항 중인 운항편(위의 ZZ901)에서 티켓으로 요청 → 좌석·이름은 예약 값으로 강제
+      final seat2 = freeSeat2(await db.rpc('taken_seats', params: {'p_flight_uid': uid}) as List);
+      final t2 = await a.rpc('book_ticket', params: {'p_flight_uid': uid, 'p_seat': seat2, 'p_name': '스모크 A'});
+      final viaTicket = await a.from('requests').insert({
+        'booking_id': t2['id'], 'seat': '1A', 'category': 'drink', 'category_label': '음료 및 다과', 'item': '생수', 'quantity': 1, 'note': '[테스트]',
+        'items': [{'category': 'drink', 'category_label': '음료 및 다과', 'item': '생수', 'quantity': 1}],
+      }).select().single();
+      created.add(viaTicket['id']);
+      check('티켓으로 요청: 좌석·운항편·이름이 예약 값으로', viaTicket['seat'] == seat2 && viaTicket['flight_uid'] == uid && viaTicket['tail_no'] == tail && viaTicket['passenger_name'] == '스모크 A', viaTicket);
+      try {
+        final r = await b.from('requests').insert({
+          'booking_id': t2['id'], 'seat': '1A', 'category': 'drink', 'category_label': '음료', 'item': '물', 'quantity': 1,
+        }).select().single();
+        created.add(r['id']);
+        check('남의 티켓으로 요청 → 거절', false, '등록됨');
+      } on PostgrestException catch (e) {
+        check('남의 티켓으로 요청 → 거절 (BAD_BOOKING)', e.message.contains('BAD_BOOKING'), e.message);
+      }
+      final qrName = await db.from('requests').insert({
+        'tail_no': tail, 'seat': '3F', 'category': 'drink', 'category_label': '음료', 'item': '물', 'quantity': 1, 'note': '[테스트]', 'passenger_name': '가짜 이름',
+      }).select().single();
+      created.add(qrName['id']);
+      check('QR 요청은 탑승객 이름을 받지 않음', qrName['passenger_name'] == null);
+    } finally {
+      await a.dispose();
+      await b.dispose();
+    }
+
     // 10) 비행 종료 → 다시 시작하면 시작 시각이 새로 (승객 웹이 이전 요청을 숨기는 기준)
     final before = DateTime.parse(f['started_at'] as String);
     await db.rpc('end_flight', params: {'p_id': uid});
@@ -128,8 +245,9 @@ Future<void> main() async {
     final join = await db.rpc('start_flight', params: {'p_flight_no': flightNo, 'p_flight_date': date, 'p_tail_no': tail});
     check('운항 중 합류 → started_at 그대로', join['started_at'] == again['started_at']);
     await db.rpc('end_flight', params: {'p_id': uid});
-  } catch (e) {
+  } catch (e, st) {
     check('예상하지 못한 오류', false, e);
+    print(st.toString().split('\n').take(8).join('\n'));
   } finally {
     if (created.isNotEmpty) await db.from('requests').delete().inFilter('id', created);
     print('테스트 요청 ${created.length}건 삭제');

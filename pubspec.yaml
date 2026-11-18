@@ -40,6 +40,9 @@ dependencies:
   wakelock_plus: ^1.8.2
   flutter_localizations:
     sdk: flutter
+  # 고객 앱과 함께 쓰는 공용 코드 (색·좌석 배치·모델·서비스 목록·서버 설정·기능 스위치)
+  cabin_core:
+    path: packages/cabin_core
 
 dev_dependencies:
   flutter_test:

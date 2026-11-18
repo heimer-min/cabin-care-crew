@@ -1,0 +1,14 @@
+name: cabin_core
+description: "CABIN CARE 공용 코드 — 승무원 앱과 고객 앱이 함께 쓰는 색·테마, 좌석 배치, 모델, 서비스 목록, 서버 설정, 기능 스위치"
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

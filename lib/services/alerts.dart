@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-import '../models/cabin_request.dart';
+import 'package:cabin_core/cabin_core.dart';
 
 /// 새 요청 알림: 진동 + 알림음 + 상단 배너 (iOS·Android 공통)
 class Alerts {

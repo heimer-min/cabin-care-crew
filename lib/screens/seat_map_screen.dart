@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../models/cabin_layout.dart';
-import '../models/cabin_request.dart';
+import 'package:cabin_core/cabin_core.dart';
 import '../services/request_repository.dart';
 import '../state/request_store.dart';
-import '../theme.dart';
 
 /// 구역별 색 (배치 현황 전용)
 const _zoneColors = [

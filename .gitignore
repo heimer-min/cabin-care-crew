@@ -49,3 +49,8 @@ app.*.map.json
 
 # 배포용 APK 등 결과물 (저장소에 올리지 않음)
 /dist/
+
+# 점검 스크립트의 테스트 회원 비밀번호 (로컬 전용)
+/tool/.test_accounts.json
+# 공용 패키지는 라이브러리라 lock 파일을 올리지 않음
+/packages/cabin_core/pubspec.lock

@@ -1,0 +1,40 @@
+import 'flight.dart';
+
+/// 예약(티켓) — Supabase `public.bookings` 한 행 (본인 것만 조회 가능)
+class Booking {
+  const Booking({
+    required this.id,
+    required this.pnr,
+    required this.flightUid,
+    required this.seat,
+    required this.passengerName,
+    required this.price,
+    required this.cancelled,
+    required this.createdAt,
+    this.flight,
+  });
+
+  final String id;
+  final String pnr; // 예약번호 6자리
+  final String flightUid;
+  final String seat;
+  final String passengerName;
+  final int price;
+  final bool cancelled;
+  final DateTime createdAt;
+
+  /// 함께 불러온 운항편 (select '*, flight:flights(*)')
+  final Flight? flight;
+
+  factory Booking.fromJson(Map<String, dynamic> j) => Booking(
+        id: j['id'] as String,
+        pnr: j['pnr'] as String,
+        flightUid: j['flight_uid'] as String,
+        seat: j['seat'] as String,
+        passengerName: j['passenger_name'] as String,
+        price: (j['price'] as num?)?.toInt() ?? 0,
+        cancelled: j['status'] == 'cancelled',
+        createdAt: DateTime.parse(j['created_at'] as String).toLocal(),
+        flight: j['flight'] is Map ? Flight.fromJson(Map<String, dynamic>.from(j['flight'] as Map)) : null,
+      );
+}

@@ -6,9 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase/supabase.dart' show ChannelResponse, RealtimeChannel;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../config.dart';
-import '../models/cabin_request.dart';
-import '../models/flight.dart';
+import 'package:cabin_core/cabin_core.dart';
 import '../services/alerts.dart';
 import '../services/request_repository.dart';
 

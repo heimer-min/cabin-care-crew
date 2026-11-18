@@ -2,9 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../models/cabin_request.dart';
+import 'package:cabin_core/cabin_core.dart';
 import '../state/request_store.dart';
-import '../theme.dart';
 import '../widgets/connection_badge.dart';
 import '../widgets/request_card.dart';
 import 'settings_screen.dart';
@@ -207,7 +206,7 @@ class _BoardScreenState extends State<BoardScreen> {
   /// 기체 번호 + 운항 상태 (누르면 설정)
   Widget _flightPill(BuildContext context) {
     final active = store.flightActive;
-    final ended = store.flightInfo != null && !active;
+    final ended = store.flightInfo?.status == FlightStatus.closed; // 예정(scheduled)은 '비행 시작 전'
     final (dot, text) = active
         ? (Colors.greenAccent.shade400, '${store.tailNo} · 운항 중')
         : ended

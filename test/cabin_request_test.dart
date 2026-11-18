@@ -1,4 +1,4 @@
-import 'package:cabin_care_crew/models/cabin_request.dart';
+import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> row({Object? items, String category = 'drink', String label = '음료 및 다과', String item = '커피', int qty = 2, String? meal}) => {

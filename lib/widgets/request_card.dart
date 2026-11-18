@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../models/cabin_request.dart';
-import '../theme.dart';
+import 'package:cabin_core/cabin_core.dart';
 
 class RequestCard extends StatelessWidget {
   const RequestCard({
