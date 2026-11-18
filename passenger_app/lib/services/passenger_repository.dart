@@ -75,6 +75,32 @@ class PassengerRepository {
     }
   }
 
+  /// 결항편 예약을 같은 노선의 다른 편·좌석으로 변경 (예약번호 그대로). 실패하면 BookingError
+  Future<Booking> rebook(String bookingId, String flightUid, String seat) async {
+    try {
+      await _db.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': flightUid, 'p_seat': seat});
+      bookingsChanged.value++;
+      return await bookingById(bookingId);
+    } on PostgrestException catch (e) {
+      throw BookingError.from(e.message);
+    }
+  }
+
+  /// 결항 티켓을 바꿀 수 있는 편: 같은 출발·도착, 앞으로 14일 안, 아직 출발 전 예정 편
+  Future<List<Flight>> rebookOptions(Booking b) async {
+    final old = b.flight;
+    if (old == null) return [];
+    final now = DateTime.now(), until = now.add(const Duration(days: 14));
+    return (await upcomingFlights())
+        .where((f) =>
+            f.id != old.id &&
+            f.origin == old.origin &&
+            f.destination == old.destination &&
+            f.scheduled &&
+            (f.depTime == null || (f.depTime!.isAfter(now) && f.depTime!.isBefore(until))))
+        .toList();
+  }
+
   Future<void> cancel(String bookingId) async {
     try {
       await _db.rpc('cancel_ticket', params: {'p_id': bookingId});

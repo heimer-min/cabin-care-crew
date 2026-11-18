@@ -9,6 +9,7 @@ import '../widgets/boarding_pass.dart';
 import '../widgets/common.dart';
 import '../widgets/expand_route.dart';
 import '../widgets/holo_ticket.dart';
+import 'rebook_screen.dart';
 import 'service_screen.dart';
 
 /// 티켓 상세 — 탑승권 카드, 기내 서비스 요청·내 요청(실시간), 예약 취소 (UI_SPEC 4.6.2)
@@ -97,6 +98,23 @@ class _TicketScreenState extends State<TicketScreen> {
     }
   }
 
+  /// '결항된 KE901 11/19 (목)에서 변경된 예약입니다.'
+  Widget _rebookedNote(String fromId) {
+    final m = RegExp(r'^(.+)-(\d{4})(\d{2})(\d{2})$').firstMatch(fromId);
+    final label = m == null ? fromId : '${m.group(1)} ${L.date(DateTime(int.parse(m.group(2)!), int.parse(m.group(3)!), int.parse(m.group(4)!)))}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(L.t('rebookedNote', {'flight': label}), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Colors.black54)),
+    );
+  }
+
+  Future<void> _openRebook(BuildContext from) async {
+    final done = await pushExpand<String>(from, RebookScreen(repo: widget.repo, booking: _b!), fromColor: AppColors.navy);
+    if (done == null || !mounted) return;
+    toast(context, done);
+    await _load();
+  }
+
   Future<void> _cancelRequest(CabinRequest r) async {
     final title = _reqTitle(r);
     final ok = await showDialog<bool>(
@@ -178,6 +196,7 @@ class _TicketScreenState extends State<TicketScreen> {
               ? Center(child: _failed ? Text(L.t('loadFail')) : const CircularProgressIndicator())
               : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
                   if (widget.justIssued) _issuedBanner(b),
+                  if (b.rebookedFrom != null) _rebookedNote(b.rebookedFrom!),
                   // 탑승권 카드: 스위치가 켜져 있으면 기울이면 빛나는 홀로 티켓으로 교체 (UI_SPEC 4.6.4)
                   Hero(
                     tag: ticketHeroTag(b.id),
@@ -187,7 +206,7 @@ class _TicketScreenState extends State<TicketScreen> {
                   ),
                   const SizedBox(height: 18),
                   _service(b),
-                  if (TicketState.of(b) == TicketState.scheduled) ...[
+                  if (TicketState.of(b) == TicketState.scheduled || TicketState.of(b) == TicketState.flightCancelled) ...[
                     const SizedBox(height: 18),
                     Center(
                       child: TextButton(
@@ -227,6 +246,14 @@ class _TicketScreenState extends State<TicketScreen> {
       TicketState.closed => L.t('serviceEnded'),
       TicketState.flightCancelled => L.t('serviceFlightCancelled'),
     };
+    // 결항: 서비스 버튼 자리에 [다른 편으로 변경] (아래 '예약 취소' 링크와 함께)
+    if (st == TicketState.flightCancelled) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(note!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Color(0xFFC62828), fontWeight: FontWeight.w700, height: 1.5)),
+        const SizedBox(height: 10),
+        Builder(builder: (c) => FilledButton(onPressed: _busy ? null : () => _openRebook(c), child: Text(L.t('rebook')))),
+      ]);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Builder(
         builder: (c) => FilledButton(onPressed: st == TicketState.active ? () => _openService(c) : null, child: Text(L.t('service'))),

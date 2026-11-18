@@ -10,10 +10,11 @@ import 'checkout_screen.dart';
 
 /// 좌석 선택 — 공용 좌석 배치(demoCabin), 팔린 좌석은 회색 (UI_SPEC 4.6.2)
 class SeatScreen extends StatefulWidget {
-  const SeatScreen({super.key, required this.repo, required this.flight, this.message});
+  const SeatScreen({super.key, required this.repo, required this.flight, this.message, this.rebook});
   final PassengerRepository repo;
   final Flight flight;
   final String? message; // 결제 중 좌석이 팔려서 돌아왔을 때 안내
+  final Booking? rebook; // 결항 티켓을 이 편으로 변경하는 중이면 그 예약 (v4 3단계) → [다음] 대신 [변경하기]
 
   @override
   State<SeatScreen> createState() => _SeatScreenState();
@@ -22,6 +23,41 @@ class SeatScreen extends StatefulWidget {
 class _SeatScreenState extends State<SeatScreen> {
   Set<String>? _taken;
   String? _seat;
+  bool _busy = false;
+
+  /// 결항 티켓을 이 편·좌석으로 변경 → 성공하면 안내 문구를 돌려주며 닫힘
+  Future<void> _rebook() async {
+    final f = widget.flight, seat = _seat!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        content: Text(L.t('rebookAsk', {'flight': f.flightNo, 'date': L.date(f.flightDate), 'seat': seat})),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L.t('close'))),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: Text(L.t('rebookDo'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.repo.rebook(widget.rebook!.id, f.id, seat);
+      if (!mounted) return;
+      Navigator.of(context).pop(L.t('rebookDone', {'flight': f.flightNo, 'date': L.date(f.flightDate)}));
+    } on BookingError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        if (e == BookingError.seatTaken) _seat = null;
+      });
+      toast(context, L.t(e == BookingError.seatTaken ? 'eSeatTaken' : 'eRebook'));
+      if (e == BookingError.seatTaken) _load();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      toast(context, L.t('eRebook'));
+    }
+  }
 
   @override
   void initState() {
@@ -73,7 +109,11 @@ class _SeatScreenState extends State<SeatScreen> {
           child: Row(children: [
             Expanded(
               child: Text(
-                _seat == null ? L.t('noSeatYet') : L.t('seatAndPrice', {'seat': '${_seat!} (${_seatType(_seat!)})', 'price': L.price(f.price ?? 0)}),
+                _seat == null
+                    ? L.t('noSeatYet')
+                    : widget.rebook != null
+                        ? L.t('seatRebook', {'seat': '${_seat!} (${_seatType(_seat!)})'})
+                        : L.t('seatAndPrice', {'seat': '${_seat!} (${_seatType(_seat!)})', 'price': L.price(f.price ?? 0)}),
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy),
               ),
             ),
@@ -81,10 +121,12 @@ class _SeatScreenState extends State<SeatScreen> {
               width: 120,
               child: Builder(
                 builder: (c) => FilledButton(
-                  onPressed: _seat == null
+                  onPressed: _seat == null || _busy
                       ? null
-                      : () => pushExpand<void>(c, CheckoutScreen(repo: widget.repo, flight: f, seat: _seat!), fromColor: AppColors.navy),
-                  child: Text(L.t('next')),
+                      : widget.rebook != null
+                          ? _rebook
+                          : () => pushExpand<void>(c, CheckoutScreen(repo: widget.repo, flight: f, seat: _seat!), fromColor: AppColors.navy),
+                  child: Text(L.t(widget.rebook != null ? 'rebookDo' : 'next')),
                 ),
               ),
             ),

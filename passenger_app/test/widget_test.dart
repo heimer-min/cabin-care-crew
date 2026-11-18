@@ -2,6 +2,7 @@ import 'package:cabin_care_passenger/l10n.dart';
 import 'package:cabin_care_passenger/screens/checkout_screen.dart';
 import 'package:cabin_care_passenger/screens/home_screen.dart';
 import 'package:cabin_care_passenger/screens/login_screen.dart';
+import 'package:cabin_care_passenger/screens/rebook_screen.dart';
 import 'package:cabin_care_passenger/screens/seat_screen.dart';
 import 'package:cabin_care_passenger/screens/service_screen.dart';
 import 'package:cabin_care_passenger/screens/ticket_screen.dart';
@@ -87,6 +88,33 @@ CabinRequest _req(String id, String item, RequestStatus status) => CabinRequest.
       'handled_by': status == RequestStatus.done ? '김하늘' : null,
       'items': null,
     });
+
+
+Booking _cancelledBooking({String? rebookedFrom}) {
+  final b = _sampleBooking(), f = b.flight!;
+  return Booking(
+    id: b.id, pnr: b.pnr, flightUid: b.flightUid, seat: b.seat, passengerName: b.passengerName,
+    price: b.price, cancelled: false, createdAt: b.createdAt, rebookedFrom: rebookedFrom,
+    flight: Flight(
+      id: f.id, flightNo: f.flightNo, flightDate: f.flightDate, tailNo: f.tailNo, status: FlightStatus.cancelled,
+      origin: f.origin, destination: f.destination,
+      depTime: DateTime.now().add(const Duration(days: 2)), arrTime: DateTime.now().add(const Duration(days: 2, hours: 2)), price: f.price,
+    ),
+  );
+}
+
+class _CancelledRepo extends _FakeRepo {
+  @override
+  Future<Booking> bookingById(String id) async => _cancelledBooking();
+  @override
+  Future<List<Flight>> rebookOptions(Booking b) async => [
+        Flight(
+          id: 'KE901-20261121', flightNo: 'KE901', flightDate: DateTime(2026, 11, 21), tailNo: 'HL8250', status: FlightStatus.scheduled,
+          origin: 'ICN', destination: 'NRT', depTime: DateTime.now().add(const Duration(days: 3)),
+          arrTime: DateTime.now().add(const Duration(days: 3, hours: 2)), price: 280000,
+        ),
+      ];
+}
 
 Widget _app(Widget home) => ValueListenableBuilder<String>(
       valueListenable: L.lang,
@@ -363,5 +391,20 @@ void main() {
     expect(TicketState.showsUpcoming(cancelled), isTrue);
     expect(cancelled.flight!.bookable, isFalse);
     expect(L.t('sFlightCancelled'), '결항');
+  });
+
+  testWidgets('결항 티켓: 다른 편으로 변경 버튼과 예약 취소, 변경 화면은 같은 노선 편을 추가 요금 없이 보여 준다', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(TicketScreen(repo: _CancelledRepo(), bookingId: 'b1')));
+    await tester.pumpAndSettle();
+    expect(find.text('결항된 항공편입니다. 다른 편으로 변경하거나 예약을 취소할 수 있습니다.'), findsOneWidget);
+    expect(find.text('예약 취소'), findsOneWidget);
+    await tester.tap(find.text('다른 편으로 변경'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RebookScreen), findsOneWidget);
+    expect(find.text('변경할 항공편을 선택해 주세요'), findsOneWidget);
+    expect(find.text('추가 요금 없음'), findsOneWidget);
   });
 }
