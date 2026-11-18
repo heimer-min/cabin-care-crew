@@ -14,7 +14,18 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-JETSON = os.environ.get("JETSON", "hi_xavier@192.168.50.2")
+
+
+def _jetson():
+    """집 와이파이에서 192.168.50.2로 되면 그것, 아니면 Tailscale 이름 hi-xavier (jetson_host.sh와 같은 규칙)"""
+    if os.environ.get("JETSON"):
+        return os.environ["JETSON"]
+    lan = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "hi_xavier@192.168.50.2", "true"],
+                         capture_output=True).returncode == 0
+    return "hi_xavier@192.168.50.2" if lan else "hi_xavier@hi-xavier"
+
+
+JETSON = _jetson()
 CONF = open(os.path.join(ROOT, "packages/cabin_core/lib/config.dart"), encoding="utf-8").read()
 SUPABASE_URL = CONF.split("supabaseUrl = '")[1].split("'")[0]
 SUPABASE_KEY = CONF.split("supabaseKey = '")[1].split("'")[0]

@@ -1,4 +1,5 @@
-"""AI API 서버 점검 (Mac에서, 젯슨과 같은 와이파이):  python3 ai-server/test_api.py [http://192.168.50.2:8787]
+"""AI API 서버 점검 (Mac에서):  python3 ai-server/test_api.py [주소]
+주소를 안 주면 집 와이파이의 http://192.168.50.2:8787, 안 되면 Tailscale의 http://hi-xavier:8787 (바깥 터널 주소를 줘도 됨)
 
 테스트 회원(tool/.test_accounts.json, 저장소 제외)으로 로그인해 실제 서버를 부른다.
 - 'ui' 회원: ZZ801 티켓이 있는 회원 / 'a' 회원: 그 티켓의 주인이 아닌 회원
@@ -11,7 +12,19 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-API = sys.argv[1] if len(sys.argv) > 1 else "http://192.168.50.2:8787"
+
+
+def _default_api():
+    for url in ("http://192.168.50.2:8787", "http://hi-xavier:8787"):
+        try:
+            urllib.request.urlopen(url + "/health", timeout=3)
+            return url
+        except Exception:
+            pass
+    return "http://192.168.50.2:8787"
+
+
+API = sys.argv[1] if len(sys.argv) > 1 else _default_api()
 CONF = open(os.path.join(ROOT, "packages/cabin_core/lib/config.dart"), encoding="utf-8").read()
 SUPABASE_URL = CONF.split("supabaseUrl = '")[1].split("'")[0]
 SUPABASE_KEY = CONF.split("supabaseKey = '")[1].split("'")[0]

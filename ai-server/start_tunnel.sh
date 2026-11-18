@@ -4,7 +4,8 @@
 # 재부팅해도 자동으로 다시 켜지지만(--restart unless-stopped) 그때마다 주소가 바뀐다
 # → 이 스크립트나 재부팅 뒤에는 python3 ai-server/publish_url.py 로 새 주소를 Supabase에 등록.
 set -e
-HOST=${JETSON:-hi_xavier@192.168.50.2}
+. "$(cd "$(dirname "$0")" && pwd)/jetson_host.sh"   # 집이면 192.168.50.2, 밖이면 Tailscale hi-xavier
+HOST=$JETSON
 ssh "$HOST" "docker pull -q cloudflare/cloudflared:2024.12.2 >/dev/null && \
   (docker rm -f cabin-tunnel >/dev/null 2>&1 || true) && \
   docker run -d --name cabin-tunnel --restart unless-stopped --network host \
