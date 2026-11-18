@@ -9,13 +9,14 @@ const MENU = [
   { to: '/bookings', label: '예매 현황' },
   { to: '/crew/schedule', label: '승무원 배치' },
   { to: '/crew', label: '승무원' },
+  { to: '/menu', label: '메뉴·서비스' },
   { to: '/routes', label: '노선·정기 스케줄' },
   { to: '/aircraft', label: '기체' },
   { to: '/audit', label: '변경 기록' },
 ];
 const LATER: string[] = [];
 const TITLES: Record<string, string> = {
-  '/dashboard': '대시보드', '/flights': '운항편', '/bookings': '예매 현황', '/crew/schedule': '승무원 배치', '/crew': '승무원', '/routes': '노선·정기 스케줄', '/aircraft': '기체', '/audit': '변경 기록',
+  '/dashboard': '대시보드', '/flights': '운항편', '/bookings': '예매 현황', '/crew/schedule': '승무원 배치', '/crew': '승무원', '/menu': '메뉴·서비스', '/routes': '노선·정기 스케줄', '/aircraft': '기체', '/audit': '변경 기록',
 };
 
 export function Layout() {

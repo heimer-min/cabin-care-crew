@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import type { RequestRow } from './dashboard';
-import type { Aircraft, Airport, Assignment, AuditRow, BookingSummary, CrewProfile, CrewWarning, Flight, PassengerRow, PendingFlight, Route } from './types';
+import type { Aircraft, Airport, Assignment, AuditRow, BookingSummary, CatalogStatus, CrewProfile, CrewWarning, Flight, PassengerRow, PendingFlight, Route } from './types';
 
 // 서버 읽기·쓰기. 쓰기는 운영 함수(admin_*) 또는 RLS가 운영 관리자만 허용하는 표 (supabase/migrations/20261119_ops_flights.sql)
 
@@ -111,6 +111,10 @@ export const usePassengerList = (flightUid: string | null, enabled: boolean) =>
     queryFn: () => must<PassengerRow[]>(supabase.rpc('admin_passenger_list', { p_flight_uid: flightUid })),
   });
 
+/** 지금 제공하지 않는 항목 (품절·제공 중단) */
+export const useCatalogStatus = () =>
+  useQuery({ queryKey: ['catalog-status'], queryFn: () => must<CatalogStatus[]>(supabase.from('catalog_status').select('*')) });
+
 /** [from] 이후 접수된 요청 (대시보드 집계용, 이름 없는 칸만) */
 export const useRequests = (fromIso: string) =>
   useQuery({
@@ -125,7 +129,7 @@ export const useRequests = (fromIso: string) =>
 /** 운영 함수 호출 + 관련 목록 새로고침 */
 export function useOps() {
   const qc = useQueryClient();
-  const refresh = () => Promise.all(['flights', 'flight-stats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all(['flights', 'flight-stats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const rpc = <T,>(fn: string, args: Record<string, unknown>) => must<T>(supabase.rpc(fn, args));
   const m = <A, R>(f: (a: A) => Promise<R>) => useMutation<R, Error, A>({ mutationFn: f, onSuccess: refresh });
   const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>) => {
@@ -133,6 +137,16 @@ export function useOps() {
     if (rows.length === 0) throw new Error('ADMIN_ONLY'); // RLS가 막으면 0행
   };
   return {
+    /** 품절로 표시(행 추가) 또는 메모 고치기 */
+    markUnavailable: m((a: { kind: 'item' | 'meal'; category: string; name: string; note: string | null; exists?: boolean }) =>
+      one(
+        a.exists // 이미 품절이면 메모만 (DB는 메모 칸만 고칠 수 있게 함)
+          ? supabase.from('catalog_status').update({ note: a.note }).eq('kind', a.kind).eq('category', a.category).eq('name', a.name).select()
+          : supabase.from('catalog_status').insert({ kind: a.kind, category: a.category, name: a.name, note: a.note }).select(),
+      )),
+    /** 다시 제공(행 지움) */
+    markAvailable: m((a: { kind: 'item' | 'meal'; category: string; name: string }) =>
+      one(supabase.from('catalog_status').delete().eq('kind', a.kind).eq('category', a.category).eq('name', a.name).select())),
     addAssignment: m((a: { flightUid: string; userId: string; zoneFrom: number | null; zoneTo: number | null }) =>
       one(supabase.from('crew_assignments').insert({ flight_uid: a.flightUid, user_id: a.userId, zone_from: a.zoneFrom, zone_to: a.zoneTo }).select())),
     setZone: m((a: { id: string; zoneFrom: number | null; zoneTo: number | null }) =>

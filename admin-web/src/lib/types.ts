@@ -114,3 +114,12 @@ export interface PendingFlight {
   flight_date: string;
   pending: number;
 }
+
+export interface CatalogStatus {
+  kind: 'item' | 'meal';
+  category: '' | 'drink' | 'comfort';
+  name: string;
+  note: string | null;
+  updated_at: string;
+  updated_by: string | null;
+}

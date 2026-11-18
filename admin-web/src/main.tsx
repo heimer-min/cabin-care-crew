@@ -13,6 +13,7 @@ import { AircraftPage } from './pages/Aircraft';
 import { AuditPage } from './pages/Audit';
 import { BookingsPage } from './pages/Bookings';
 import { DashboardPage } from './pages/Dashboard';
+import { MenuPage } from './pages/Menu';
 import { CrewPage } from './pages/Crew';
 import { CrewSchedulePage } from './pages/CrewSchedule';
 
@@ -41,6 +42,7 @@ container._root.render(
                 <Route path="/bookings" element={<BookingsPage />} />
                 <Route path="/crew" element={<CrewPage />} />
                 <Route path="/crew/schedule" element={<CrewSchedulePage />} />
+                <Route path="/menu" element={<MenuPage />} />
                 <Route path="/routes" element={<RoutesPage />} />
                 <Route path="/aircraft" element={<AircraftPage />} />
                 <Route path="/audit" element={<AuditPage />} />

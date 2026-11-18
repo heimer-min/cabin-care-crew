@@ -14,12 +14,20 @@ const ACTION: Record<string, string> = {
   'aircraft.insert': '기체 추가',
   'aircraft.update': '기체 수정',
   'aircraft.delete': '기체 삭제',
+  'catalog_status.insert': '품절·제공 중단',
+  'catalog_status.update': '품절 메모 수정',
+  'catalog_status.delete': '다시 제공',
+  'bookings.view': '탑승객 명단 열람',
+  'crew_assignments.insert': '승무원 배치',
+  'crew_assignments.update': '배치 수정',
+  'crew_assignments.delete': '배치 빼기',
+  'crew_profiles.update': '승무원 정보 수정',
 };
 const STATUS_LABEL: Record<string, string> = { scheduled: '예정', active: '운항 중', closed: '종료', cancelled: '결항' };
 const FIELD: Record<string, string> = {
   tail_no: '기체', dep_time: '출발', arr_time: '도착', price: '가격', status: '상태', model: '기종', in_service: '운항 가능',
   dep_local: '출발(현지)', duration_min: '소요(분)', days: '요일', valid_from: '기간 시작', valid_to: '기간 끝', default_tail: '기본 기체',
-  active: '사용', started_at: '시작 시각', ended_at: '종료 시각', cancelled_at: '결항 시각', sched_dep_time: '원래 출발',
+  active: '사용', note: '메모', is_purser: '사무장', zone_from: '구역 시작', zone_to: '구역 끝', display_name: '이름', rank: '직급', started_at: '시작 시각', ended_at: '종료 시각', cancelled_at: '결항 시각', sched_dep_time: '원래 출발',
 };
 
 /** 'flights.status' 는 바뀐 상태로 구체적인 이름 */
