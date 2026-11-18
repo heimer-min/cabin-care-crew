@@ -7,6 +7,8 @@ import 'dart:io';
 
 import 'package:cabin_core/airports.dart';
 import 'package:cabin_core/config.dart';
+import 'package:cabin_core/meal_catalog.dart';
+import 'package:cabin_core/service_catalog.dart';
 import 'package:cabin_core/models/cabin_layout.dart';
 
 /// 내보낼 파일 이름 → 내용 (테스트도 이 함수를 씀)
@@ -32,7 +34,17 @@ Map<String, String> sharedFiles() {
   ];
   // 공개 키만 (앱과 같은 값). 비밀 키는 절대 넣지 않는다
   final supabase = {'url': AppConfig.supabaseUrl, 'key': AppConfig.supabaseKey};
+  // 메뉴·서비스 제공 여부 화면용: 품절 개념이 있는 서비스(수량 있는 것)와 기내식
+  final catalog = {
+    'services': [
+      for (final c in serviceCatalog.where((c) => c.hasQty)) {'id': c.id, 'emoji': c.emoji, 'label': c.label, 'items': c.items},
+    ],
+    'meals': [
+      for (final m in mealCatalog) {'course': m.course, 'kind': m.kind, 'name': m.name, 'value': m.serverValue},
+    ],
+  };
   return {
+    'admin-web/src/shared/catalog.json': '${enc.convert(catalog)}\n',
     'admin-web/src/shared/supabase.json': '${enc.convert(supabase)}\n',
     'admin-web/src/shared/cabin.json': '${enc.convert(cabin)}\n',
     'admin-web/src/shared/airports.json': '${enc.convert(airportList)}\n',

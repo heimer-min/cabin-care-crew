@@ -6,6 +6,7 @@
 //   → (v4) 운영 관리자: 권한 · 정기 스케줄로 만들기 · 임시편 · 지연 · 기체 겹침 · 결항(판매·시작 막힘) · 변경 기록 · 삭제
 //   → (v4 2단계) 승무원 배치: 승무원은 배치 불가 · 구역 겹침 막기 · 내 배치 · 사무장만 시작 · 경고 · 변경 기록
 //   → (v4 3단계) 결항 예약 변경·취소 · 처리 대기 · 예매 현황 요약 · 명단 열람 기록
+//   → (v4 5단계) 품절: 권한 · 누구나 읽음 · 품절 항목 요청 거절 · 다시 제공
 // 를 확인하고, 만든 요청은 지운다. (운항편 행은 anon 권한으로 지울 수 없어 closed 로 남는다)
 // 티켓 점검에는 회원 두 명이 필요하다. 처음 실행하면 tool/.test_accounts.json(저장소 제외)에
 // 무작위 비밀번호로 테스트 회원을 만들어 두고 다음부터 그 계정으로 로그인한다.
@@ -95,6 +96,8 @@ Future<void> main() async {
         });
     await ready.future.timeout(const Duration(seconds: 15));
     check('실시간 구독', true);
+    // '구독됨' 직후 잠깐은 서버 쪽 감시가 아직 붙지 않아 첫 INSERT를 놓칠 수 있다 → 1초 기다린 뒤 시작
+    await Future<void>.delayed(const Duration(seconds: 1));
 
     // 3) 예전 방식(items 없음) 요청도 그대로 받는지
     final legacy = await db.from('requests').insert({
@@ -448,6 +451,46 @@ Future<void> main() async {
         await err(() => ops.rpc('admin_restore_flight', params: {'p_id': f1}));
         await ops.dispose();
         await pax.dispose();
+      }
+    }
+
+    // 9-6) (v4 5단계) 품절: '기타 음료'를 잠깐 품절로 → QR 요청 거절 → 다시 제공 ------------------------------
+    if (adminFile.existsSync()) {
+      final apw = (jsonDecode(adminFile.readAsStringSync()) as Map)['admin01'] as String;
+      final ops = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey,
+          authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
+      Future<String> err(Future<Object?> Function() f) async {
+        try {
+          await f();
+          return '(오류 없음)';
+        } on PostgrestException catch (e) {
+          return e.message;
+        }
+      }
+
+      Map<String, Object?> req() => {
+            'tail_no': tail, 'seat': '3F', 'category': 'drink', 'category_label': '음료 및 다과', 'item': '기타 음료', 'quantity': 1, 'note': '[테스트]',
+            'items': [{'category': 'drink', 'category_label': '음료 및 다과', 'item': '기타 음료', 'quantity': 1}],
+          };
+      try {
+        await ops.auth.signInWithPassword(email: 'admin01@ops.cabincare.test', password: apw);
+        final anonErr = await err(() => db.from('catalog_status').insert({'kind': 'item', 'category': 'drink', 'name': '기타 음료'}).select());
+        check('비회원은 품절을 못 바꿈', anonErr.contains('permission denied') || anonErr.contains('row-level security'), anonErr);
+        await ops.from('catalog_status').delete().eq('kind', 'item').eq('category', 'drink').eq('name', '기타 음료');
+        await ops.from('catalog_status').insert({'kind': 'item', 'category': 'drink', 'name': '기타 음료', 'note': '[점검]'});
+        final seen = await db.from('catalog_status').select().eq('name', '기타 음료');
+        check('품절 목록은 누구나 읽음', seen.length == 1);
+        check('품절 항목 요청 → 거절 (ITEM_UNAVAILABLE)',
+            (await err(() => db.from('requests').insert(req()).select())).contains('ITEM_UNAVAILABLE:기타 음료'));
+        await ops.from('catalog_status').delete().eq('kind', 'item').eq('category', 'drink').eq('name', '기타 음료');
+        final okRow = await db.from('requests').insert(req()).select().single();
+        created.add(okRow['id']);
+        check('다시 제공하면 요청 받음', okRow['item'] == '기타 음료');
+      } catch (e) {
+        check('품절 점검 중 오류', false, e);
+      } finally {
+        await err(() => ops.from('catalog_status').delete().eq('kind', 'item').eq('category', 'drink').eq('name', '기타 음료'));
+        await ops.dispose();
       }
     }
 
