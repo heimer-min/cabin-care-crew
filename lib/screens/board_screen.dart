@@ -85,7 +85,10 @@ class _BoardScreenState extends State<BoardScreen> {
                 width: double.infinity,
                 child: CupertinoSlidingSegmentedControl<BoardFilter>(
                   groupValue: _filter,
-                  onValueChanged: (f) => setState(() => _filter = f ?? _filter),
+                  onValueChanged: (f) {
+                    if (f != null && f != _filter) HapticFeedback.selectionClick();
+                    setState(() => _filter = f ?? _filter);
+                  },
                   children: {
                     for (final f in BoardFilter.values)
                       f: Padding(

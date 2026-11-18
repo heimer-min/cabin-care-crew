@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/cabin_request.dart';
 import '../theme.dart';
@@ -75,7 +76,18 @@ class RequestCard extends StatelessWidget {
             ]),
             const SizedBox(height: 6),
             Text('${r.emoji} ${r.title}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            if (r.meal != null) ...[
+            // 여러 가지: 줄마다 '☕ 음료 및 다과 · 커피 ×2' (+ 기내식이면 '↳ 메뉴')
+            if (r.isMulti)
+              for (final l in r.lines) ...[
+                const SizedBox(height: 4),
+                Text(l.text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                if (l.meal != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 24, top: 2),
+                    child: Text('↳ ${l.meal}', style: const TextStyle(fontSize: 14, color: Colors.black54)),
+                  ),
+              ],
+            if (!r.isMulti && r.meal != null) ...[
               const SizedBox(height: 4),
               Text('🍽️ ${r.meal}', style: const TextStyle(fontSize: 14, color: Colors.black54)),
             ],
@@ -111,10 +123,10 @@ class RequestCard extends StatelessWidget {
       return const SizedBox(height: 48, child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)));
     }
     Widget primary(String label, IconData icon, RequestStatus to) => Expanded(
-          child: FilledButton.icon(onPressed: () => onStatus(to), icon: Icon(icon, size: 20), label: Text(label)),
+          child: FilledButton.icon(onPressed: () => _press(to), icon: Icon(icon, size: 20), label: Text(label)),
         );
     Widget secondary(String label, IconData icon, RequestStatus to) => Expanded(
-          child: OutlinedButton.icon(onPressed: () => onStatus(to), icon: Icon(icon, size: 20), label: Text(label)),
+          child: OutlinedButton.icon(onPressed: () => _press(to), icon: Icon(icon, size: 20), label: Text(label)),
         );
     return Row(children: switch (request.status) {
       RequestStatus.pending => [primary('확인 · 준비 시작', Icons.pan_tool_rounded, RequestStatus.inProgress)],
@@ -125,6 +137,12 @@ class RequestCard extends StatelessWidget {
         ],
       RequestStatus.done => [],
     });
+  }
+
+  /// 누르는 즉시 가벼운 진동 (서버 반영 성공 시 한 번 더: Alerts.success)
+  void _press(RequestStatus to) {
+    HapticFeedback.selectionClick();
+    onStatus(to);
   }
 
   void _showDetails(BuildContext context) {
@@ -151,10 +169,14 @@ class RequestCard extends StatelessWidget {
               StatusBadge(status: r.status),
             ]),
             const SizedBox(height: 8),
-            row('서비스', '${r.emoji} ${r.categoryLabel}'),
-            row('요청 항목', r.item),
-            row('수량', '${r.quantity}'),
-            if (r.meal != null) row('선택 메뉴', r.meal!),
+            if (r.isMulti)
+              row('요청 항목', r.lines.map((l) => l.meal == null ? l.text : '${l.text}\n   ↳ ${l.meal}').join('\n'))
+            else ...[
+              row('서비스', '${r.emoji} ${r.categoryLabel}'),
+              row('요청 항목', r.item),
+              row('수량', '${r.quantity}'),
+              if (r.meal != null) row('선택 메뉴', r.meal!),
+            ],
             row('추가 요청', r.note == null || r.note!.isEmpty ? '없음' : r.note!),
             row('요청 시각', '${_clock(r.createdAt)} (${_elapsed(now.difference(r.createdAt))})'),
             if (r.status == RequestStatus.done) row('완료 시각', _clock(r.updatedAt)),

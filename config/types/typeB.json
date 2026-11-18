@@ -1,0 +1,6 @@
+{
+  "BUILD_TYPE": "B",
+  "FEATURE_AI_CHAT": "false",
+  "FEATURE_HOLO_TICKET": "true",
+  "FEATURE_CREW_LOGIN": "false"
+}

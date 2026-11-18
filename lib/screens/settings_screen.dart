@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config.dart';
+import '../feature_flags.dart';
 import '../models/flight.dart';
 import '../services/request_repository.dart' show CrewMember, FlightBusy;
 import '../state/request_store.dart';
@@ -73,6 +75,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (!mounted) return;
     setState(() => _flightBusy = false);
+    if (error == null) HapticFeedback.lightImpact();
     _toast(error ?? '${store.flightUid} 비행을 시작했습니다. 이제 승객 요청을 받을 수 있습니다.');
   }
 
@@ -94,6 +97,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final error = await store.endFlight();
     if (!mounted) return;
     setState(() => _flightBusy = false);
+    if (error == null) HapticFeedback.lightImpact();
     _toast(error ?? '비행을 종료했습니다.');
   }
 
@@ -296,6 +300,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             trailing: ConnectionBadge(connection: store.connection, onDark: false),
           ),
           ListTile(title: const Text('다시 연결'), leading: const Icon(Icons.refresh), onTap: store.connect),
+          ListTile(
+            title: const Text('구성'),
+            subtitle: Text(Flags.summary()),
+          ),
+          for (final p in Flags.problems())
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('⚠️ $p', style: const TextStyle(fontSize: 13, color: Color(0xFFD32F2F), fontWeight: FontWeight.w700)),
+            ),
         ]),
       ),
     );

@@ -42,13 +42,13 @@ class Alerts {
     HapticFeedback.heavyImpact();
     if (!_ready) return;
     final lines = [
-      r.item + (r.quantity > 1 ? ' ×${r.quantity}' : ''),
+      r.isMulti ? r.itemsText : r.item + (r.quantity > 1 ? ' ×${r.quantity}' : ''),
       if (r.meal != null) '🍽️ ${r.meal}',
       if (r.note != null && r.note!.isNotEmpty) '💬 ${r.note}',
     ];
     await _plugin.show(
       id: _nextId++,
-      title: '${r.seat} · ${r.categoryLabel}',
+      title: '${r.seat} · ${r.isMulti ? r.title : r.categoryLabel}',
       body: lines.join('\n'),
       notificationDetails: NotificationDetails(
         android: _androidChannel,
@@ -64,7 +64,7 @@ class Alerts {
     await _plugin.show(
       id: _nextId++,
       title: '⏰ ${r.seat} 요청 $minutes분째 대기 중',
-      body: r.title,
+      body: r.isMulti ? r.itemsText : r.title,
       notificationDetails: NotificationDetails(
         android: _androidChannel,
         iOS: DarwinNotificationDetails(presentSound: sound, threadIdentifier: 'requests'),
