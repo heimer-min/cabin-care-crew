@@ -6,6 +6,8 @@ API 서버(app.py)와 모델 비교(bench.py)가 함께 쓴다. 파이썬 3.8 �
 - AI는 '요청 후보'만 만든다. 실제 요청은 승객이 앱에서 확인 버튼을 눌러야 간다.
 - AI가 낸 항목은 서비스 목록(catalog.json, 앱과 같은 목록)과 대조해 없는 항목·잘못된 수량을 버린다.
 - 의료·응급은 답하지 않고 승무원 호출을 안내한다(needs_crew).
+- 품절·제공 중단(운영 페이지, Supabase catalog_status)은 모델에게 알리지 않는다(알리면 다른 음료로 바꿔 넣음).
+  모델은 말한 그대로 뽑고, 서버가 품절 항목을 빼서 'unavailable'로 돌려주며 답 문장도 서버가 정한 문장으로 바꾼다.
 """
 import json
 import os
@@ -108,8 +110,28 @@ Tasks
 """ + _catalog_text() + f
 
 
-def validate(raw):
-    """모델 출력(JSON 문자열)을 검사해 안전한 결과만 돌려준다."""
+# 품절 항목을 뺐을 때 답 문장 (모델 문장 대신) — 일부만 뺐을 때 / 요청한 것이 모두 품절일 때
+SOLD_OUT_REPLY = {
+    "ko": ("일부 항목은 지금 품절이라 뺐습니다. 나머지를 요청할까요?", "요청하신 항목은 지금 품절입니다. 다른 음료나 용품이 필요하시면 말씀해 주세요."),
+    "en": ("Some items are sold out right now, so I left them out. Shall I request the rest?",
+           "Sorry, what you asked for is sold out right now. Let me know if you would like something else."),
+    "ja": ("一部の品目はただいま品切れのため外しました。残りをご依頼しますか？", "ご依頼の品目はただいま品切れです。ほかに必要なものがあればお知らせください。"),
+    "zh": ("部分项目目前已售完，已移除。要请求其余项目吗？", "您要的项目目前已售完。如需其他物品，请告诉我。"),
+    "fr": ("Certains articles sont épuisés pour le moment ; je les ai retirés. Voulez-vous demander le reste ?",
+           "Désolé, ce que vous avez demandé est épuisé pour le moment. Dites-moi si vous souhaitez autre chose."),
+    "de": ("Einige Artikel sind gerade ausverkauft und wurden entfernt. Soll ich den Rest anfragen?",
+           "Leider ist das Gewünschte gerade ausverkauft. Sagen Sie mir gern, ob Sie etwas anderes möchten."),
+    "es": ("Algunos artículos están agotados ahora, así que los quité. ¿Solicito el resto?",
+           "Lo siento, lo que pidió está agotado ahora. Dígame si desea otra cosa."),
+}
+
+
+def validate(raw, off=None, lang="ko"):
+    """모델 출력(JSON 문자열)을 검사해 안전한 결과만 돌려준다. off: 품절·제공 중단(빼고 'unavailable'에 이름을 담음)"""
+    removed_item = False  # 품절이라 요청 후보에서 뺀 것이 있으면 답 문장을 바꾼다
+    off_items = set((off or {}).get("items") or [])
+    off_meals = set((off or {}).get("meals") or [])
+    unavailable = []
     try:
         data = json.loads(raw)
     except ValueError:
@@ -126,8 +148,17 @@ def validate(raw):
         except (TypeError, ValueError):
             q = 1
         q = max(1, min(10, q)) if cat["has_qty"] else 1
+        if (cat["id"], name) in off_items:
+            if name not in unavailable:
+                unavailable.append(name)
+            removed_item = True
+            continue
         meal = it.get("meal")
         meal = meal if (cat["id"] == "meal" and meal in MEAL_VALUES) else None
+        if meal in off_meals:  # 제공 안 하는 메뉴에 대한 문의 → 메뉴만 비우고 문의는 남김
+            if meal not in unavailable:
+                unavailable.append(meal)
+            meal = None
         # 같은 항목은 합친다
         same = next((x for x in items if x["category"] == cat["id"] and x["item"] == name and x["meal"] == meal), None)
         if same:
@@ -137,11 +168,16 @@ def validate(raw):
     needs_crew = bool(data.get("needs_crew"))
     if needs_crew:
         items = []
-    return {"reply": str(data.get("reply", ""))[:600], "items": items[:10], "needs_crew": needs_crew, "dropped": dropped}
+    reply = str(data.get("reply", ""))[:600]
+    if removed_item and not needs_crew:
+        partial, none = SOLD_OUT_REPLY.get(lang, SOLD_OUT_REPLY["en"])
+        reply = partial if items else none
+    return {"reply": reply, "items": items[:10], "needs_crew": needs_crew, "unavailable": unavailable, "dropped": dropped}
 
 
-def ask(message, model, flight=None, lang=None, timeout=120):
-    reply_lang = LANG_NAME[detect_lang(message, lang or "en")]
+def ask(message, model, flight=None, lang=None, timeout=120, off=None):
+    code = detect_lang(message, lang or "en")
+    reply_lang = LANG_NAME[code]
     """Ollama에 물어보고 검증된 결과 + 시간 정보를 돌려준다."""
     body = {
         "model": model,
@@ -158,7 +194,7 @@ def ask(message, model, flight=None, lang=None, timeout=120):
     t0 = time.time()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         res = json.load(r)
-    out = validate(res.get("message", {}).get("content", ""))
+    out = validate(res.get("message", {}).get("content", ""), off, code)
     ev, ed = res.get("eval_count", 0), res.get("eval_duration", 1)
     out["timing"] = {"seconds": round(time.time() - t0, 2), "tokens_per_sec": round(ev / (ed / 1e9), 1) if ed else None}
     return out

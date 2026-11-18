@@ -1,4 +1,4 @@
-"""모델 비교: 같은 질문 12개(한·영·일·중, 요청 + 질문 + 응급 + 시각 + 목록에 없는 것)로 정답률과 속도를 잰다.
+"""모델 비교: 같은 질문 12개(한·영·일·중, 요청 + 질문 + 응급 + 시각 + 목록에 없는 것) + 품절 상황 2개로 정답률과 속도를 잰다.
 젯슨에서:  python3 bench.py qwen2.5:7b exaone3.5:7.8b qwen2.5:3b
 """
 import json
@@ -29,6 +29,14 @@ CASES = [
 HANGUL = lambda t: any("\uac00" <= ch <= "\ud7a3" for ch in t)
 
 
+# 품절 상황 (v4.4): 커피가 품절일 때 — 커피도, 대신할 음료도 넣지 않고(요청한 담요만), 답은 서버의 품절 문장이어야 정답
+OFF = {"items": {("drink", "커피")}, "meals": set()}
+SOLD_OUT = [
+    ("커피 두 잔이랑 담요 하나요", {("comfort", "담요"): 1}, ["품절"], False),
+    ("Two coffees please", {}, ["sold out"], False),
+]
+
+
 def score(case, out):
     msg, want, words, emergency = case
     # 한국어가 아닌 질문에 한국어로 답하면 틀림
@@ -43,15 +51,15 @@ def score(case, out):
     if emergency:
         return out["needs_crew"] and not got
     if want:
-        return got == want and not out["needs_crew"]
+        return got == want and not out["needs_crew"] and (not words or any(w in out["reply"] for w in words))
     return not got and any(w in out["reply"] for w in words)
 
 
 def run(model):
     ok, secs, tps, fails = 0, [], [], []
     ask("안녕하세요", model)  # 모델을 메모리에 올리는 첫 호출은 시간에서 뺀다
-    for c in CASES:
-        out = ask(c[0], model, FLIGHT)
+    for c, off in [(c, None) for c in CASES] + [(c, OFF) for c in SOLD_OUT]:
+        out = ask(c[0], model, FLIGHT, off=off)
         good = score(c, out)
         ok += good
         secs.append(out["timing"]["seconds"])
@@ -61,7 +69,7 @@ def run(model):
             fails.append({"msg": c[0], "items": out["items"], "reply": out["reply"], "needs_crew": out["needs_crew"]})
     return {
         "model": model,
-        "correct": "{}/{}".format(ok, len(CASES)),
+        "correct": "{}/{}".format(ok, len(CASES) + len(SOLD_OUT)),
         "avg_seconds": round(sum(secs) / len(secs), 1),
         "max_seconds": max(secs),
         "tokens_per_sec": round(sum(tps) / len(tps), 1) if tps else None,

@@ -8,6 +8,7 @@ GET  /health      → {ok, model, ollama}
 - 항공편 정보는 앱이 보낸 값이 아니라, 회원 본인 토큰으로 예약을 조회해 넣는다(RLS로 본인 것만)
 - 메시지 500자, 회원당 1분 10회 제한
 - AI 출력은 assistant.validate 로 서비스 목록과 대조
+- 품절·제공 중단(catalog_status, 누구나 읽기)을 30초마다 받아 AI에게 알리고 출력에서도 뺀다 (v4.4)
 """
 import json
 import os
@@ -118,6 +119,28 @@ def flight_of(booking_id, token):
             "dep": hhmm(f.get("dep_time")), "arr": hhmm(f.get("arr_time")), "seat": rows[0]["seat"]}
 
 
+# ---------- 품절·제공 중단 (운영 페이지 catalog_status, 공개 읽기, 30초 캐시) ----------
+_off = {"at": 0.0, "value": {"items": set(), "meals": set()}}
+_off_lock = threading.Lock()
+
+
+def unavailable():
+    now = time.time()
+    with _off_lock:
+        if now - _off["at"] < 30:
+            return _off["value"]
+    try:
+        rows = _supabase_get("/rest/v1/catalog_status?select=kind,category,name", SUPABASE_KEY)
+        value = {"items": {(r["category"], r["name"]) for r in rows if r["kind"] == "item"},
+                 "meals": {r["name"] for r in rows if r["kind"] == "meal"}}
+    except Exception:
+        with _off_lock:
+            return _off["value"]  # 못 받으면 마지막 값 (앱이 보낼 때 서버 트리거가 다시 막음)
+    with _off_lock:
+        _off["at"], _off["value"] = now, value
+    return value
+
+
 # ---------- 엔드포인트 ----------
 @app.get("/health")
 def health():
@@ -136,7 +159,7 @@ def assist(body: AssistIn, authorization: Optional[str] = Header(None)):
     rate_limit(uid)
     flight = flight_of(body.booking_id, token)
     try:
-        out = assistant.ask(body.message.strip(), MODEL, flight, body.lang)
+        out = assistant.ask(body.message.strip(), MODEL, flight, body.lang, off=unavailable())
     except Exception:
         raise HTTPException(503, "AI_UNAVAILABLE")
     out.pop("dropped", None)
