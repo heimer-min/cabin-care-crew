@@ -51,6 +51,8 @@
 | `tool/make_icons.py` | 앱 아이콘과 알림 아이콘을 만드는 파이썬 스크립트(Pillow 필요) |
 | `tool/smoke_test.dart` | 서버 점검 스크립트. `dart run tool/smoke_test.dart` — 테스트 기체 `HLTEST`·편명 `ZZ901`로 비행 시작 → 요청·여러 물품 요약·잘못된 품목 거절·상태 변경·실시간·다시 시작 시각, 테스트 회원으로 티켓 사기·좌석 중복·남의 예약·취소·티켓 요청을 확인하고 테스트 요청을 지움. 테스트 회원 비밀번호는 `tool/.test_accounts.json`(저장소 제외) |
 | `tool/use_type.dart` | 시연 타입 전환 (`dart run tool/use_type.dart typeC`) |
+| `tool/create_crew_accounts.dart` | 승무원 시연 계정 crew01~crew05 만들기(v3.2). 아이디·비밀번호는 저장소에 올리지 않는 `CREW_ACCOUNTS.local.md`에 적힘 |
+| `supabase/optional/` | 최종 시연 구성이 정해졌을 때만 실행하는 SQL (예: 요청 처리를 승무원 계정만 하도록) |
 | `web/` | Flutter가 자체적으로 쓰는 웹 빌드 폴더입니다. 승객 웹과는 관계없습니다 |
 
 ---
