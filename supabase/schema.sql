@@ -1,6 +1,6 @@
 -- CABIN CARE · Supabase 스키마 (v4 — 운항편·기체 번호 + 여러 물품 + 운항 스케줄·예약 + 운영 페이지)
 -- 이미 쓰던 DB면 이 파일 대신 migrations/ 의 파일을 날짜 순서대로 실행하면 된다
---   (v2.0/v2.1 → 20261118_multi_items.sql → 20261118_schedule_bookings.sql → 20261118_crew_profiles.sql → 20261118_app_config.sql → 20261119_ops_flights.sql → 20261119_crew_assign.sql → 20261119_bookings_ops.sql). 시연 노선은 20261119_ops_flights.sql, 운항편은 운영 페이지(admin-web)에서 만든다.
+--   (v2.0/v2.1 → 20261118_multi_items.sql → 20261118_schedule_bookings.sql → 20261118_crew_profiles.sql → 20261118_app_config.sql → 20261119_ops_flights.sql → 20261119_crew_assign.sql → 20261119_bookings_ops.sql → 20261119_catalog_status.sql). 시연 노선은 20261119_ops_flights.sql, 운항편은 운영 페이지(admin-web)에서 만든다.
 -- 새 프로젝트: Supabase 대시보드 → SQL Editor → New query 에 전체를 붙여넣고 Run.
 -- (여러 번 실행해도 안전하도록 작성되어 있습니다.)
 -- 이미 쓰던 프로젝트의 구조를 바꿀 때: 기존 데이터가 필요 없으면 reset.sql → 이 파일 순서로 실행.
@@ -601,6 +601,8 @@ begin
                            where user_id = coalesce(v_new ->> 'user_id', v_old ->> 'user_id')::uuid), '?');
   elsif tg_table_name = 'crew_profiles' then
     v_target := coalesce(v_new ->> 'crew_id', v_old ->> 'crew_id');
+  elsif tg_table_name = 'catalog_status' then
+    v_target := coalesce(nullif(coalesce(v_new ->> 'category', v_old ->> 'category'), ''), 'meal') || ' ' || coalesce(v_new ->> 'name', v_old ->> 'name');
   else
     v_target := coalesce(v_new ->> 'id', v_old ->> 'id', v_new ->> 'flight_no', v_old ->> 'flight_no',
                          v_new ->> 'tail_no', v_old ->> 'tail_no', v_new ->> 'code', v_old ->> 'code');
@@ -1152,3 +1154,70 @@ revoke execute on function public.admin_passenger_list(text) from public, anon;
 grant execute on function public.admin_booking_summary(text) to authenticated;
 grant execute on function public.admin_cancelled_pending() to authenticated;
 grant execute on function public.admin_passenger_list(text) to authenticated;
+
+-- ===================================================================
+-- v4 5단계 메뉴·서비스 제공 여부 (migrations/20261119_catalog_status.sql 과 같은 내용)
+-- ===================================================================
+
+create table if not exists public.catalog_status (
+  kind       text not null check (kind in ('item', 'meal')),
+  category   text not null default '' check (category in ('', 'drink', 'comfort')),
+  name       text not null check (char_length(name) between 1 and 60),
+  note       text check (note is null or char_length(note) <= 30),
+  updated_at timestamptz not null default now(),
+  updated_by text,               -- '김운영 (admin01)'
+  primary key (kind, category, name),
+  constraint catalog_status_kind_category_check check ((kind = 'item') = (category <> ''))
+);
+
+create or replace function public.catalog_status_stamp()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  new.updated_at := now();
+  new.updated_by := public.actor_label();
+  return new;
+end $$;
+drop trigger if exists catalog_status_stamp on public.catalog_status;
+create trigger catalog_status_stamp before insert or update on public.catalog_status
+  for each row execute function public.catalog_status_stamp();
+
+alter table public.catalog_status enable row level security;
+drop policy if exists "public read" on public.catalog_status;
+create policy "public read" on public.catalog_status for select to anon, authenticated using (true);
+drop policy if exists "admin write" on public.catalog_status;
+create policy "admin write" on public.catalog_status for all to authenticated using (public.is_admin()) with check (public.is_admin());
+revoke all on public.catalog_status from anon, authenticated;
+grant select on public.catalog_status to anon, authenticated;
+grant insert, update (note), delete on public.catalog_status to authenticated;
+
+-- 품절 항목이 든 요청 거절 (QR 웹·고객 앱 모두). 품목 목록(items)이 있으면 그것을, 없으면 예전 요약 칸을 본다
+create or replace function public.requests_check_available()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_bad text;
+begin
+  select coalesce(cs.name, '') into v_bad
+    from (
+      select e->>'category' as category, e->>'item' as item, nullif(e->>'meal', '') as meal
+        from jsonb_array_elements(coalesce(new.items, '[]'::jsonb)) e
+      union all
+      select new.category, new.item, nullif(new.meal, '') where new.items is null
+    ) l
+    join public.catalog_status cs
+      on (cs.kind = 'item' and cs.category = l.category and cs.name = l.item)
+      or (cs.kind = 'meal' and cs.name = l.meal)
+   limit 1;
+  if v_bad is not null then
+    raise exception 'ITEM_UNAVAILABLE:%', v_bad using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists requests_check_available on public.requests;
+create trigger requests_check_available before insert on public.requests
+  for each row execute function public.requests_check_available();
+
+revoke execute on function public.catalog_status_stamp() from public, anon, authenticated;
+revoke execute on function public.requests_check_available() from public, anon, authenticated;
+
+drop trigger if exists audit_catalog_status on public.catalog_status;
+create trigger audit_catalog_status after insert or update or delete on public.catalog_status
+  for each row execute function public.audit_row();
