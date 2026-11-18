@@ -3,6 +3,7 @@
 //   실시간 구독 → 예전 방식 요청 → 여러 물품 요청(요약 칸 자동 채움) → 잘못된 품목 거절
 //   → 상태 변경 → 삭제 → 비행 종료 → 다시 시작하면 시작 시각이 새로 바뀌는지
 //   → (v3.0) 회원 로그인 · 티켓 사기 · 좌석 중복 막힘 · 남의 예약 안 보임 · 취소 · 티켓으로 요청(좌석 강제)
+//   → (v4) 운영 관리자: 권한 · 정기 스케줄로 만들기 · 임시편 · 지연 · 기체 겹침 · 결항(판매·시작 막힘) · 변경 기록 · 삭제
 // 를 확인하고, 만든 요청은 지운다. (운항편 행은 anon 권한으로 지울 수 없어 closed 로 남는다)
 // 티켓 점검에는 회원 두 명이 필요하다. 처음 실행하면 tool/.test_accounts.json(저장소 제외)에
 // 무작위 비밀번호로 테스트 회원을 만들어 두고 다음부터 그 계정으로 로그인한다.
@@ -168,9 +169,9 @@ Future<void> main() async {
     final b = await member('b');
     check('테스트 회원 로그인 (A·B)', a.auth.currentUser != null && b.auth.currentUser != null);
     try {
-      // 예정된 운항편(seed_schedule.sql의 ZZ801) 중 가장 가까운 것
+      // 예정된 운항편(노선 ZZ801) 중 가장 가까운 것
       final sched = await db.from('flights').select().eq('flight_no', 'ZZ801').eq('status', 'scheduled').order('flight_date', ascending: true).limit(1);
-      check('예정 운항편 ZZ801 있음 (seed_schedule.sql)', sched.isNotEmpty);
+      check('예정 운항편 ZZ801 있음 (노선으로 만든 것)', sched.isNotEmpty);
       if (sched.isNotEmpty) {
         final sid = sched.first['id'] as String;
         Future<Set<String>> taken(String id) async => {for (final s in await db.rpc('taken_seats', params: {'p_flight_uid': id}) as List) s.toString()};
@@ -257,6 +258,83 @@ Future<void> main() async {
       }
     } else {
       print('ℹ️ tool/.crew_accounts.json 없음 → 승무원 명단 점검 건너뜀 (dart run tool/create_crew_accounts.dart)');
+    }
+
+    // 9-3) (v4) 운영 관리자: 운항편 편성 (점검용 편명 ZZ…·기체 HLTEST만) ----------------------
+    final adminFile = File('tool/.admin_accounts.json');
+    if (adminFile.existsSync()) {
+      final pw = (jsonDecode(adminFile.readAsStringSync()) as Map)['admin01'] as String;
+      final ops = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey,
+          authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
+      final pax = await member('a');
+      String ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final d1 = ymd(now.add(const Duration(days: 20))), d2 = ymd(now.add(const Duration(days: 21)));
+      final tempId = 'ZZ803-${d1.replaceAll('-', '')}';
+      Future<String> err(Future<Object?> Function() f) async {
+        try {
+          await f();
+          return '(오류 없음)';
+        } on PostgrestException catch (e) {
+          return e.message;
+        }
+      }
+
+      try {
+        await ops.auth.signInWithPassword(email: 'admin01@ops.cabincare.test', password: pw);
+        check('운영 관리자 admin01: 관리자 확인', await ops.rpc('is_admin') == true);
+        // 권한: 비회원·고객은 운영 기능 불가
+        check('비회원은 운영 함수 못 부름', (await err(() => db.rpc('admin_cancel_flight', params: {'p_id': tempId}))).contains('permission denied'));
+        check('고객 회원은 운영 함수 거절 (ADMIN_ONLY)',
+            (await err(() => pax.rpc('admin_generate_flights', params: {'p_from': d1, 'p_to': d2}))).contains('ADMIN_ONLY'));
+        final paxRoute = await pax.from('routes').update({'price': 1}).eq('flight_no', 'ZZ801').select();
+        check('고객 회원은 노선을 못 바꿈', paxRoute.isEmpty, paxRoute);
+        final paxAudit = await pax.from('audit_log').select().limit(1);
+        check('고객 회원은 변경 기록을 못 봄', paxAudit.isEmpty);
+        // 정기 스케줄로 만들기 (ZZ801만) — 두 번째는 0편
+        await ops.rpc('admin_generate_flights', params: {'p_from': d1, 'p_to': d2, 'p_flight_nos': ['ZZ801']});
+        final again = await ops.rpc('admin_generate_flights', params: {'p_from': d1, 'p_to': d2, 'p_flight_nos': ['ZZ801']});
+        check('정기 스케줄 다시 만들기 → 이미 있는 날짜는 건너뜀', again == 0, again);
+        final gen = await db.from('flights').select().eq('id', 'ZZ801-${d1.replaceAll('-', '')}').single();
+        check('ZZ801 07:00(인천) → 실제 시각 22:00Z 전날', DateTime.parse(gen['dep_time'] as String).toUtc().hour == 22, gen['dep_time']);
+        // 임시편 → 지연 → 겹침 → 결항(판매·시작 막힘) → 복구 → 삭제
+        await err(() => ops.rpc('admin_delete_flight', params: {'p_id': tempId})); // 전에 실패해 남은 것 정리
+        final t = await ops.rpc('admin_create_flight', params: {
+          'p_flight_no': 'ZZ803', 'p_date': d1, 'p_origin': 'ICN', 'p_destination': 'KIX',
+          'p_dep_local': '20:00', 'p_duration_min': 110, 'p_tail': tail, 'p_price': 0,
+        });
+        check('임시편 만들기 $tempId', t['status'] == 'scheduled', t);
+        final late = await ops.rpc('admin_update_flight', params: {
+          'p_id': tempId, 'p_tail': tail, 'p_dep_local': '20:30', 'p_dep_day_offset': 0, 'p_duration_min': 110, 'p_price': 0,
+        });
+        check('출발 늦추기 → 원래 출발 시각은 그대로(지연 30분)',
+            DateTime.parse(late['dep_time'] as String).difference(DateTime.parse(late['sched_dep_time'] as String)).inMinutes == 30, late);
+        final overlap = await err(() => ops.rpc('admin_update_flight', params: {
+              'p_id': tempId, 'p_tail': tail, 'p_dep_local': '07:30', 'p_dep_day_offset': 0, 'p_duration_min': 110, 'p_price': 0,
+            }));
+        check('같은 기체 시간 겹침 → 거절 (TAIL_OVERLAP)', overlap.contains('TAIL_OVERLAP:ZZ801'), overlap);
+        final c = await ops.rpc('admin_cancel_flight', params: {'p_id': tempId});
+        check('결항 처리', c['status'] == 'cancelled', c);
+        check('결항편은 티켓 판매 안 함',
+            (await err(() => pax.rpc('book_ticket', params: {'p_flight_uid': tempId, 'p_seat': '30A', 'p_name': '점검'}))).contains('FLIGHT_NOT_OPEN'));
+        check('결항편은 비행 시작 안 됨',
+            (await err(() => db.rpc('start_flight', params: {'p_flight_no': 'ZZ803', 'p_flight_date': d1, 'p_tail_no': tail}))).contains('FLIGHT_CANCELLED'));
+        final r = await ops.rpc('admin_restore_flight', params: {'p_id': tempId});
+        check('결항 취소 → 다시 예정', r['status'] == 'scheduled', r);
+        final log = await ops.from('audit_log').select('action, actor_label').eq('target', tempId);
+        check('변경 기록: 임시편 수정·결항·복구가 admin01 이름으로 남음',
+            log.length >= 4 && log.every((e) => (e['actor_label'] as String).contains('admin01')), log);
+        await ops.rpc('admin_delete_flight', params: {'p_id': tempId});
+        final gone = await db.from('flights').select('id').eq('id', tempId);
+        check('예약 없는 운항편 삭제', gone.isEmpty);
+      } catch (e) {
+        check('운영 관리자 점검 중 오류', false, e);
+      } finally {
+        await err(() => ops.rpc('admin_delete_flight', params: {'p_id': tempId}));
+        await ops.dispose();
+        await pax.dispose();
+      }
+    } else {
+      print('ℹ️ tool/.admin_accounts.json 없음 → 운영 관리자 점검 건너뜀 (dart run tool/create_admin_account.dart)');
     }
 
     // 10) 비행 종료 → 다시 시작하면 시작 시각이 새로 (승객 웹이 이전 요청을 숨기는 기준)

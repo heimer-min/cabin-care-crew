@@ -1,4 +1,4 @@
-/// 시연 노선의 공항 (supabase/seed_schedule.sql과 같은 코드). [한국어 도시, 영어 도시]
+/// 시연 노선의 공항 (DB `airports` 표와 같은 코드, 운영 페이지는 tool/export_shared.dart로 받아 씀). [한국어 도시, 영어 도시]
 const airports = <String, (String, String)>{
   'ICN': ('인천', 'Incheon'),
   'GMP': ('김포', 'Gimpo'),

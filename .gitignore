@@ -57,3 +57,5 @@ app.*.map.json
 # 승무원 시연 계정 아이디·비밀번호 (로컬 전용, 절대 올리지 않음)
 /CREW_ACCOUNTS.local.md
 /tool/.crew_accounts.json
+/tool/.admin_accounts.json
+/ADMIN_ACCOUNTS.local.md
