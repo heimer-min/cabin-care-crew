@@ -1,6 +1,6 @@
 # v3.3 젯슨 로컬 AI 설계 (검토용)
 
-> 상태: 설계 승인(2026-11-18). **1단계 완료** — Ollama 0.40.16 설치(GPU 인식), 모델 **Qwen2.5 7B**로 결정(4.1). **2단계 완료** — `ai-server/app.py`(FastAPI)를 젯슨 Docker 컨테이너 `cabin-ai`로 실행(포트 8787, 집 안에서만, 재부팅 자동 시작), `ai-server/test_api.py` 9개 통과. **3단계 완료** — 젯슨 Docker 컨테이너 `cabin-tunnel`(Cloudflare 임시 터널, 재부팅 자동), 바깥 주소로도 `test_api.py` 9개 통과, `app_config.ai_url`에 주소 등록(`ai-server/publish_url.py`, 승무원 계정만 변경). 다음은 4단계(고객 앱 화면).
+> 상태: 설계 승인(2026-11-18). **1단계 완료** — Ollama 0.40.16 설치(GPU 인식), 모델 **Qwen2.5 7B**로 결정(4.1). **2단계 완료** — `ai-server/app.py`(FastAPI)를 젯슨 Docker 컨테이너 `cabin-ai`로 실행(포트 8787, 집 안에서만, 재부팅 자동 시작), `ai-server/test_api.py` 9개 통과. **3단계 완료** — 젯슨 Docker 컨테이너 `cabin-tunnel`(Cloudflare 임시 터널, 재부팅 자동), 바깥 주소로도 `test_api.py` 9개 통과, `app_config.ai_url`에 주소 등록(`ai-server/publish_url.py`, 승무원 계정만 변경). **4단계 완료** — 고객 앱 `AI에게 말로 요청하기`(스위치 `FEATURE_AI_CHAT`), 실제 서버·터널로 브라우저 확인. 화면은 UI_SPEC 4.6.5, 기능은 SPEC C-11.
 > 기능 스위치 `FEATURE_AI_CHAT` (타입 A·D). 스위치가 꺼진 구성은 지금과 같다.
 
 ## 1. 장비 (2026-11-18 확인)
