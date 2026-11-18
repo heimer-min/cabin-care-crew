@@ -2,5 +2,6 @@
   "BUILD_TYPE": "기본",
   "FEATURE_AI_CHAT": "false",
   "FEATURE_HOLO_TICKET": "false",
-  "FEATURE_CREW_LOGIN": "false"
+  "FEATURE_CREW_LOGIN": "false",
+  "FEATURE_MANUAL_FLIGHT": "false"
 }

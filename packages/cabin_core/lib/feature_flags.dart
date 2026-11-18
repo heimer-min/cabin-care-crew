@@ -40,17 +40,23 @@ class Flags {
   /// 4. 승무원 개인 로그인 (끄면 지금처럼 이름을 직접 입력)
   static const crewLogin = bool.fromEnvironment('FEATURE_CREW_LOGIN');
 
+  /// 5. 승무원 앱에서 편명·기체·출발일·구역 직접 입력 (v4 2단계). 로그인 구성은 꺼 두면 운영 페이지 배치대로 자동 연결.
+  ///    로그인을 안 쓰는 구성은 누가 쓰는지 몰라 배치를 받을 수 없으므로 이 스위치와 관계없이 직접 입력
+  static const manualFlight = bool.fromEnvironment('FEATURE_MANUAL_FLIGHT');
+
   /// 모든 기능 목록 — 새 기능을 만들면 여기와 위 상수, config/types/*.json에 함께 추가한다
   static const specs = [
     FeatureSpec('FEATURE_AI_CHAT', 'AI 챗봇'),
     FeatureSpec('FEATURE_HOLO_TICKET', '홀로 티켓'),
     FeatureSpec('FEATURE_CREW_LOGIN', '승무원 로그인'),
+    FeatureSpec('FEATURE_MANUAL_FLIGHT', '운항편 직접 입력', requires: ['FEATURE_CREW_LOGIN']),
   ];
 
   static const _values = {
     'FEATURE_AI_CHAT': aiChat,
     'FEATURE_HOLO_TICKET': holoTicket,
     'FEATURE_CREW_LOGIN': crewLogin,
+    'FEATURE_MANUAL_FLIGHT': manualFlight,
   };
 
   static bool isOn(String key) => _values[key] ?? false;

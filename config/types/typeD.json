@@ -2,5 +2,6 @@
   "BUILD_TYPE": "D",
   "FEATURE_AI_CHAT": "true",
   "FEATURE_HOLO_TICKET": "true",
-  "FEATURE_CREW_LOGIN": "true"
+  "FEATURE_CREW_LOGIN": "true",
+  "FEATURE_MANUAL_FLIGHT": "false"
 }

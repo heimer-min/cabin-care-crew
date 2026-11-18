@@ -1,8 +1,9 @@
-/// 운항편 상태: 예정(티켓 판매 중) → 운항 중(승무원이 비행 시작) → 종료
+/// 운항편 상태: 예정(티켓 판매 중) → 운항 중(승무원이 비행 시작) → 종료, 또는 결항(운영 페이지, v4)
 enum FlightStatus {
   scheduled('scheduled', '예정'),
   active('active', '운항 중'),
-  closed('closed', '종료');
+  closed('closed', '종료'),
+  cancelled('cancelled', '결항');
 
   const FlightStatus(this.value, this.label);
   final String value;
@@ -47,8 +48,10 @@ class Flight {
   bool get active => status == FlightStatus.active;
   bool get scheduled => status == FlightStatus.scheduled;
 
+  bool get cancelled => status == FlightStatus.cancelled;
+
   /// 티켓을 살 수 있는지 (예정·운항 중)
-  bool get bookable => status != FlightStatus.closed;
+  bool get bookable => status == FlightStatus.scheduled || status == FlightStatus.active;
 
   factory Flight.fromJson(Map<String, dynamic> j) => Flight(
         id: j['id'] as String,

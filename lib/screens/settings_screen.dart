@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:cabin_core/cabin_core.dart';
+import '../services/assignment.dart';
 import '../services/request_repository.dart' show CrewMember, FlightBusy;
 import '../state/request_store.dart';
 import '../widgets/connection_badge.dart';
@@ -36,6 +37,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _done() async {
     final store = widget.store;
+    // 배정 모드: 운항편·구역은 운영 페이지가 정하므로 저장할 것이 없음
+    if (store.assignedMode) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (!await _zoneOk()) return;
     await store.setCrewName(_name.text);
     await store.setZone(_row(_zoneFrom.text), _row(_zoneTo.text));
@@ -63,12 +69,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 입력한 기체·편명·출발일로 비행 시작 (같은 운항편이 이미 시작돼 있으면 합류)
   Future<void> _start() async {
     final store = widget.store;
-    if (RequestStore.cleanFlightNo(_flight.text).length < 2 || RequestStore.cleanTailNo(_tail.text).length < 2) {
+    if (!store.assignedMode && (RequestStore.cleanFlightNo(_flight.text).length < 2 || RequestStore.cleanTailNo(_tail.text).length < 2)) {
       _toast('기체 번호와 편명을 입력해 주세요. 예: HL8250, KE901');
       return;
     }
     setState(() => _flightBusy = true);
-    await store.changeFlight(_flight.text, date: _date, tail: _tail.text);
+    if (!store.assignedMode) await store.changeFlight(_flight.text, date: _date, tail: _tail.text);
     String? error;
     try {
       error = await store.startFlight();
@@ -122,6 +128,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// 입력칸이 지금 연결된 운항편과 같은지 (다르면 '비행 시작'으로 새 운항편)
   bool _formMatches(RequestStore store) =>
+      store.assignedMode ||
       RequestStore.cleanFlightNo(_flight.text) == store.flight &&
       RequestStore.cleanTailNo(_tail.text) == store.tailNo &&
       DateUtils.isSameDay(_date, store.flightDate);
@@ -137,6 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // 운항 스케줄에 등록된 운항편 (고객 앱에서 티켓 판매 중)
             FlightStatus.scheduled => (Icons.event_available_rounded, const Color(0xFFE08A00),
                 '예정된 운항편 · ${store.flightUid}${_route(f!)} — 비행 시작을 누르면 운항 중'),
+            FlightStatus.cancelled => (Icons.block_rounded, const Color(0xFFC62828), '결항된 운항편 · ${store.flightUid}'),
             null => (Icons.schedule_rounded, const Color(0xFFE08A00), '비행 시작 전 · ${store.flightUid}'),
           };
     return ListTile(
@@ -210,6 +218,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (ok == true) await store.clearDone();
   }
 
+  /// 배정 모드의 '내 스케줄' + '운항편' (UI_SPEC 4.2 배정 모드)
+  List<Widget> _assignedFlight(RequestStore store) {
+    final cur = store.currentAssignment;
+    return [
+      const _Header('내 스케줄'),
+      if (store.assignments.isEmpty)
+        const ListTile(
+          leading: Icon(Icons.event_busy_rounded, color: Colors.black38),
+          title: Text('배정된 비행이 없습니다. 운영 관리자에게 확인해 주세요.', style: TextStyle(color: Colors.black54)),
+        ),
+      for (final a in store.assignments) _AssignmentTile(a: a, selected: a.flightUid == store.flightUid, onTap: () => store.selectAssignment(a)),
+      const _Footer('운영 페이지에서 배치한 비행이 자동으로 연결됩니다. 앱을 열 때와 1분마다 새로 확인합니다.'),
+      if (cur != null) ...[
+        const _Header('운항편'),
+        _flightStatus(store),
+        if (store.canControlFlight)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _flightBusy || store.flightActive || cur.status == FlightStatus.cancelled ? null : _start,
+                  icon: const Icon(Icons.flight_takeoff_rounded, size: 20),
+                  label: const Text('비행 시작'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _flightBusy || !store.flightActive ? null : _end,
+                  icon: const Icon(Icons.flight_land_rounded, size: 20),
+                  label: const Text('비행 종료'),
+                ),
+              ),
+            ]),
+          )
+        else
+          ListTile(
+            leading: const Icon(Icons.info_outline_rounded, color: Colors.black45),
+            title: Text('비행 시작·종료는 사무장(${cur.purserName ?? ''})이 합니다.', style: const TextStyle(color: Colors.black54, fontSize: 14)),
+          ),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -221,6 +274,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListenableBuilder(
         listenable: Listenable.merge([store, _zoneFrom, _zoneTo, _flight, _tail]),
         builder: (context, _) => ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
+          if (store.assignedMode) ..._assignedFlight(store) else ...[
           const _Header('운항편'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -272,6 +326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
           ),
           const _Footer('좌석 QR에는 기체 번호만 들어 있습니다. 비행을 시작하면 그 기체의 QR로 들어온 요청이 이 운항편(편명 + 출발일)으로 연결됩니다. 다른 승무원이 같은 운항편으로 이미 시작했으면 그대로 합류합니다.'),
+          ],
           const _Header('승무원'),
           // 승무원 로그인 구성: 계정 이름(명단)과 로그아웃 / 아니면 이름 직접 입력
           if (store.crewAuth != null) ...[
@@ -290,6 +345,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: const InputDecoration(hintText: '이름 (요청 담당자로 표시)', border: OutlineInputBorder()),
               ),
             ),
+          if (store.assignedMode) ...[
+            const _Header('담당 구역'),
+            ListTile(
+              leading: const Icon(Icons.event_seat_outlined),
+              title: Text(store.currentAssignment?.zoneLabel ?? store.zoneLabel ?? '전체 좌석', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            const _Footer('구역은 운영 페이지에서 정합니다.'),
+          ] else ...[
           const _Header('담당 구역'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -301,6 +364,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           ..._zoneNotes(store),
           const _Footer('비워 두면 모든 좌석의 요청을 받습니다. 구역 밖 좌석의 요청은 목록과 알림에서 빠집니다.'),
+          ],
           ListTile(
             leading: const Icon(Icons.airline_seat_recline_normal_rounded),
             title: const Text('담당 구역 배치 현황 보기'),
@@ -397,4 +461,47 @@ class _Footer extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
         child: Text(text, style: const TextStyle(fontSize: 12, color: Colors.black45)),
       );
+}
+
+/// 내 스케줄 한 줄: 'KE901 · 11/19 (목) 09:00' / 'ICN→NRT · HL8250 · 21–40열' + 배지
+class _AssignmentTile extends StatelessWidget {
+  const _AssignmentTile({required this.a, required this.selected, required this.onTap});
+  final CrewAssignment a;
+  final bool selected;
+  final VoidCallback onTap;
+
+  static const _w = ['월', '화', '수', '목', '금', '토', '일'];
+
+  @override
+  Widget build(BuildContext context) {
+    final d = a.flightDate, t = a.depTime;
+    final time = t == null ? '' : ' ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final (label, fg, bg) = switch (a.status) {
+      FlightStatus.scheduled => ('예정', const Color(0xFF215A8C), const Color(0xFFE3EFFA)),
+      FlightStatus.active => ('운항 중', const Color(0xFF21653F), const Color(0xFFE4F4EA)),
+      FlightStatus.closed => ('종료', const Color(0xFF68798B), const Color(0xFFEEF1F4)),
+      FlightStatus.cancelled => ('결항', const Color(0xFFC62828), const Color(0xFFFDECEC)),
+    };
+    Widget badge(String text, Color fg, Color bg) => Container(
+          margin: const EdgeInsets.only(left: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+          child: Text(text, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w800)),
+        );
+    return Container(
+      decoration: BoxDecoration(
+        color: selected ? const Color(0xFFEAF3FA) : null,
+        border: Border(left: BorderSide(color: selected ? AppColors.navy : Colors.transparent, width: 4)),
+      ),
+      child: ListTile(
+        onTap: onTap,
+        title: Text('${a.flightNo} · ${d.month}/${d.day} (${_w[d.weekday - 1]})$time', style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text('${a.origin ?? ''}${a.origin == null ? '' : '→'}${a.destination ?? ''} · ${a.tailNo} · ${a.zoneLabel}'),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (a.isPurser) badge('사무장', const Color(0xFF8A6116), const Color(0xFFF6EEDC)),
+          badge(label, fg, bg),
+        ]),
+      ),
+    );
+  }
 }

@@ -4,6 +4,7 @@
 //   → 상태 변경 → 삭제 → 비행 종료 → 다시 시작하면 시작 시각이 새로 바뀌는지
 //   → (v3.0) 회원 로그인 · 티켓 사기 · 좌석 중복 막힘 · 남의 예약 안 보임 · 취소 · 티켓으로 요청(좌석 강제)
 //   → (v4) 운영 관리자: 권한 · 정기 스케줄로 만들기 · 임시편 · 지연 · 기체 겹침 · 결항(판매·시작 막힘) · 변경 기록 · 삭제
+//   → (v4 2단계) 승무원 배치: 승무원은 배치 불가 · 구역 겹침 막기 · 내 배치 · 사무장만 시작 · 경고 · 변경 기록
 // 를 확인하고, 만든 요청은 지운다. (운항편 행은 anon 권한으로 지울 수 없어 closed 로 남는다)
 // 티켓 점검에는 회원 두 명이 필요하다. 처음 실행하면 tool/.test_accounts.json(저장소 제외)에
 // 무작위 비밀번호로 테스트 회원을 만들어 두고 다음부터 그 계정으로 로그인한다.
@@ -335,6 +336,61 @@ Future<void> main() async {
       }
     } else {
       print('ℹ️ tool/.admin_accounts.json 없음 → 운영 관리자 점검 건너뜀 (dart run tool/create_admin_account.dart)');
+    }
+
+    // 9-4) (v4 2단계) 승무원 배치: 사무장만 시작 · 내 배치 · 겹침 막기 (점검용 편 ZZ801만) -----------------
+    final crewFile2 = File('tool/.crew_accounts.json');
+    if (adminFile.existsSync() && crewFile2.existsSync()) {
+      final apw = (jsonDecode(adminFile.readAsStringSync()) as Map)['admin01'] as String;
+      final cpw = Map<String, dynamic>.from(jsonDecode(crewFile2.readAsStringSync()) as Map);
+      SupabaseClient client() => SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey,
+          authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
+      final ops = client(), c1 = client(), c2 = client();
+      String ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final d1 = ymd(now.add(const Duration(days: 3)));
+      final fid = 'ZZ801-${d1.replaceAll('-', '')}';
+      final made = <String>[];
+      Future<String> err(Future<Object?> Function() f) async {
+        try {
+          await f();
+          return '(오류 없음)';
+        } on PostgrestException catch (e) {
+          return e.message;
+        }
+      }
+
+      try {
+        await ops.auth.signInWithPassword(email: 'admin01@ops.cabincare.test', password: apw);
+        await c1.auth.signInWithPassword(email: 'crew01@crew.cabincare.test', password: cpw['crew01'] as String);
+        await c2.auth.signInWithPassword(email: 'crew02@crew.cabincare.test', password: cpw['crew02'] as String);
+        final u1 = c1.auth.currentUser!.id, u2 = c2.auth.currentUser!.id;
+        await ops.rpc('admin_generate_flights', params: {'p_from': d1, 'p_to': d1, 'p_flight_nos': ['ZZ801']});
+        await ops.from('crew_assignments').delete().eq('flight_uid', fid); // 전에 남은 것 정리
+        check('승무원은 배치를 못 만듦',
+            (await err(() => c2.from('crew_assignments').insert({'flight_uid': fid, 'user_id': u2}).select())).contains('row-level security'));
+        final a1 = await ops.from('crew_assignments').insert({'flight_uid': fid, 'user_id': u1, 'zone_from': 1, 'zone_to': 20}).select().single();
+        final a2 = await ops.from('crew_assignments').insert({'flight_uid': fid, 'user_id': u2, 'zone_from': 21, 'zone_to': 48}).select().single();
+        made.addAll([a1['id'] as String, a2['id'] as String]);
+        await ops.rpc('admin_set_purser', params: {'p_flight_uid': fid, 'p_user_id': u1});
+        check('같은 편 구역 겹침 → 거절 (ZONE_OVERLAP)',
+            (await err(() => ops.from('crew_assignments').update({'zone_from': 15}).eq('id', a2['id']).select())).contains('ZONE_OVERLAP:crew01'));
+        final mine = (await c2.rpc('my_assignments') as List).where((e) => e['flight_uid'] == fid).toList();
+        check('crew02 내 배치: 21–48열, 사무장 김하늘',
+            mine.length == 1 && mine.first['zone_from'] == 21 && mine.first['purser_crew_id'] == 'crew01', mine);
+        check('사무장이 아니면 비행 시작 거절 (PURSER_ONLY)',
+            (await err(() => c2.rpc('start_flight', params: {'p_flight_no': 'ZZ801', 'p_flight_date': d1, 'p_tail_no': tail}))).contains('PURSER_ONLY'));
+        final w = await ops.rpc('admin_crew_warnings', params: {'p_from': d1, 'p_to': d1}) as List;
+        check('경고 목록 받기 (운영 관리자)', w.every((e) => e['flight_uid'] != fid || e['kind'] != 'no_purser'), w);
+        final log = await ops.from('audit_log').select('action, target').eq('target', '$fid · crew02');
+        check('배치 변경 기록 (대상: 운항편 · 아이디)', log.isNotEmpty, log);
+      } catch (e) {
+        check('승무원 배치 점검 중 오류', false, e);
+      } finally {
+        if (made.isNotEmpty) await ops.from('crew_assignments').delete().inFilter('id', made);
+        await ops.dispose();
+        await c1.dispose();
+        await c2.dispose();
+      }
     }
 
     // 10) 비행 종료 → 다시 시작하면 시작 시각이 새로 (승객 웹이 이전 요청을 숨기는 기준)

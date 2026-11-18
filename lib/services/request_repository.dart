@@ -2,6 +2,8 @@ import 'package:supabase/supabase.dart';
 
 import 'package:cabin_core/cabin_core.dart';
 
+import 'assignment.dart';
+
 enum ChangeType { insert, update, delete }
 
 /// Supabase 접근 (REST + Realtime). 화면 로직은 RequestStore 에 있습니다.
@@ -50,6 +52,12 @@ class RequestRepository {
       if (m != null) throw FlightBusy(m.group(1)!);
       rethrow;
     }
+  }
+
+  /// 운영 페이지에서 정한 내 배치 (어제~7일 뒤, 로그인한 승무원만)
+  Future<List<CrewAssignment>> myAssignments() async {
+    final rows = await _db.rpc('my_assignments') as List;
+    return rows.map((e) => CrewAssignment.fromJson(Map<String, dynamic>.from(e as Map))).toList();
   }
 
   Future<Flight?> endFlight(String id) async {

@@ -3,11 +3,12 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase/supabase.dart' show ChannelResponse, RealtimeChannel;
+import 'package:supabase/supabase.dart' show ChannelResponse, PostgrestException, RealtimeChannel;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:cabin_core/cabin_core.dart';
 import '../services/alerts.dart';
+import '../services/assignment.dart';
 import '../services/crew_auth.dart';
 import '../services/request_repository.dart';
 
@@ -72,16 +73,68 @@ class RequestStore extends ChangeNotifier {
     if (crewAuth == null) return;
     await crewAuth!.restore();
     _applyProfile();
+    await refreshAssignments();
   }
 
   Future<void> signIn(String id, String password) async {
     await crewAuth!.signIn(id, password);
     _applyProfile();
+    await refreshAssignments();
   }
 
   Future<void> signOut() async {
     await crewAuth?.signOut();
+    assignments = const [];
     _applyProfile();
+  }
+
+  // ---------- 배치 (v4 2단계) ----------
+
+  /// 운영 페이지의 배치대로 운항편·구역이 자동으로 잡히는 모드 (로그인 구성 + 직접 입력 스위치 꺼짐)
+  bool get assignedMode => crewAuth != null && !Flags.manualFlight;
+
+  /// 내 배치 (어제~7일 뒤)
+  List<CrewAssignment> assignments = const [];
+
+  /// 지금 보드에 연결된 운항편의 내 배치
+  CrewAssignment? get currentAssignment => assignments.where((a) => a.flightUid == flightUid).firstOrNull;
+
+  /// 이 기기에서 비행 시작·종료를 할 수 있는지 (배정 모드에서는 그 편의 사무장, 사무장이 없는 편이면 배치된 누구나)
+  bool get canControlFlight {
+    if (!assignedMode) return true;
+    final a = currentAssignment;
+    return a != null && (a.isPurser || a.purserName == null);
+  }
+
+  /// 서버에서 내 배치를 다시 받아 연결. 지금 편이 아직 배치에 있고 끝나지 않았으면 그대로,
+  /// 아니면 운항 중 → 가장 가까운 예정 편으로. 같은 편의 구역·기체·사무장이 바뀌었으면 알림
+  Future<void> refreshAssignments() async {
+    if (!assignedMode || !loggedIn) return;
+    final List<CrewAssignment> list;
+    try {
+      list = await _repo.myAssignments();
+    } catch (_) {
+      return; // 네트워크가 없으면 지금 연결 그대로
+    }
+    final before = currentAssignment;
+    assignments = list;
+    final same = currentAssignment;
+    final target = same != null && same.status != FlightStatus.closed ? same : CrewAssignment.pick(list, DateTime.now());
+    if (target != null) {
+      await _applyAssignment(target);
+      if (before != null && before.flightUid == target.flightUid && before.signature != target.signature) {
+        notice = '배치가 바뀌었습니다: ${target.flightNo} · ${target.zoneLabel}';
+      }
+    }
+    notifyListeners();
+  }
+
+  /// 내 스케줄에서 다른 편을 고름
+  Future<void> selectAssignment(CrewAssignment a) => _applyAssignment(a);
+
+  Future<void> _applyAssignment(CrewAssignment a) async {
+    if (a.zoneFrom != zoneFrom || a.zoneTo != zoneTo) await setZone(a.zoneFrom, a.zoneTo);
+    await changeFlight(a.flightNo, date: a.flightDate, tail: a.tailNo);
   }
 
   /// 로그인한 승무원의 이름을 담당자·배치 현황 이름으로
@@ -145,8 +198,11 @@ class RequestStore extends ChangeNotifier {
     _started = true;
     _applyWakelock();
     // '몇 분 전'·지연 표시 갱신 + 대기 알림 확인
+    var ticks = 0;
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       _checkReminders();
+      // 1분마다 운영 페이지의 배치 변경 확인 (배정 모드)
+      if (++ticks % 2 == 0) refreshAssignments();
       notifyListeners();
     });
     connect();
@@ -201,6 +257,7 @@ class RequestStore extends ChangeNotifier {
       if (changed) _applyProfile();
     });
     _applyWakelock();
+    refreshAssignments();
     if (connection != Connection.live) {
       connect();
     } else {
@@ -459,6 +516,8 @@ class RequestStore extends ChangeNotifier {
       return null;
     } on FlightBusy {
       rethrow;
+    } on PostgrestException catch (e) {
+      return _flightError(e) ?? '비행을 시작하지 못했습니다. 기체 번호·편명을 확인하고 다시 시도해 주세요.';
     } catch (_) {
       return '비행을 시작하지 못했습니다. 기체 번호·편명을 확인하고 다시 시도해 주세요.';
     }
@@ -469,9 +528,18 @@ class RequestStore extends ChangeNotifier {
       flightInfo = await _repo.endFlight(flightUid);
       notifyListeners();
       return null;
+    } on PostgrestException catch (e) {
+      return _flightError(e) ?? '비행을 종료하지 못했습니다. 다시 시도해 주세요.';
     } catch (_) {
       return '비행을 종료하지 못했습니다. 다시 시도해 주세요.';
     }
+  }
+
+  /// 서버가 비행 시작·종료를 거절한 이유 (UI_SPEC 6.7·4.2)
+  static String? _flightError(PostgrestException e) {
+    if (e.message.contains('PURSER_ONLY')) return '비행 시작·종료는 사무장이 합니다.';
+    if (e.message.contains('FLIGHT_CANCELLED')) return '결항된 운항편이라 시작할 수 없습니다.';
+    return null;
   }
 
   /// [from]–[to] 구역이 지금 접속한 다른 승무원의 구역과 겹치면 그 승무원들. 둘 다 null(전체 좌석)이면 검사 안 함.

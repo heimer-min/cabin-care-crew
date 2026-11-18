@@ -6,6 +6,7 @@ window.CABIN_FLAGS = {
   features: {
     "aiChat": false,
     "holoTicket": false,
-    "crewLogin": false
+    "crewLogin": false,
+    "manualFlight": false
   },
 };
