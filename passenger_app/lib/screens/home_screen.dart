@@ -51,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _syncFlightWatchers(List<Booking> list) {
-    final target = {for (final b in list) if (TicketState.of(b).upcoming) b.flightUid};
+    final target = {for (final b in list) if (TicketState.showsUpcoming(b)) b.flightUid};
     for (final uid in _flightWatchers.keys.toList()) {
       if (!target.contains(uid)) _flightWatchers.remove(uid)?.call();
     }
@@ -83,9 +83,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final all = _bookings ?? const <Booking>[];
-    final upcoming = all.where((b) => TicketState.of(b).upcoming).toList()
+    final upcoming = all.where(TicketState.showsUpcoming).toList()
       ..sort((a, b) => (a.flight?.depTime ?? a.createdAt).compareTo(b.flight?.depTime ?? b.createdAt));
-    final past = all.where((b) => !TicketState.of(b).upcoming).toList();
+    final past = all.where((b) => !TicketState.showsUpcoming(b)).toList();
     final name = widget.repo.displayName;
 
     return ValueListenableBuilder<String>(

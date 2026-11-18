@@ -225,6 +225,7 @@ class _TicketScreenState extends State<TicketScreen> {
       TicketState.scheduled => L.t('serviceLater'),
       TicketState.cancelled => L.t('serviceCancelled'),
       TicketState.closed => L.t('serviceEnded'),
+      TicketState.flightCancelled => L.t('serviceFlightCancelled'),
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Builder(

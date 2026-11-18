@@ -181,7 +181,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               ok
                   ? Text(L.price(f.price ?? 0), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy))
-                  : Text(L.t('soldOut'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.black54)),
+                  : Text(L.t(f.cancelled ? 'sFlightCancelled' : 'soldOut'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.black54)),
               if (ok) const Icon(Icons.chevron_right_rounded, color: Colors.black38),
             ]),
           ),

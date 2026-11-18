@@ -272,7 +272,8 @@ enum TicketState {
   scheduled('sScheduled', Color(0xFF215A8C), Color(0xFFE3EFFA)),
   active('sActive', Color(0xFF21653F), Color(0xFFE4F4EA)),
   closed('sClosed', Color(0xFF5B6C7E), Color(0xFFEEF1F5)),
-  cancelled('sCancelled', Color(0xFF5B6C7E), Color(0xFFEEF1F5));
+  cancelled('sCancelled', Color(0xFF5B6C7E), Color(0xFFEEF1F5)),
+  flightCancelled('sFlightCancelled', Color(0xFFC62828), Color(0xFFFDECEC)); // 항공사가 결항 처리 (v4)
 
   const TicketState(this.key, this.color, this.background);
   final String key;
@@ -287,7 +288,14 @@ enum TicketState {
       FlightStatus.active => active,
       FlightStatus.closed => closed,
       FlightStatus.scheduled => _past(f) ? closed : scheduled,
+      FlightStatus.cancelled => flightCancelled,
     };
+  }
+
+  /// 홈의 '예정' 목록에 둘지: 예정·운항 중, 그리고 아직 날짜가 지나지 않은 결항(승객이 꼭 봐야 하므로)
+  static bool showsUpcoming(Booking b) {
+    final st = of(b);
+    return st.upcoming || (st == flightCancelled && b.flight != null && !_past(b.flight!));
   }
 
   /// 예정인데 도착 시각(없으면 출발일)이 지났으면 지난 여행으로 본다

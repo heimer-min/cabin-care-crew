@@ -346,4 +346,22 @@ void main() {
     expect(find.byType(TicketScreen), findsNothing);
     expect(find.byType(TicketCard), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  test('결항된 항공편 티켓은 결항 배지이고, 날짜가 지나기 전에는 예정 목록에 남는다', () {
+    final b = _sampleBooking();
+    final f = b.flight!;
+    final cancelled = Booking(
+      id: b.id, pnr: b.pnr, flightUid: b.flightUid, seat: b.seat, passengerName: b.passengerName,
+      price: b.price, cancelled: false, createdAt: b.createdAt,
+      flight: Flight(
+        id: f.id, flightNo: f.flightNo, flightDate: f.flightDate, tailNo: f.tailNo, status: FlightStatus.cancelled,
+        origin: f.origin, destination: f.destination, depTime: DateTime.now().add(const Duration(days: 2)),
+        arrTime: DateTime.now().add(const Duration(days: 2, hours: 2)), price: f.price,
+      ),
+    );
+    expect(TicketState.of(cancelled), TicketState.flightCancelled);
+    expect(TicketState.showsUpcoming(cancelled), isTrue);
+    expect(cancelled.flight!.bookable, isFalse);
+    expect(L.t('sFlightCancelled'), '결항');
+  });
 }
