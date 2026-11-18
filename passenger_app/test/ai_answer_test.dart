@@ -22,4 +22,10 @@ void main() {
     expect(a.needsCrew, isTrue);
     expect(a.lines, isEmpty);
   });
+
+  test('품절이라 서버가 뺀 것은 unavailable 로', () {
+    final a = AiAnswer.fromJson({'reply': '담요를 요청할까요?', 'items': [], 'needs_crew': false, 'unavailable': ['커피']});
+    expect(a.unavailable, ['커피']);
+    expect(AiAnswer.fromJson({'reply': '', 'items': [], 'needs_crew': false}).unavailable, isEmpty);
+  });
 }

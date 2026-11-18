@@ -7,8 +7,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// AI 답 한 개 (젯슨 AI 서버 /v1/assist)
 class AiAnswer {
-  const AiAnswer({required this.reply, required this.lines, required this.needsCrew, this.seconds});
+  const AiAnswer({required this.reply, required this.lines, required this.needsCrew, this.seconds, this.unavailable = const []});
   final String reply;
+
+  /// 품절·제공 중단이라 서버가 요청 후보에서 뺀 것 (한국어 항목 이름 또는 기내식 값, v4.4)
+  final List<String> unavailable;
   final List<RequestLine> lines; // 서버가 서비스 목록과 대조한 요청 후보 (없으면 질문에 대한 답)
   final bool needsCrew; // 의료·응급 → 호출 버튼 안내
   final double? seconds;
@@ -21,6 +24,7 @@ class AiAnswer {
         ],
         needsCrew: j['needs_crew'] == true,
         seconds: ((j['timing'] as Map?)?['seconds'] as num?)?.toDouble(),
+        unavailable: [for (final e in (j['unavailable'] as List? ?? const [])) e.toString()],
       );
 }
 

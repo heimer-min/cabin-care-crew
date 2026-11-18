@@ -201,11 +201,26 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ),
       );
 
+  /// '커피' → 지금 언어의 항목 이름, '첫 번째 식사 · 비빔밥' → 메뉴 이름
+  static String _offName(String v) {
+    final meal = mealCatalog.where((m) => m.serverValue == v).firstOrNull;
+    return meal != null ? meal.textFor(L.lang.value).name : L.item(v);
+  }
+
   Widget _answer(_Msg m) {
     if (m.error) return _aiBubble(Text(m.text, style: const TextStyle(color: Colors.black54, fontSize: 13.5)), color: const Color(0xFFF2F4F7));
     final a = m.answer!;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (a.reply.isNotEmpty) _aiBubble(Text(a.reply, style: const TextStyle(fontSize: 14, height: 1.5))),
+      // 품절이라 서버가 뺀 것 — 이름은 앱이 번역 (UI_SPEC 4.6.5)
+      if (a.unavailable.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+          decoration: BoxDecoration(color: const Color(0xFFFFF4E2), borderRadius: BorderRadius.circular(12)),
+          child: Text(L.t('aiSoldOut', {'x': a.unavailable.map(_offName).join(', ')}),
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFF8A5A00), fontWeight: FontWeight.w700, height: 1.5)),
+        ),
       if (a.needsCrew)
         Container(
           margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
