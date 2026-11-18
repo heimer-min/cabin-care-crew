@@ -28,6 +28,7 @@
 .empty{text-align:center;color:#8a99a8;font-size:13px;padding:40px 0}
 .sound{font-size:12px;color:#5b6c7e;display:flex;align-items:center;gap:5px;margin:0}
 .sound input{padding:0;margin:0;width:16px;height:16px}
+.lines{font-size:14px;font-weight:600;line-height:1.7;margin:2px 0 4px}.lines small{display:block;font-weight:400;color:#5b6c7e;font-size:12px;margin-left:22px}
 </style>
 </head>
 <body class="crew">
@@ -57,7 +58,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
-<script src="api.js?v=7"></script>
+<script src="api.js?v=9"></script>
 <script>
 const $ = s => document.querySelector(s);
 const API = window.CabinAPI, esc = API.esc;
@@ -88,13 +89,19 @@ function render() {
     // 진행 중: 오래된 요청이 위로 / 완료: 최근이 위로
     .sort((a, b) => filter === 'done' ? b.updated_at.localeCompare(a.updated_at) : a.created_at.localeCompare(b.created_at));
   const now = Date.now();
+  // 여러 항목 요청(items 2개 이상)은 '📋 요청 3가지' + 줄마다 항목
+  const EMOJI = { drink: '☕', comfort: '🛏️', meal: '🍽️', duty: '🛍️', other: '💬' };
+  const q = n => n > 1 ? ' ×' + n : '';
+  const whatHtml = r => (r.items && r.items.length > 1)
+    ? `<div class="what">📋 요청 ${r.items.length}가지</div><div class="lines">${r.items.map(l => `<div>${EMOJI[l.category] || '💬'} ${esc(l.category_label)} · ${esc(l.item)}${q(l.quantity)}${l.meal ? `<small>↳ ${esc(l.meal)}</small>` : ''}</div>`).join('')}</div>`
+    : `<div class="what">${esc(r.category_label)} · ${esc(r.item)}${q(r.quantity)}</div>`;
   $('#list').innerHTML = shown.length ? shown.map(r => {
     const mins = Math.floor((now - new Date(r.created_at)) / 60000);
     const late = r.status !== 'done' && mins >= 10;
     return `<div class="card ${fresh.has(r.id) ? 'fresh' : ''} ${late ? 'late' : ''}">
       <div class="card-top"><span class="seat">${esc(r.seat)}</span><span class="badge s-${r.status}">${API.STATUS_LABEL[r.status]}</span></div>
-      <div class="what">${esc(r.category_label)} · ${esc(r.item)}${r.quantity > 1 ? ' ×' + r.quantity : ''}</div>
-      <div class="meta">${r.meal ? '🍽️ ' + esc(r.meal) + '<br>' : ''}${API.timeText(r.created_at)} 요청 · ${mins < 1 ? '방금' : mins + '분 전'}${late ? ' ⏰' : ''}${r.handled_by ? ' · 담당 ' + esc(r.handled_by) : ''}</div>
+      ${whatHtml(r)}
+      <div class="meta">${r.meal && !(r.items && r.items.length > 1) ? '🍽️ ' + esc(r.meal) + '<br>' : ''}${API.timeText(r.created_at)} 요청 · ${mins < 1 ? '방금' : mins + '분 전'}${late ? ' ⏰' : ''}${r.handled_by ? ' · 담당 ' + esc(r.handled_by) : ''}</div>
       ${r.note ? `<div class="note">💬 ${esc(r.note)}</div>` : ''}
       <div class="acts">
         ${r.status === 'pending' ? `<button class="go" data-id="${r.id}" data-s="in_progress">확인 · 준비 시작</button>` : ''}

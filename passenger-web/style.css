@@ -115,9 +115,54 @@ textarea{min-height:95px;resize:vertical}
 
 /* 언어 선택 · 요리 소개 */
 .top-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.lang{display:flex;align-items:center;gap:4px;margin:0;font-size:13px;font-weight:700;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:20px;padding:2px 6px 2px 10px}
-.lang select{appearance:none;-webkit-appearance:none;width:auto;border:0;background:transparent;color:#fff;font-size:13px;font-weight:700;padding:6px 4px;border-radius:0}
-.lang select option{color:#1c2d40}
+.lang-wrap{position:relative;flex:none}
+/* 언어 버튼: 🌐 + (LANGUAGE / 지금 언어) + ▾ — 투명한 select가 전체를 덮음 */
+.lang{position:relative;display:flex;align-items:center;gap:7px;margin:0;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);border-radius:22px;padding:5px 11px 5px 9px;cursor:pointer}
+.lang-globe{font-size:17px;line-height:1}
+.lang-text{display:flex;flex-direction:column;line-height:1.15}
+.lang-text small{font-size:9px;font-weight:800;letter-spacing:.12em;color:#c9d8e6}
+.lang-text b{font-size:13px;font-weight:800}
+.lang-caret{font-size:11px;opacity:.85}
+.lang select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer;border:0;padding:0}
+.lang:focus-within{outline:3px solid var(--g);outline-offset:2px}
+/* 처음 방문 안내 말풍선 */
+.lang-hint{position:absolute;right:0;top:calc(100% + 10px);z-index:5;width:max-content;max-width:220px;background:#fff;color:var(--n);font-size:12px;font-weight:700;line-height:1.5;border-radius:12px;padding:9px 12px;box-shadow:0 6px 18px rgba(16,43,72,.25);animation:hintIn .3s ease}
+.lang-hint::before{content:'';position:absolute;top:-6px;right:22px;width:12px;height:12px;background:#fff;transform:rotate(45deg)}
+.lang-hint small{display:block;font-weight:500;color:#68798b;font-size:11px}
+@keyframes hintIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .note-warn{font-size:11px;margin:6px 0 0}
 .meal-orig{font-size:12px;color:#68798b;margin-bottom:2px}
 .meal-about{font-size:13px;line-height:1.75;margin:0;color:#34475a}
+
+/* v2.2 · 담은 요청 · 요약 · 눌림 반응 */
+.cart{margin:0 0 16px;padding:14px;border:1px solid var(--l);border-radius:15px;background:#fff}
+.cart.flash{animation:cartFlash .8s ease}
+@keyframes cartFlash{0%{background:#fff8e9;border-color:var(--g)}100%{background:#fff;border-color:var(--l)}}
+.cart-head{font-weight:800;font-size:14px;margin:4px 0;color:var(--n)}
+.cart .primary{margin-top:10px}
+.cart-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #edf1f5;font-size:13px;line-height:1.6}
+#cartList .cart-line:last-child{border-bottom:0}
+.cart-line small{display:block;color:#7a8a9b;font-size:12px}
+.cart-line .link-btn{flex:none;color:#68798b}
+#review{white-space:normal}
+#review .r-label{margin-top:2px;font-weight:700}
+#review .cart-line{padding:2px 0 2px 4px;border-bottom:0}
+button,.tile{transition:transform .1s ease,filter .1s ease}
+button:not(:disabled):active,.tile:active{transform:scale(.97);filter:brightness(.94)}
+
+/* v2.2 · 한 서비스 안에서 여러 항목: 항목별 수량 줄 · 타일 배지 */
+.options.rows{grid-template-columns:1fr;gap:8px}
+.pick-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid #d1dce7;border-radius:12px;padding:6px 6px 6px 4px;transition:background .15s,border-color .15s}
+.pick-row.on{background:#eaf3fa;border:2px solid var(--b);padding:5px 5px 5px 3px}
+.pick-name{flex:1;text-align:left;border:0;background:none;font-size:14px;font-weight:600;color:#1c2d40;padding:10px 8px;min-height:44px}
+.pick-row .qty{gap:10px}
+.pick-row .qty button{width:40px;height:40px;font-size:20px}
+.pick-row .qty button:disabled{opacity:.35}
+.pick-row .qty output{min-width:18px;text-align:center}
+.option.active{font-weight:700}
+.tile{position:relative}
+.tile-count{position:absolute;top:9px;right:9px;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--g);color:#fff;font-size:12px;font-weight:800;line-height:24px;text-align:center}
+/* 언어 버튼이 커져서 좁은 폰에서 브랜드 줄이 두 줄이 되지 않도록 */
+.brand{white-space:nowrap}
+@media(max-width:400px){.brand small{font-size:10px;letter-spacing:.1em}}
+@media(max-width:379px){.brand small{display:none}}

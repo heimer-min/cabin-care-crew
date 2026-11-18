@@ -83,7 +83,7 @@
       // 로컬 시연 모드에는 운항편이 없으므로 기체마다 'DEMO' 운항편이 항상 운항 중인 것으로 본다
       async activeFlight(tail) {
         const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-        return { id: 'DEMO-' + ymd, flight_no: 'DEMO', flight_date: d.toISOString().slice(0, 10), tail_no: tail, status: 'active' };
+        return { id: 'DEMO-' + ymd, flight_no: 'DEMO', flight_date: ymd.slice(0, 4) + '-' + ymd.slice(4, 6) + '-' + ymd.slice(6), tail_no: tail, status: 'active' };  // 휴대폰 시간대 기준 날짜
       },
       watchFlight() { return () => {}; },
       async list(uid) { return load().filter(r => r.flight_uid === uid); },

@@ -3,6 +3,11 @@ const $ = s => document.querySelector(s);
 const API = window.CabinAPI;
 const esc = API.esc;
 const L = window.I18N; // 다국어 (i18n.js) — 서버로 보내는 값은 한국어 그대로, 화면 글자만 번역
+// 기능 스위치 (flags.js — tool/use_type.dart가 config/types/*.json에서 만듦). 화면 '입구'에서만 확인할 것
+const FLAGS = window.CABIN_FLAGS || { buildType: '기본', features: {} };
+const featureOn = name => FLAGS.features[name] === true;
+document.documentElement.dataset.buildType = FLAGS.buildType;
+console.info('[CABIN CARE] 구성:', FLAGS.buildType, FLAGS.features);
 
 const SERVICES = [
   ['drink', '☕', '음료 및 다과', '물·주스·커피 등', ['생수', '탄산음료', '주스', '커피', '차', '기타 음료']],
@@ -44,15 +49,18 @@ if (seatFromQr) $('#seat').value = qrSeat;
 let FLIGHT_ROW = null; // 지금 운항 중인 운항편 {id: 'KE901-20261112', flight_no, flight_date, tail_no, status}
 let flightChecked = false; // 서버에 한 번 확인했는지
 
+// 운항편 출발일 (요일까지). 운항편이 없으면 오늘 날짜
 function flightDateText(f) {
-  const [, m, d] = (f.flight_date || '').split('-').map(Number);
-  return m ? L.date(m, d) : '';
+  const [y, m, d] = ((f && f.flight_date) || '').split('-').map(Number);
+  if (m) return L.dateW(y, m, d);
+  const t = new Date();
+  return L.dateW(t.getFullYear(), t.getMonth() + 1, t.getDate());
 }
 function renderFlight() {
   const chip = $('#seatChip');
   const seat = SEAT_RE.test(qrSeat) ? ` · ${L.t('seatWord')} ${qrSeat}` : '';
   chip.textContent = FLIGHT_ROW ? `✈ ${FLIGHT_ROW.flight_no} · ${flightDateText(FLIGHT_ROW)}${seat}`
-    : flightChecked ? `✈${seat ? seat.replace(' · ', ' ') : ' ' + L.t('fNoSeat')}` : `✈ ${L.t('fChecking')}${seat}`;
+    : flightChecked ? `✈ ${flightDateText(null)}${seat || ' · ' + L.t('fNoSeat')}` : `✈ ${L.t('fChecking')}${seat}`;
   chip.classList.remove('hidden');
   const off = !FLIGHT_ROW;
   $('#tiles').classList.toggle('off', off);
@@ -62,11 +70,25 @@ function renderFlight() {
 
 
 // ---------- 상태 ----------
-let type = null, opt = '', qty = 1, mealChoice = '', mealIdx = -1, draft = null, justSentId = null, sentTimer = null;
+let type = null, mealChoice = '', mealIdx = -1, draft = null, justSentId = null, sentTimer = null;
+// 지금 서비스 안에서 고른 항목 { 항목: 수량 } — 음료·편의용품은 항목마다 수량, 문의 서비스는 고르면 1
+let picks = {};
+// 담은 요청: [{category, category_label, item, quantity, meal, mealIdx}] — mealIdx는 화면 번역용(서버로 보내지 않음)
+let cart = [];
+const MAX_LINES = 10;
 
 function buildTiles() {
   $('#tiles').innerHTML = SERVICES.map(d => { const t = L.svc(d[0]);
-    return `<button class="tile" data-type="${d[0]}"><span class="emoji">${d[1]}</span><b>${esc(t[0])}</b><small>${esc(t[1])}</small></button>`; }).join('');
+    return `<button class="tile" data-type="${d[0]}"><span class="emoji">${d[1]}</span><b>${esc(t[0])}</b><small>${esc(t[1])}</small><span class="tile-count hidden"></span></button>`; }).join('');
+  renderTileCounts();
+}
+// 담은 항목이 있는 서비스 타일에 담은 수량 합 배지
+function renderTileCounts() {
+  document.querySelectorAll('.tile').forEach(t => {
+    const n = cart.filter(l => l.category === t.dataset.type).reduce((a, l) => a + l.quantity, 0);
+    const c = t.querySelector('.tile-count');
+    c.textContent = n; c.classList.toggle('hidden', !n);
+  });
 }
 function mealName(i) { return L.meal(i)[0] || MEALS[i][2]; }
 // 메뉴 카드: 위(사진·이름)를 누르면 선택, 아래 '요리 소개·재료'를 누르면 소개·재료·알레르기 정보
@@ -85,6 +107,7 @@ function show(n, keepScroll) {
   $('#stepCount').textContent = L.t('stepCount', { n });
   $('#stepFill').style.width = (n / 3 * 100) + '%';
   if (n !== 1) $('#sentBanner').classList.add('hidden');
+  if (n === 3) renderReview();
   $('#myBox').classList.toggle('hidden', n !== 1 || !myRows.length);
   if (!keepScroll) window.scrollTo(0, 0);
 }
@@ -92,18 +115,30 @@ function show(n, keepScroll) {
 $('#tiles').onclick = e => {
   const b = e.target.closest('[data-type]'); if (!b || !FLIGHT_ROW) return;
   type = SERVICES.find(d => d[0] === b.dataset.type);
-  opt = ''; mealChoice = ''; qty = 1;
-  selectMeal(-1);
+  // 이미 담은 서비스면 담은 수량·선택·메뉴를 그대로 채워서 보여 준다 (고친 대로 바뀜)
+  const mine = cart.filter(l => l.category === type[0]);
+  picks = Object.fromEntries(mine.map(l => [l.item, l.quantity]));
+  const m = mine.find(l => l.mealIdx >= 0);
+  selectMeal(m ? m.mealIdx : -1);
   $('#mealPanel').classList.toggle('hidden', type[0] !== 'meal');
-  $('#quantity').textContent = qty;
-  $('#qtyBox').classList.toggle('hidden', !HAS_QTY.includes(type[0]));
   renderOptions();
   show(2);
 };
+// 음료·편의용품: 항목마다 '이름 − 수량 +' 줄 / 문의 서비스: 여러 개 선택하는 옵션 버튼
 function renderOptions() {
   if (!type) return;
   $('#heading').textContent = L.svc(type[0])[0];
-  $('#options').innerHTML = type[4].map(x => `<button type="button" class="option${x === opt ? ' active' : ''}" data-option="${x}">${esc(L.opt(x))}</button>`).join('');
+  const withQty = HAS_QTY.includes(type[0]);
+  $('#p2 > .desc').textContent = L.t(withQty ? 's2dQty' : 's2dMulti');
+  $('#options').classList.toggle('rows', withQty);
+  $('#options').innerHTML = type[4].map(x => {
+    const n = picks[x] || 0;
+    return withQty
+      ? `<div class="pick-row${n ? ' on' : ''}"><button type="button" class="pick-name" data-add="${esc(x)}">${esc(L.opt(x))}</button>` +
+        `<div class="qty"><button type="button" data-dec="${esc(x)}" aria-label="${esc(L.t('qtyMinus'))}"${n ? '' : ' disabled'}>−</button>` +
+        `<output>${n}</output><button type="button" data-inc="${esc(x)}" aria-label="${esc(L.t('qtyPlus'))}"${n >= 10 ? ' disabled' : ''}>+</button></div></div>`
+      : `<button type="button" class="option${n ? ' active' : ''}" data-option="${esc(x)}" aria-pressed="${!!n}">${n ? '✓ ' : ''}${esc(L.opt(x))}</button>`;
+  }).join('');
 }
 function selectMeal(i) {
   mealIdx = i;
@@ -146,38 +181,106 @@ $('#mealInfoPick').onclick = () => { selectMeal(infoIndex); $('#mealInfo').close
 // 바깥(어두운 부분)을 눌러도 닫힘
 $('#mealInfo').onclick = e => { if (e.target === $('#mealInfo')) $('#mealInfo').close(); };
 $('#options').onclick = e => {
-  const b = e.target.closest('[data-option]'); if (!b) return;
-  opt = b.dataset.option;
-  document.querySelectorAll('.option').forEach(x => x.classList.toggle('active', x === b));
+  const b = e.target.closest('[data-option], [data-add], [data-inc], [data-dec]'); if (!b) return;
+  const { option, add, inc, dec } = b.dataset;
+  if (option !== undefined) picks[option] = picks[option] ? 0 : 1;          // 문의: 선택·해제
+  else if (add !== undefined) picks[add] = picks[add] ? picks[add] : 1;     // 이름을 누르면 0 → 1
+  else if (inc !== undefined) picks[inc] = Math.min(10, (picks[inc] || 0) + 1);
+  else if (dec !== undefined) picks[dec] = Math.max(0, (picks[dec] || 0) - 1);
+  renderOptions();
 };
-$('#minus').onclick = () => $('#quantity').textContent = qty = Math.max(1, qty - 1);
-$('#plus').onclick = () => $('#quantity').textContent = qty = Math.min(10, qty + 1);
-$('#back1').onclick = () => show(1);
-$('#back2').onclick = () => show(2);
 
-function receiptText(r) {
-  const f = FLIGHT_ROW || { flight_no: r.flight };
-  const t = k => L.t(k);
-  return `${t('rFlight')}: ${f.flight_no}${FLIGHT_ROW ? ' (' + flightDateText(FLIGHT_ROW) + ')' : ''}\n${t('rSeat')}: ${r.seat}\n${t('rSvc')}: ${L.svc(r.category)[0]}\n${t('rItem')}: ${L.opt(r.item)}` +
-    (r.meal ? `\n${t('rMeal')}: ${mealName(mealIdx)}` : '') + (HAS_QTY.includes(r.category) ? `\n${t('rQty')}: ${r.quantity}` : '') +
-    `\n${t('rNote')}: ${r.note || t('rNone')}`;
+// ---------- 담은 요청 (한 번에 여러 항목) ----------
+const svcEmoji = cat => (SERVICES.find(d => d[0] === cat) || ['', '💬'])[1];
+const qtyText = q => q > 1 ? ' ×' + q : '';
+// 한 줄: ☕ 음료 및 다과 · 커피 ×2
+const lineText = l => `${svcEmoji(l.category)} ${L.svc(l.category)[0]} · ${L.opt(l.item)}${qtyText(l.quantity)}`;
+const lineMeal = l => l.meal ? (l.mealIdx >= 0 ? MEALS[l.mealIdx][0] + ' · ' + mealName(l.mealIdx) : l.meal) : '';
+// 서버의 requests_fill_summary 와 같은 규칙으로 요약 칸을 만든다 (로컬 시연 모드·예전 서버에서도 같은 모양이 되도록)
+function summarize(lines) {
+  const one = lines[0];
+  if (lines.length === 1) return { category: one.category, category_label: one.category_label, item: one.item, quantity: one.quantity, meal: one.meal };
+  const same = lines.every(l => l.category === one.category);
+  let item = lines.map(l => l.item + qtyText(l.quantity)).join(' · ');
+  if (item.length > 40) item = (one.item + qtyText(one.quantity)).slice(0, 30) + ` 외 ${lines.length - 1}개`;
+  const meal = (lines.find(l => l.meal) || {}).meal || null;
+  return { category: same ? one.category : 'mixed', category_label: same ? one.category_label : '여러 요청', item, quantity: 1, meal };
 }
 
-$('#reviewBtn').onclick = () => {
+// 이 서비스에서 고른 대로 담은 요청을 바꾼다(이 서비스의 줄을 새로 고른 것으로 교체). 성공하면 true
+function addToCart() {
+  const cat = type[0];
+  const chosen = type[4].filter(x => picks[x] > 0);   // 화면 순서대로
+  const had = cart.some(l => l.category === cat);
+  if (!chosen.length && !had) { alert(L.t('aOpt')); return false; }
+  if (cat === 'meal' && chosen.length && !mealChoice) { alert(L.t('aMeal')); $('#mealPanel').scrollIntoView({ behavior: 'smooth' }); return false; }
+  const lines = chosen.map(x => ({
+    category: cat, category_label: type[2], item: x,
+    quantity: HAS_QTY.includes(cat) ? picks[x] : 1,
+    meal: cat === 'meal' ? mealChoice : null, mealIdx: cat === 'meal' ? mealIdx : -1,
+  }));
+  const others = cart.filter(l => l.category !== cat);
+  if (others.length + lines.length > MAX_LINES) { alert(L.t('aCartFull')); return false; }
+  // 원래 이 서비스가 있던 자리에 넣어 순서를 유지
+  const at = had ? cart.findIndex(l => l.category === cat) : others.length;
+  cart = [...others.slice(0, at), ...lines, ...others.slice(at)];
+  type = null; picks = {}; mealChoice = ''; mealIdx = -1;
+  renderCart();
+  return true;
+}
+function removeLine(i) {
+  cart.splice(i, 1);
+  renderCart();
+  if (!cart.length && curStep === 3) show(1);
+  else if (curStep === 3) renderReview();
+}
+const cartLineHtml = (l, i) => `
+  <div class="cart-line"><div><b>${esc(lineText(l))}</b>${l.meal ? `<small>↳ ${esc(lineMeal(l))}</small>` : ''}</div>
+  <button type="button" class="link-btn" data-remove="${i}">${esc(L.t('remove'))}</button></div>`;
+function renderCart() {
+  $('#cartBox').classList.toggle('hidden', !cart.length);
+  $('#cartHead').textContent = L.t('cartHead', { n: cart.length });
+  $('#cartList').innerHTML = cart.map(cartLineHtml).join('');
+  renderTileCounts();
+}
+function flashCart() {
+  const box = $('#cartBox');
+  box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-remove]');
+  if (b) removeLine(+b.dataset.remove);
+});
+
+// p2 버튼: 담고 확인 / 담고 더 고르기 / 담지 않고 돌아가기
+$('#reviewBtn').onclick = () => { if (addToCart()) show(cart.length ? 3 : 1); };
+$('#addMore').onclick = () => { if (addToCart()) { show(1); flashCart(); } };
+$('#back1').onclick = () => show(1);
+$('#cartGo').onclick = () => show(3);
+$('#back2').onclick = () => show(1);
+
+// p3 요약: 편명·좌석·항목(빼기)·추가 요청. 좌석·메모를 입력하는 대로 바뀐다
+function renderReview() {
+  const t = k => L.t(k);
+  const f = FLIGHT_ROW;
   const seat = $('#seat').value.trim().toUpperCase().replace(/\s/g, '');
-  if (!opt) { alert(L.t('aOpt')); return; }
-  if (type[0] === 'meal' && !mealChoice) { alert(L.t('aMeal')); $('#mealPanel').scrollIntoView({ behavior: 'smooth' }); return; }
-  if (!SEAT_RE.test(seat)) { alert(L.t('aSeat')); $('#seat').focus(); return; }
-  $('#seat').value = seat;
-  draft = {
-    tail_no: TAIL, seat, category: type[0], category_label: type[2], item: opt,
-    meal: type[0] === 'meal' ? mealChoice : null, quantity: HAS_QTY.includes(type[0]) ? qty : 1, note: $('#note').value.trim() || null,
-  };
-  $('#review').textContent = receiptText(draft);
-  show(3);
-};
+  const note = $('#note').value.trim();
+  $('#review').innerHTML =
+    `<div>${esc(t('rFlight'))}: ${esc(f ? f.flight_no + ' (' + flightDateText(f) + ')' : '—')}</div>` +
+    `<div>${esc(t('rSeat'))}: ${esc(seat || '—')}</div>` +
+    `<div class="r-label">${esc(t('rItem'))}</div>` + cart.map(cartLineHtml).join('') +
+    `<div>${esc(t('rNote'))}: ${esc(note || t('rNone'))}</div>`;
+}
+$('#seat').addEventListener('input', renderReview);
+$('#note').addEventListener('input', renderReview);
 
 $('#register').onclick = async () => {
+  if (!cart.length) { show(1); return; }
+  const seat = $('#seat').value.trim().toUpperCase().replace(/\s/g, '');
+  if (!SEAT_RE.test(seat)) { alert(L.t('aSeat')); $('#seat').focus(); return; }
+  $('#seat').value = seat;
+  const items = cart.map(({ mealIdx: _, ...l }) => l);
+  draft = { tail_no: TAIL, seat, note: $('#note').value.trim() || null, items, ...summarize(items) };
   const btn = $('#register');
   btn.disabled = true; btn.textContent = L.t('sending');
   try {
@@ -189,7 +292,7 @@ $('#register').onclick = async () => {
     justSentId = row.id;
     show(1);
     renderMine();
-    $('#sentText').textContent = `${L.svc(row.category)[0]} · ${L.opt(row.item)}${row.quantity > 1 ? ' ×' + row.quantity : ''}`;
+    $('#sentText').textContent = reqTitle(row);
     $('#sentBanner').classList.remove('hidden');
     clearTimeout(sentTimer);
     sentTimer = setTimeout(() => { $('#sentBanner').classList.add('hidden'); justSentId = null; renderMine(); }, 6000);
@@ -208,13 +311,23 @@ $('#register').onclick = async () => {
   }
 };
 function resetForm() {
-  type = null; opt = ''; qty = 1; mealChoice = ''; mealIdx = -1; draft = null;
+  type = null; picks = {}; mealChoice = ''; mealIdx = -1; draft = null; cart = [];
   if (!SEAT_RE.test(qrSeat)) $('#seat').value = '';
   $('#note').value = '';
+  renderCart();
+}
+
+// 요청 한 건을 한 줄로: 한 가지면 '편의용품 · 담요 ×2', 여러 가지면 '커피 ×2 · 담요 · 휴지'
+function reqTitle(r) {
+  const lines = Array.isArray(r.items) && r.items.length ? r.items : null;
+  if (lines && lines.length > 1) return lines.map(l => L.opt(l.item) + qtyText(l.quantity)).join(' · ');
+  const l = lines ? lines[0] : r;
+  return `${L.svc(l.category)[0]} · ${L.opt(l.item)}${qtyText(l.quantity)}`;
 }
 
 // ---------- 내 요청 (실시간 상태) ----------
-// 이 기기에서 보낸 요청 id — 운항편마다 따로 보관
+// 이 기기에서 보낸 요청 id — 운항편 + QR 좌석마다 따로 보관
+// (같은 폰으로 다른 좌석의 QR이나 다음 비행에 들어가면 이전 요청이 보이지 않게)
 let MY_KEY = 'cabin-care-my-ids:none';
 let myRows = [];
 function myIds() { try { return JSON.parse(localStorage.getItem(MY_KEY) || '[]'); } catch { return []; } }
@@ -229,7 +342,7 @@ function upsertMine(row) {
 async function cancelRequest(id) {
   const r = myRows.find(x => x.id === id);
   if (!r || r.status !== 'pending') return;
-  if (!confirm(L.t('cancelAsk', { x: `${L.svc(r.category)[0]} · ${L.opt(r.item)}` }))) return;
+  if (!confirm(L.t('cancelAsk', { x: reqTitle(r) }))) return;
   let done = false;
   try { done = await API.cancel(id); } catch (e) {
     console.error(e);
@@ -268,7 +381,7 @@ const timeText = iso => new Date(iso).toLocaleTimeString(L.locale(), { hour: '2-
 function myItem(r) {
   return `
     <div class="my-item${r.id === justSentId ? ' just' : ''}">
-      <div><b>${esc(L.svc(r.category)[0])} · ${esc(L.opt(r.item))}</b>${r.quantity > 1 ? ' ×' + r.quantity : ''}<br>
+      <div><b>${esc(reqTitle(r))}</b><br>
       <small>${esc(r.seat)} · ${timeText(r.created_at)}${r.handled_by ? ' · ' + L.t('by') + ' ' + esc(r.handled_by) : ''}</small></div>
       <div class="my-side">
         <span class="badge s-${r.status}">${L.status(r.status)}</span>
@@ -276,7 +389,10 @@ function myItem(r) {
       </div>
     </div>`;
 }
+// 종료됐다 다시 시작한 운항편이면 그 시작 이후의 요청만 (이전 승객 요청 숨김)
+const afterStart = r => !(FLIGHT_ROW && FLIGHT_ROW.started_at) || new Date(r.created_at) >= new Date(FLIGHT_ROW.started_at);
 function renderMine() {
+  myRows = myRows.filter(afterStart);
   const rest = myRows.slice(1);
   $('#myList').innerHTML = myRows.slice(0, 1).map(myItem).join('');
   $('#myMoreList').innerHTML = rest.map(myItem).join('');
@@ -300,6 +416,13 @@ function onChange(t, n, o) {
   if (prev && prev.status !== n.status && navigator.vibrate) navigator.vibrate(150);
 }
 
+// ---------- 눌림 반응 ----------
+// CSS :active 로 눌린 모양을 보여 준다(iOS Safari는 touchstart 리스너가 있어야 :active가 동작)
+document.addEventListener('touchstart', () => {}, { passive: true });
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('.tile, .option, .pick-row button, .meal-card, .primary') && navigator.vibrate) navigator.vibrate(8);
+});
+
 // ---------- 언어 ----------
 function setText(sel, key, html) { const e = $(sel); if (e) e[html ? 'innerHTML' : 'textContent'] = L.t(key); }
 function applyLang() {
@@ -308,17 +431,15 @@ function applyLang() {
   setText('#sentTitle', 'sent'); setText('#sentBanner small', 'sentSub'); setText('#clearDone', 'clearDone');
   setText('#p1 h2', 's1h'); setText('#p1 .desc', 's1d'); setText('#retryFlight', 'retry');
   $('#p1 .alert:last-child').innerHTML = L.t('emergency');
-  setText('#p2 > .desc', 's2d');
   setText('.meal-title', 'mealTitle'); setText('.meal-panel > .desc', 'mealDesc'); setText('.meal-caption', 'mealCaption');
   setText('#lblAbout', 'sheetAbout'); setText('#lblIng', 'sheetIng'); setText('#lblAll', 'sheetAll');
   setText('.sheet-note', 'sheetNote'); setText('#mealInfoPick', 'sheetPick'); setText('#mealInfoClose', 'close');
-  setText('.panel b', 'optLabel'); setText('#qtyBox label', 'qtyLabel');
-  $('#minus').setAttribute('aria-label', L.t('qtyMinus')); $('#plus').setAttribute('aria-label', L.t('qtyPlus'));
+  setText('.panel b', 'optLabel');
   setText('label[for=seat]', 'seatLabel'); $('#seat').placeholder = L.t('seatPh');
   setText('#seatHelp', seatFromQr ? 'seatHelpQr' : 'seatHelp');
   setText('label[for=note]', 'noteLabel'); $('#note').placeholder = L.t('notePh');
   setText('#noteWarn', 'noteWarn'); $('#noteWarn').classList.toggle('hidden', L.lang === 'ko');
-  setText('#reviewBtn', 'review'); setText('#back1', 'back1');
+  setText('#reviewBtn', 'review'); setText('#addMore', 'addMore'); setText('#back1', 'back1'); setText('#cartGo', 'cartGo');
   setText('#p3 h2', 'p3h'); setText('#p3 .desc', 'p3d'); setText('#back2', 'back2');
   setText('#sendNote', API.mode === 'server' ? 'sendNote' : 'sendNoteLocal');
   $('#register').textContent = L.t('register');
@@ -329,13 +450,37 @@ function applyLang() {
   buildTiles(); buildMeals(); renderOptions();
   $('#tiles').classList.toggle('off', !FLIGHT_ROW);
   show(curStep, true);
-  if (draft) $('#review').textContent = receiptText(draft);
+  renderCart();
+  if (curStep === 3) renderReview();
   if ($('#mealInfo').open) renderMealInfo();
   renderFlight(); renderMine();
   $('#langSel').value = L.lang;
+  $('#langCur').textContent = (L.LANGS.find(l => l[0] === L.lang) || [, ''])[1];
+  if (!$('#langHint').classList.contains('hidden')) renderLangHint();
 }
-$('#langSel').innerHTML = L.LANGS.map(l => `<option value="${l[0]}">${l[1]}</option>`).join('');
-$('#langSel').onchange = e => { L.set(e.target.value); applyLang(); };
+// 목록: 그 나라 말 + 영어 이름 (한국어 — Korean)
+const LANG_EN = { ko: 'Korean', ja: 'Japanese', zh: 'Chinese', fr: 'French', de: 'German', es: 'Spanish' };
+$('#langSel').innerHTML = L.LANGS.map(l => `<option value="${l[0]}">${l[1]}${LANG_EN[l[0]] ? ' — ' + LANG_EN[l[0]] : ''}</option>`).join('');
+$('#langSel').onchange = e => { L.set(e.target.value); hideLangHint(); applyLang(); };
+
+// 처음 방문(언어를 고른 적 없음)에만: 버튼 아래 '여기를 눌러 언어를 바꿀 수 있어요' 말풍선
+const LANG_HINT_KEY = 'cabin-care-lang-hint';
+function renderLangHint() {
+  $('#langHint').innerHTML = esc(L.t('langHint')) + (L.lang !== 'en' ? `<small>Tap here to change the language</small>` : '');
+}
+function hideLangHint() {
+  $('#langHint').classList.add('hidden');
+  try { localStorage.setItem(LANG_HINT_KEY, '1'); } catch {}
+}
+(() => {
+  let seen = true;
+  try { seen = !!(localStorage.getItem('cabin-care-lang') || localStorage.getItem(LANG_HINT_KEY)); } catch {}
+  if (seen) return;
+  renderLangHint();
+  $('#langHint').classList.remove('hidden');
+  setTimeout(hideLangHint, 8000);
+  document.addEventListener('pointerdown', hideLangHint, { once: true });
+})();
 
 // ---------- 시작: 기체 번호로 운항 중인 운항편 찾기 ----------
 let unsubRequests = null;
@@ -351,7 +496,7 @@ async function loadFlight() {
   if (!changed) return;
   // 운항편이 바뀌면 내 요청 목록·실시간 구독도 그 운항편으로
   if (unsubRequests) { unsubRequests(); unsubRequests = null; }
-  MY_KEY = 'cabin-care-my-ids:' + (f ? f.id : 'none');
+  MY_KEY = 'cabin-care-my-ids:' + (f ? f.id : 'none') + ':' + (seatFromQr ? qrSeat : '-');
   myRows = [];
   if (f) {
     try { myRows = await API.getMany(myIds()); } catch (e) { console.error(e); }
