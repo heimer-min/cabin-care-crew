@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
-import type { Aircraft, Airport, Assignment, AuditRow, CrewProfile, CrewWarning, Flight, Route } from './types';
+import type { Aircraft, Airport, Assignment, AuditRow, BookingSummary, CrewProfile, CrewWarning, Flight, PassengerRow, PendingFlight, Route } from './types';
 
 // 서버 읽기·쓰기. 쓰기는 운영 함수(admin_*) 또는 RLS가 운영 관리자만 허용하는 표 (supabase/migrations/20261119_ops_flights.sql)
 
@@ -80,10 +80,40 @@ export const useWarnings = (from: string, to: string) =>
     queryFn: () => must<CrewWarning[]>(supabase.rpc('admin_crew_warnings', { p_from: from, p_to: to })),
   });
 
+/** 편 하나의 판매·매출·취소·처리 대기 (이름 없음) */
+export const useBookingSummary = (flightUid: string | null) =>
+  useQuery({
+    queryKey: ['booking-summary', flightUid],
+    enabled: !!flightUid,
+    queryFn: async () => (await must<BookingSummary[]>(supabase.rpc('admin_booking_summary', { p_flight_uid: flightUid })))[0],
+  });
+
+/** 판매된 좌석 번호 (이름 없음) */
+export const useTakenSeats = (flightUid: string | null) =>
+  useQuery({
+    queryKey: ['taken-seats', flightUid],
+    enabled: !!flightUid,
+    queryFn: async () => new Set(await must<string[]>(supabase.rpc('taken_seats', { p_flight_uid: flightUid }))),
+  });
+
+/** 결항편에 남은 확정 예약 */
+export const usePending = () =>
+  useQuery({ queryKey: ['pending'], queryFn: () => must<PendingFlight[]>(supabase.rpc('admin_cancelled_pending')) });
+
+/** 탑승객 명단 — 부를 때마다 서버가 변경 기록에 '명단 열람'을 남김. 사람이 [보기]를 누를 때만 (enabled) */
+export const usePassengerList = (flightUid: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: ['passengers', flightUid],
+    enabled: !!flightUid && enabled,
+    staleTime: Infinity, // 다시 그릴 때마다 열람 기록이 쌓이지 않게
+    refetchOnWindowFocus: false,
+    queryFn: () => must<PassengerRow[]>(supabase.rpc('admin_passenger_list', { p_flight_uid: flightUid })),
+  });
+
 /** 운영 함수 호출 + 관련 목록 새로고침 */
 export function useOps() {
   const qc = useQueryClient();
-  const refresh = () => Promise.all(['flights', 'flight-stats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all(['flights', 'flight-stats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const rpc = <T,>(fn: string, args: Record<string, unknown>) => must<T>(supabase.rpc(fn, args));
   const m = <A, R>(f: (a: A) => Promise<R>) => useMutation<R, Error, A>({ mutationFn: f, onSuccess: refresh });
   const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>) => {

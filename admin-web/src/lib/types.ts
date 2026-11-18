@@ -87,3 +87,30 @@ export interface CrewWarning {
   flight_uid: string | null;
   detail: string;
 }
+
+export interface BookingSummary {
+  confirmed: number;
+  cancelled: number;
+  revenue: number;
+  pending: number;
+  rebooked_in: number;
+}
+
+export interface PassengerRow {
+  seat: string;
+  passenger_name: string;
+  pnr: string;
+  status: 'confirmed' | 'cancelled' | 'rebooked';
+  created_at: string;
+  cancelled_at: string | null;
+  rebooked_from: string | null;
+  rebooked_to: string | null;
+  price: number;
+}
+
+export interface PendingFlight {
+  flight_uid: string;
+  flight_no: string;
+  flight_date: string;
+  pending: number;
+}

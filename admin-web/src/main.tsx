@@ -11,6 +11,7 @@ import { FlightsPage } from './pages/Flights';
 import { RoutesPage } from './pages/RoutesPage';
 import { AircraftPage } from './pages/Aircraft';
 import { AuditPage } from './pages/Audit';
+import { BookingsPage } from './pages/Bookings';
 import { CrewPage } from './pages/Crew';
 import { CrewSchedulePage } from './pages/CrewSchedule';
 
@@ -22,7 +23,10 @@ function Protected() {
   return session ? <Layout /> : <Navigate to="/login" replace />;
 }
 
-createRoot(document.getElementById('root')!).render(
+// 개발 중 공통 파일을 고치면 이 파일이 다시 실행된다 → 화면 뿌리(root)는 한 번만 만들고 다시 그리기만
+const container = document.getElementById('root')! as HTMLElement & { _root?: ReturnType<typeof createRoot> };
+container._root ??= createRoot(container);
+container._root.render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -32,6 +36,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/login" element={<Login />} />
               <Route element={<Protected />}>
                 <Route path="/flights" element={<FlightsPage />} />
+                <Route path="/bookings" element={<BookingsPage />} />
                 <Route path="/crew" element={<CrewPage />} />
                 <Route path="/crew/schedule" element={<CrewSchedulePage />} />
                 <Route path="/routes" element={<RoutesPage />} />

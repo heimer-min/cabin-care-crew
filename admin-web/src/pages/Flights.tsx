@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table';
 import { useAircraft, useAirports, useFlightStats, useFlights, useOps, useRoutes } from '../lib/api';
 import { errorText } from '../lib/errors';
@@ -40,6 +41,7 @@ export function FlightsPage() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [editing, setEditing] = useState<Flight | null>(null);
   const [crewFor, setCrewFor] = useState<Flight | null>(null);
+  const navigate = useNavigate();
   const [dialog, setDialog] = useState<'generate' | 'temp' | null>(null);
 
   const flights = useFlights(from, to);
@@ -104,6 +106,7 @@ export function FlightsPage() {
         cell: ({ row: { original: f } }) => {
           const n = stats.data?.[f.id] ?? 0;
           const pct = Math.min(100, (n / TOTAL_SEATS) * 100);
+          if (f.status === 'cancelled' && n > 0) return <Badge tone="orange">처리 대기 {n}건</Badge>;
           return (
             <div className="w-28">
               <div className="num text-xs font-bold">{n} / {TOTAL_SEATS}</div>
@@ -121,6 +124,7 @@ export function FlightsPage() {
             <details className="relative">
               <summary className="cursor-pointer list-none rounded-lg px-2 py-1 text-lg leading-none text-muted hover:bg-panel" aria-label="메뉴">⋯</summary>
               <div className="absolute right-0 z-10 mt-1 flex w-36 flex-col rounded-xl border border-line bg-white p-1 text-sm shadow-lg">
+                <MenuItem onClick={() => navigate(`/bookings?flight=${f.id}`)}>예매 현황</MenuItem>
                 {f.status === 'scheduled' && <MenuItem onClick={() => act(f, 'start')}>비행 시작</MenuItem>}
                 {f.status === 'active' && <MenuItem danger onClick={() => act(f, 'end')}>비행 종료</MenuItem>}
                 {f.status !== 'cancelled' && <MenuItem onClick={() => setCrewFor(f)}>승무원 배치</MenuItem>}
