@@ -1,0 +1,27 @@
+[
+  {
+    "code": "ICN",
+    "ko": "인천",
+    "en": "Incheon"
+  },
+  {
+    "code": "GMP",
+    "ko": "김포",
+    "en": "Gimpo"
+  },
+  {
+    "code": "CJU",
+    "ko": "제주",
+    "en": "Jeju"
+  },
+  {
+    "code": "NRT",
+    "ko": "도쿄/나리타",
+    "en": "Tokyo Narita"
+  },
+  {
+    "code": "KIX",
+    "ko": "오사카/간사이",
+    "en": "Osaka Kansai"
+  }
+]

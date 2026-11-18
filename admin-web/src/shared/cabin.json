@@ -1,0 +1,52 @@
+{
+  "name": "demoCabin",
+  "sections": [
+    {
+      "name": "비즈니스",
+      "firstRow": 1,
+      "lastRow": 6,
+      "skipRows": [],
+      "blocks": [
+        [
+          "A",
+          "C"
+        ],
+        [
+          "D",
+          "F"
+        ],
+        [
+          "H",
+          "K"
+        ]
+      ]
+    },
+    {
+      "name": "일반석",
+      "firstRow": 10,
+      "lastRow": 48,
+      "skipRows": [
+        13
+      ],
+      "blocks": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "D",
+          "E",
+          "F",
+          "G"
+        ],
+        [
+          "H",
+          "J",
+          "K"
+        ]
+      ]
+    }
+  ],
+  "totalSeats": 416
+}

@@ -1,0 +1,55 @@
+import { stampKst } from './time';
+import type { AuditRow } from './types';
+
+// 변경 기록 문구 (UI_SPEC 6.6)
+
+const ACTION: Record<string, string> = {
+  'flights.generate': '정기 스케줄로 운항편 만들기',
+  'flights.insert': '운항편 추가',
+  'flights.update': '운항편 수정',
+  'flights.delete': '운항편 삭제',
+  'routes.insert': '노선 추가',
+  'routes.update': '노선 수정',
+  'routes.delete': '노선 삭제',
+  'aircraft.insert': '기체 추가',
+  'aircraft.update': '기체 수정',
+  'aircraft.delete': '기체 삭제',
+};
+const STATUS_LABEL: Record<string, string> = { scheduled: '예정', active: '운항 중', closed: '종료', cancelled: '결항' };
+const FIELD: Record<string, string> = {
+  tail_no: '기체', dep_time: '출발', arr_time: '도착', price: '가격', status: '상태', model: '기종', in_service: '운항 가능',
+  dep_local: '출발(현지)', duration_min: '소요(분)', days: '요일', valid_from: '기간 시작', valid_to: '기간 끝', default_tail: '기본 기체',
+  active: '사용', started_at: '시작 시각', ended_at: '종료 시각', cancelled_at: '결항 시각', sched_dep_time: '원래 출발',
+};
+
+/** 'flights.status' 는 바뀐 상태로 구체적인 이름 */
+export function actionLabel(r: Pick<AuditRow, 'action' | 'detail'>): string {
+  if (r.action === 'flights.status') {
+    const to = (r.detail?.status as unknown[] | undefined)?.[1];
+    return { active: '비행 시작', closed: '비행 종료', cancelled: '운항편 결항', scheduled: '결항 취소' }[String(to)] ?? '운항편 상태 변경';
+  }
+  return ACTION[r.action] ?? r.action;
+}
+
+const show = (k: string, v: unknown): string => {
+  if (v === null || v === undefined) return '없음';
+  if (k === 'status') return STATUS_LABEL[String(v)] ?? String(v);
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return stampKst(v).slice(0, -3); // 내용 칸은 분까지
+  if (typeof v === 'boolean') return v ? '예' : '아니오';
+  if (Array.isArray(v)) return v.join(',');
+  return String(v);
+};
+
+/** 바뀐 칸만: '기체 HL8250 → HL7788' */
+export function detailText(r: Pick<AuditRow, 'action' | 'detail'>): string {
+  const d = r.detail ?? {};
+  if (r.action === 'flights.generate') return `${d.count ?? 0}편`;
+  if (r.action.endsWith('.insert') || r.action.endsWith('.delete')) return '';
+  return Object.entries(d)
+    .filter(([k]) => FIELD[k])
+    .map(([k, pair]) => {
+      const [a, b] = Array.isArray(pair) ? pair : [undefined, pair];
+      return `${FIELD[k]} ${show(k, a)} → ${show(k, b)}`;
+    })
+    .join(' · ');
+}

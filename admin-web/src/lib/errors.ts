@@ -1,0 +1,32 @@
+// 서버 오류 코드 → 한국어 문구 (UI_SPEC 6.7)
+const MESSAGES: Record<string, string> = {
+  ADMIN_ONLY: '운영 관리자만 할 수 있습니다.',
+  TAIL_UNAVAILABLE: '정비 중인 기체는 배정할 수 없습니다.',
+  NOT_SCHEDULED: '예정 상태인 운항편만 바꿀 수 있습니다.',
+  NOT_CANCELLED: '결항 상태인 운항편이 아닙니다.',
+  HAS_BOOKINGS: '예약이 있는 운항편은 삭제할 수 없습니다. 결항 처리를 사용하세요.',
+  BAD_RANGE: '기간을 다시 확인해 주세요(최대 31일).',
+  FLIGHT_EXISTS: '같은 편명·날짜의 운항편이 이미 있습니다.',
+  BAD_FLIGHT_NO: '편명을 확인해 주세요(영문 대문자·숫자 2~10자).',
+  BAD_TAIL_NO: '기체 번호를 확인해 주세요.',
+  BAD_AIRPORT: '출발·도착 공항을 확인해 주세요.',
+  BAD_DURATION: '소요 시간을 확인해 주세요(10분~20시간).',
+  BAD_PRICE: '가격을 확인해 주세요.',
+  BAD_DATE: '날짜·시각을 확인해 주세요.',
+  NO_FLIGHT: '운항편을 찾을 수 없습니다.',
+  NO_SCHEDULE: '스케줄 정보가 없는 운항편입니다.',
+};
+
+/** Supabase 오류(또는 아무 오류)를 화면 문구로 */
+export function errorText(e: unknown): string {
+  const raw = typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
+  const code = raw.trim();
+  const overlap = code.match(/^TAIL_OVERLAP:(\S+)/);
+  if (overlap) return `이 기체는 같은 시간에 다른 운항편(${overlap[1]})에 배정되어 있습니다.`;
+  const noTail = code.match(/^NO_DEFAULT_TAIL:(\S+)/);
+  if (noTail) return `${noTail[1]} 노선에 기본 기체가 없습니다. 노선에서 기본 기체를 정해 주세요.`;
+  if (MESSAGES[code]) return MESSAGES[code];
+  if (/duplicate key/.test(raw)) return '이미 있는 값입니다.';
+  if (/row-level security|permission denied/.test(raw)) return MESSAGES.ADMIN_ONLY;
+  return '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+}

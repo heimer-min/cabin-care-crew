@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* UI_SPEC 1장 디자인 토큰 (theme.dart의 AppColors와 같은 값) */
+@theme {
+  --color-navy: #142f4e;
+  --color-navy-dark: #102b48;
+  --color-blue: #295d88;
+  --color-gold: #c9aa73;
+  --color-line: #dce5ed;
+  --color-page: #eef2f6;
+  --color-panel: #f6f9fc;
+  --color-ink: #1c2d40;
+  --color-muted: #68798b;
+  --color-danger: #c62828;
+  --color-warn: #e08a00;
+  --font-sans: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); }
+.num { font-variant-numeric: tabular-nums; }
+dialog::backdrop { background: rgb(16 43 72 / 0.35); }
