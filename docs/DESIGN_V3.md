@@ -1,6 +1,6 @@
 # v3.0 고객용 앱 설계 (검토용)
 
-> 상태: 설계 승인(2026-11-18). **A단계 구현 완료** — 공용 패키지 분리, DB 마이그레이션 `supabase/migrations/20261118_schedule_bookings.sql`, 시연 스케줄 `supabase/seed_schedule.sql`. 데이터 명세는 SPEC 5장에 옮김. 다음은 B단계.
+> 상태: 설계 승인(2026-11-18). **A단계 구현 완료** — 공용 패키지 분리, DB 마이그레이션 `supabase/migrations/20261118_schedule_bookings.sql`, 시연 스케줄 `supabase/seed_schedule.sql`. 데이터 명세는 SPEC 5장에 옮김. **B단계 구현 완료** — `passenger_app/` 로그인·가입, 내 티켓, 항공편 찾기, 좌석 선택, 시연 결제, 티켓 상세·취소 (화면은 UI_SPEC 4.6). 다음은 C단계.
 
 ## 1. 목표
 
