@@ -29,7 +29,6 @@
 .sound{font-size:12px;color:#5b6c7e;display:flex;align-items:center;gap:5px;margin:0}
 .sound input{padding:0;margin:0;width:16px;height:16px}
 .lines{font-size:14px;font-weight:600;line-height:1.7;margin:2px 0 4px}.lines small{display:block;font-weight:400;color:#5b6c7e;font-size:12px;margin-left:22px}
-.tk{font-size:12px;font-weight:800;color:#8a6116;background:#f6eedc;border-radius:20px;padding:3px 8px;vertical-align:middle}
 </style>
 </head>
 <body class="crew">
@@ -100,7 +99,7 @@ function render() {
     const mins = Math.floor((now - new Date(r.created_at)) / 60000);
     const late = r.status !== 'done' && mins >= 10;
     return `<div class="card ${fresh.has(r.id) ? 'fresh' : ''} ${late ? 'late' : ''}">
-      <div class="card-top"><span class="seat">${esc(r.seat)}${r.passenger_name ? ` <span class="tk">🎫 ${esc(r.passenger_name)}</span>` : ''}</span><span class="badge s-${r.status}">${API.STATUS_LABEL[r.status]}</span></div>
+      <div class="card-top"><span class="seat">${esc(r.seat)}</span><span class="badge s-${r.status}">${API.STATUS_LABEL[r.status]}</span></div>
       ${whatHtml(r)}
       <div class="meta">${r.meal && !(r.items && r.items.length > 1) ? '🍽️ ' + esc(r.meal) + '<br>' : ''}${API.timeText(r.created_at)} 요청 · ${mins < 1 ? '방금' : mins + '분 전'}${late ? ' ⏰' : ''}${r.handled_by ? ' · 담당 ' + esc(r.handled_by) : ''}</div>
       ${r.note ? `<div class="note">💬 ${esc(r.note)}</div>` : ''}

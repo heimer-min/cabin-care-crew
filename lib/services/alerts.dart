@@ -48,7 +48,7 @@ class Alerts {
     ];
     await _plugin.show(
       id: _nextId++,
-      title: '${r.seat}${(r.passengerName?.isNotEmpty ?? false) ? ' 🎫 ${r.passengerName}' : ''} · ${r.isMulti ? r.title : r.categoryLabel}',
+      title: '${r.seat} · ${r.isMulti ? r.title : r.categoryLabel}',
       body: lines.join('\n'),
       notificationDetails: NotificationDetails(
         android: _androidChannel,
