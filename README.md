@@ -44,7 +44,7 @@
 | `legacy/ios-swiftui/` | Flutter로 옮기기 전에 만든 아이폰 전용 앱. 보관용이고 v2 구조는 지원하지 않습니다 |
 | `docs/` | 명세서, 개발 기록, 앱 아이콘 원본 |
 | `tool/make_icons.py` | 앱 아이콘과 알림 아이콘을 만드는 파이썬 스크립트(Pillow 필요) |
-| `tool/smoke_test.dart` | 서버가 제대로 동작하는지 확인하는 스크립트. 아직 v1 구조 기준이라 v2에 맞게 고쳐야 합니다 |
+| `tool/smoke_test.dart` | 서버 점검 스크립트(v2.2). `dart run tool/smoke_test.dart` — 테스트 기체 `HLTEST`·편명 `ZZ901`로 비행 시작 → 요청·여러 물품 요약·잘못된 품목 거절·상태 변경·실시간·다시 시작 시각을 확인하고 테스트 요청을 지움 |
 | `web/` | Flutter가 자체적으로 쓰는 웹 빌드 폴더입니다. 승객 웹과는 관계없습니다 |
 
 ---
