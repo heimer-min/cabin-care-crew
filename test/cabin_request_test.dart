@@ -53,4 +53,12 @@ void main() {
     expect(r.lines[2].meal, '첫 번째 식사 · 비빔밥');
     expect(r.itemsText, '커피 ×2 · 담요 · 알레르기 문의');
   });
+
+  test('티켓 요청은 탑승객 이름을 가진다 (QR 요청은 없음)', () {
+    final qr = CabinRequest.fromJson(row());
+    expect(qr.viaTicket, isFalse);
+    final t = CabinRequest.fromJson({...row(), 'booking_id': 'b1', 'passenger_name': '김민준'});
+    expect(t.viaTicket, isTrue);
+    expect(t.passengerName, '김민준');
+  });
 }

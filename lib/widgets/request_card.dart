@@ -46,6 +46,11 @@ class RequestCard extends StatelessWidget {
               Text(r.seat,
                   style: const TextStyle(
                       fontSize: 30, fontWeight: FontWeight.w900, color: AppColors.navy, letterSpacing: -0.5)),
+              // 고객 앱 티켓으로 보낸 요청: 🎫 탑승객 이름
+              if (r.passengerName?.isNotEmpty ?? false) ...[
+                const SizedBox(width: 8),
+                Flexible(child: TicketBadge(name: r.passengerName!)),
+              ],
               if (isFresh) ...[
                 const SizedBox(width: 8),
                 Container(
@@ -176,6 +181,7 @@ class RequestCard extends StatelessWidget {
               row('수량', '${r.quantity}'),
               if (r.meal != null) row('선택 메뉴', r.meal!),
             ],
+            if (r.passengerName?.isNotEmpty ?? false) row('탑승객', '🎫 ${r.passengerName} (고객 앱 티켓)'),
             row('추가 요청', r.note == null || r.note!.isEmpty ? '없음' : r.note!),
             row('요청 시각', '${_clock(r.createdAt)} (${_elapsed(now.difference(r.createdAt))})'),
             if (r.status == RequestStatus.done) row('완료 시각', _clock(r.updatedAt)),
@@ -245,5 +251,21 @@ class StatusBadge extends StatelessWidget {
         ),
         child: Text(status.label,
             style: TextStyle(color: status.color, fontSize: 12, fontWeight: FontWeight.w800)),
+      );
+}
+
+/// 🎫 탑승객 이름 (고객 앱 티켓 요청, UI_SPEC 4.1)
+class TicketBadge extends StatelessWidget {
+  const TicketBadge({super.key, required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: const Color(0xFFF6EEDC), borderRadius: BorderRadius.circular(20)),
+        child: Text('🎫 $name',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFF8A6116), fontSize: 12, fontWeight: FontWeight.w800)),
       );
 }
