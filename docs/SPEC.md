@@ -2,7 +2,7 @@
 
 이 문서는 CABIN CARE가 무엇을 하고, 데이터를 어떻게 저장하고, 각 화면이 서버와 어떻게 주고받는지를 정리한 기준 문서입니다. 기능이나 데이터 구조를 바꾸면 이 문서와 `supabase/schema.sql`을 같이 고칩니다. 화면 디자인과 문구는 [UI_SPEC.md](UI_SPEC.md)에, 만들면서 겪은 문제는 [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md)에 따로 있습니다.
 
-- 문서 기준 버전: v2.0.1 (2026년 11월 17일)
+- 문서 기준 버전: v3.3.0 (2026년 11월 18일)
 - 대상: 캡스톤 과제 시연용 프로토타입
 
 ---
@@ -11,18 +11,20 @@
 
 비행기 좌석의 호출 버튼은 승무원을 부르기만 할 뿐, 무엇이 필요한지는 알려 주지 않습니다. 그래서 승무원은 좌석까지 한 번 와서 물어보고, 갤리로 돌아가 준비한 다음 다시 와야 합니다. CABIN CARE는 승객이 무엇을, 몇 개, 어떤 요청 사항과 함께 원하는지를 미리 보내게 해서 승무원이 한 번에 준비해 갈 수 있게 하는 것이 목표입니다.
 
-사용자는 두 부류입니다. 승객은 갤럭시든 아이폰이든 자기 휴대폰의 카메라로 좌석 QR을 찍고, 열리는 웹 페이지에서 요청합니다. 객실 승무원은 승무원용 휴대폰에 설치한 앱에서 요청을 받고 처리합니다.
+사용자는 두 부류입니다. 승객은 좌석 QR을 찍어 웹 페이지에서 요청하거나(v1~), 항공사 고객 앱에서 산 티켓으로 요청합니다(v3.0~). 객실 승무원은 승무원용 휴대폰의 앱(로그인 구성에서는 개인 계정)으로 요청을 받고 처리합니다.
 
-이번 프로토타입이 다루는 범위는 요청을 등록하고, 승무원에게 실시간으로 전달하고, 승무원이 접수됨 → 준비 중 → 완료로 처리하면 그 상태가 승객 화면에 다시 반영되는 데까지입니다. 결제, 승무원 로그인과 권한, 인터넷 없이 기내에서만 도는 서버, 다국어는 다루지 않습니다.
+다루는 범위는 요청을 등록하고, 승무원에게 실시간으로 전달하고, 접수됨 → 준비 중 → 완료로 처리한 상태가 승객 화면에 다시 반영되는 데까지입니다. 여기에 고객 앱의 티켓 구매(시연용 결제), 승객 웹 7개 언어, 승무원 개인 로그인, 홀로그램 티켓, 젯슨 로컬 AI 도우미가 기능 스위치로 붙어 있습니다. 실제 결제, 인터넷 없이 기내에서만 도는 서버, 앱이 꺼져 있을 때의 푸시 알림은 다루지 않습니다.
 
 ## 2. 시스템 구성
 
-시스템은 승객 웹, 서버, 승무원 앱 세 부분으로 되어 있습니다. 승객 웹과 승무원 앱은 서로 직접 통신하지 않고, 둘 다 Supabase라는 서버를 통해 데이터를 주고받습니다. Supabase는 PostgreSQL 데이터베이스에 REST API와 실시간 알림(WebSocket) 기능을 붙여 주는 서비스라서, 서버 프로그램을 따로 만들지 않아도 됐습니다.
+시스템은 승객 웹, 고객 앱, 서버(Supabase), 승무원 앱, 젯슨 AI 서버로 되어 있습니다. 앱과 웹은 서로 직접 통신하지 않고 모두 Supabase를 통해 데이터를 주고받습니다. Supabase는 PostgreSQL 데이터베이스에 REST API, 실시간 알림(WebSocket), 회원 로그인을 붙여 주는 서비스라서 서버 프로그램을 따로 만들지 않아도 됐습니다. 젯슨 AI 서버만은 직접 만든 작은 API 서버이고, 고객 앱이 Supabase에서 그 주소를 읽어 부릅니다.
 
 ```
-[승객 휴대폰]                    [Supabase]                       [승무원 기기]
- QR 스캔 → 웹(브라우저)  ──요청 등록──▶  PostgreSQL (requests)  ──실시간──▶  Flutter 앱 (갤럭시·아이폰)
-                         ◀──상태 변경 실시간── Realtime(WebSocket) ◀──상태 변경──  / crew.html (웹 보드)
+[승객 휴대폰]                              [Supabase]                         [승무원 기기]
+ QR 스캔 → 웹(브라우저) ──요청(기체 번호)──▶ PostgreSQL ──실시간──▶ Flutter 앱(갤럭시·아이폰)
+ 고객 앱(Flutter) ──회원·예약·요청(예약 번호)──▶ + Auth + Realtime ◀──상태 변경── / crew.html
+       │                                    app_config.ai_url
+       └──HTTPS(Cloudflare 터널)──▶ [집의 젯슨] FastAPI(:8787) ──▶ Ollama · Qwen2.5 7B (GPU)
 ```
 
 | 구성 요소 | 기술 | 위치 |
@@ -32,8 +34,11 @@
 | 승무원 웹 보드 | HTML, 자바스크립트. 앱이 없을 때 테스트·시연 백업용 | `passenger-web/crew.html` |
 | 좌석 QR 인쇄 | HTML, 자바스크립트. 운영자용 | `passenger-web/qr.html` |
 | 승무원 앱 | Flutter 3.47(안드로이드·아이폰), `supabase` Dart 패키지 | `lib/`, `android/`, `ios/` |
+| 고객 앱 | Flutter 3.47(안드로이드·아이폰·웹), `supabase_flutter`, `http` | `passenger_app/` |
+| 공용 코드 | Dart 패키지(두 앱이 path 의존) | `packages/cabin_core/` |
+| AI 서버 | Python 3.11 FastAPI(Docker), Ollama 0.40, Qwen2.5 7B, Cloudflare 임시 터널 | `ai-server/` (젯슨 AGX Xavier) |
 | 이전 아이폰 앱 | SwiftUI. 보관용이며 v2 구조를 지원하지 않음 | `legacy/ios-swiftui/` |
-| 서버 | Supabase(PostgreSQL, PostgREST, Realtime), 서울 지역, 무료 플랜 | `supabase/schema.sql` |
+| 서버 | Supabase(PostgreSQL, PostgREST, Realtime, Auth), 서울 지역, 무료 플랜 | `supabase/schema.sql`, `supabase/migrations/` |
 
 ## 3. 핵심 개념: 편명, 기체 번호, 운항편
 
@@ -312,7 +317,8 @@ pending(접수됨) ──확인·준비 시작──▶ in_progress(준비 중) 
 | macOS | 27.2.1 (MacBook Air M2, 메모리 8GB) |
 | Xcode | 27.2 (iOS 27.2 SDK, 시뮬레이터는 DeviceHub 앱) |
 | Flutter | 3.47.9, Android SDK 37, NDK 28.2 |
-| 테스트 기기 | 갤럭시 S24 FE (Android 17), 아이폰 시뮬레이터 iPhone 18 Pro |
+| 테스트 기기 | 갤럭시 S24 FE (Android 17), 아이폰 시뮬레이터 iPhone 18 Pro, 고객 앱은 웹 빌드(브라우저 390×844)로도 확인 |
+| AI 서버 | Jetson AGX Xavier 32GB, JetPack 5.1.3(L4T R35.5.0), Ubuntu 20.04, Docker 24, Ollama 0.40.16 (세팅: `ai-server/JETSON_SETUP.md`) |
 | 서버 | Supabase 무료 플랜. 7일 동안 쓰지 않으면 일시 정지되므로 대시보드에서 Restore |
 | 웹 호스팅 | Netlify 무료 플랜 (정적 파일 배포) |
 
@@ -357,17 +363,21 @@ flutter build apk --dart-define-from-file=config/types/typeC.json   # 앱 빌드
 - 새 기능을 만들 때는 `packages/cabin_core/lib/feature_flags.dart`의 상수와 `specs`, 모든 `config/types/*.json`, `tool/use_type.dart`가 만드는 웹 키에 함께 반영합니다. 다른 기능이 꼭 필요하면 `FeatureSpec(requires: [...])`에 적습니다.
 - 시연할 조합이 정해지면 그 상태에 태그(예: `demo-final`)를 찍어 고정합니다.
 
-## 10. 앞으로 할 일 (버전 계획)
+## 10. 버전 계획과 앞으로 할 일
 
-| 버전 | 내용 |
-|---|---|
-| v2.2 | 기능 스위치 뼈대, 한 번에 여러 물품 요청(`items`), 승객 웹 날짜(요일) 표시, 이전 승객 요청 숨기기, 눌림·햅틱 반응 (완료, DB는 `migrations/20261118_multi_items.sql`) |
-| v3.0 | 고객용 앱: 티켓 구매(가짜 결제), 내 티켓, 티켓의 운항편·좌석으로 기존 요청 기능. QR 진입은 두 번째 경로로 남김 |
-| v3.1 | 홀로 티켓 카드 (`FEATURE_HOLO_TICKET`) |
-| v3.2 | 승무원 로그인 (`FEATURE_CREW_LOGIN`): 계정 5개, 이름은 나중에 바꿀 수 있게 |
-| v3.3 | 로컬 AI (`FEATURE_AI_CHAT`): 젯슨 AGX Xavier + Ollama/llama.cpp, 앞단 API 서버, Cloudflare Tunnel 등 HTTPS 터널 |
+v2.1 다음에 세운 계획(v2.2 → v3.0 → v3.1 → v3.2 → v3.3)은 2026년 11월 18일에 모두 끝났습니다.
 
-그 밖에:
-- 내부 테스트를 마치면 Netlify에 v2 승객 웹을 다시 올리고, v2 앱 설치 파일(APK)을 만들고, `qr.html`로 기체 번호 QR을 인쇄합니다.
-- 앱이 꺼져 있거나 뒤로 가 있어도 요청을 받을 수 있도록 푸시 알림(안드로이드 FCM, 아이폰 APNs)을 붙입니다.
-- 선택 과제로 기종별 실제 좌석 배치가 있습니다.
+| 버전 | 내용 | 상태 |
+|---|---|---|
+| v2.2 | 기능 스위치 뼈대, 한 번에 여러 물품(`items`), 날짜(요일), 이전 승객 요청 숨김, 눌림·햅틱 | 완료 |
+| v3.0 | 고객 앱: 운항 스케줄·예약 DB, 공용 패키지, 회원·검색·좌석·시연 결제·티켓, 티켓으로 요청 | 완료 |
+| v3.1 | 홀로 티켓 카드 (`FEATURE_HOLO_TICKET`) | 완료 |
+| v3.2 | 승무원 개인 로그인 (`FEATURE_CREW_LOGIN`) | 완료 |
+| v3.3 | 젯슨 로컬 AI 도우미 (`FEATURE_AI_CHAT`) | 완료 |
+
+앞으로 할 일:
+- 내부 테스트 피드백 반영(버그·개선)
+- 최종 시연 타입 결정 → 그 타입으로 APK 빌드, Netlify에 승객 웹 재배포(지금은 v1), `qr.html`로 기체 번호 QR 인쇄
+- 시연 전: 승무원 이름을 실제 이름으로(`crew_profiles`), AI 터널 주소 등록(`publish_url.py`) 또는 고정 주소 터널, 로그인 구성이면 `optional/crew_only.sql`
+- 고객 앱: 나머지 5개 언어(일·중·프·독·스), 앱 아이콘
+- 앱이 꺼져 있어도 받는 푸시 알림(FCM·APNs), 기종별 실제 좌석 배치, AGP 업그레이드(compileSdk 37 경고)

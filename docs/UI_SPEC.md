@@ -1,8 +1,8 @@
 # CABIN CARE UI·디자인 명세서
 
-승객 웹, 승무원 앱, 승무원 웹 보드는 서로 다른 기술로 만들었지만, 사용하는 사람에게는 하나의 서비스처럼 보여야 합니다. 그래서 색, 글자 크기, 버튼 문구, 화면 흐름을 이 문서 하나에 모아 두고 모든 화면이 여기에 맞추도록 했습니다. 디자인이나 문구를 바꿀 때는 이 문서를 먼저 고치고, 그다음 웹과 앱에 똑같이 반영합니다. 기능과 데이터는 [SPEC.md](SPEC.md)에 따로 있습니다.
+승객 웹, 고객 앱, 승무원 앱, 승무원 웹 보드는 서로 다른 기술로 만들었지만, 사용하는 사람에게는 하나의 서비스처럼 보여야 합니다. 그래서 색, 글자 크기, 버튼 문구, 화면 흐름을 이 문서 하나에 모아 두고 모든 화면이 여기에 맞추도록 했습니다. 디자인이나 문구를 바꿀 때는 이 문서를 먼저 고치고, 그다음 웹과 앱에 똑같이 반영합니다. 기능과 데이터는 [SPEC.md](SPEC.md)에 따로 있습니다.
 
-- 문서 기준 버전: v2.0.1 (2026년 11월 17일)
+- 문서 기준 버전: v3.3.0 (2026년 11월 18일). 화면별 위치: 승객 웹 3장, 승무원 앱 4장, 승무원 로그인 4.6-0, 고객 앱 4.6(홀로 티켓 4.6.4, AI 도우미 4.6.5), 기능 스위치에 따른 변화 4.5
 
 ## 0. 디자인의 출발점이 되는 파일
 
@@ -15,7 +15,9 @@
 | [`passenger-web/index.html`](../passenger-web/index.html), [`passenger-web/app.js`](../passenger-web/app.js) | 현재 승객 웹 (원본 마크업·문구 유지) |
 | [`passenger-web/crew.html`](../passenger-web/crew.html) | 승무원 웹 보드 |
 | [`passenger-web/img/meal-0~4.webp`](../passenger-web/img/) | 기내식 사진 (원본 base64에서 추출) |
-| [`lib/`](../lib/) | Flutter 승무원 앱 (현재 버전) |
+| [`lib/`](../lib/) | Flutter 승무원 앱 |
+| [`passenger_app/lib/`](../passenger_app/lib/) | Flutter 고객 앱 |
+| [`packages/cabin_core/lib/theme.dart`](../packages/cabin_core/lib/theme.dart) | 두 앱의 색(`AppColors`)과 버튼 모양 |
 | [`legacy/ios-swiftui/CabinCareCrew/`](../legacy/ios-swiftui/CabinCareCrew/) | SwiftUI 승무원 앱 (이전 버전, 보관용) |
 
 원본 사이트 주소(참고): `https://chimerical-cobbler-b2ee2a.netlify.app/`
@@ -24,7 +26,7 @@
 
 ## 1. 디자인 토큰
 
-디자인 토큰은 여러 화면에서 같이 쓰는 색, 글자, 간격 값에 이름을 붙여 둔 것입니다. 전체 분위기는 항공사의 차분한 느낌을 내려고 짙은 남색(navy)을 주 색으로, 금색(gold)을 포인트로 썼습니다. 금색은 아무 데나 쓰지 않고 브랜드 표시, 진행 막대, 새 요청 강조처럼 눈길이 가야 하는 곳에만 씁니다. 웹은 `style.css`의 `:root` 변수로, Flutter 앱은 `lib/theme.dart`의 `AppColors`로 같은 값을 씁니다.
+디자인 토큰은 여러 화면에서 같이 쓰는 색, 글자, 간격 값에 이름을 붙여 둔 것입니다. 전체 분위기는 항공사의 차분한 느낌을 내려고 짙은 남색(navy)을 주 색으로, 금색(gold)을 포인트로 썼습니다. 금색은 아무 데나 쓰지 않고 브랜드 표시, 진행 막대, 새 요청 강조처럼 눈길이 가야 하는 곳에만 씁니다. 웹은 `style.css`의 `:root` 변수로, Flutter 두 앱은 공용 패키지 `packages/cabin_core/lib/theme.dart`의 `AppColors`로 같은 값을 씁니다.
 
 ### 1.1 색상
 | 토큰 | 값 | 용도 |
@@ -372,7 +374,7 @@
 
 | 디자인 요소 | 웹 (CSS) | SwiftUI | Flutter |
 |---|---|---|---|
-| 색 토큰 | `:root` 변수 | `Color.navy/gold/cabinBlue` (`CabinCareCrewApp.swift`) | `AppColors` (`lib/theme.dart`) |
+| 색 토큰 | `:root` 변수 | `Color.navy/gold/cabinBlue` (`CabinCareCrewApp.swift`) | `AppColors` (`packages/cabin_core/lib/theme.dart`) |
 | 상태 색 | `.s-pending` 등 | `RequestStatus.tint` | `RequestStatus.color/background` |
 | 세그먼트 탭 | crew.html `.tabs` | `Picker(.segmented)` | `CupertinoSlidingSegmentedControl` |
 | 요청 카드 | crew.html `.card` | `RequestCard.swift` | `widgets/request_card.dart` |
