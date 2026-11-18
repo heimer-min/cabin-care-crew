@@ -20,3 +20,6 @@ html, body, #root { height: 100%; }
 body { margin: 0; background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); }
 .num { font-variant-numeric: tabular-nums; }
 dialog::backdrop { background: rgb(16 43 72 / 0.35); }
+
+/* 차트 막대: 브랜드 파랑 계열 중 차트 색 기준(채도·대비)을 통과한 색 (UI_SPEC 1.1) */
+@theme { --color-chart: #2f6fb0; }

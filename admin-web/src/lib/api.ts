@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
+import type { RequestRow } from './dashboard';
 import type { Aircraft, Airport, Assignment, AuditRow, BookingSummary, CrewProfile, CrewWarning, Flight, PassengerRow, PendingFlight, Route } from './types';
 
 // 서버 읽기·쓰기. 쓰기는 운영 함수(admin_*) 또는 RLS가 운영 관리자만 허용하는 표 (supabase/migrations/20261119_ops_flights.sql)
@@ -108,6 +109,17 @@ export const usePassengerList = (flightUid: string | null, enabled: boolean) =>
     staleTime: Infinity, // 다시 그릴 때마다 열람 기록이 쌓이지 않게
     refetchOnWindowFocus: false,
     queryFn: () => must<PassengerRow[]>(supabase.rpc('admin_passenger_list', { p_flight_uid: flightUid })),
+  });
+
+/** [from] 이후 접수된 요청 (대시보드 집계용, 이름 없는 칸만) */
+export const useRequests = (fromIso: string) =>
+  useQuery({
+    queryKey: ['requests', fromIso],
+    queryFn: () =>
+      must<RequestRow[]>(
+        supabase.from('requests').select('id, created_at, updated_at, status, flight_uid, seat, category, item, quantity, items, handled_by')
+          .gte('created_at', fromIso).order('created_at', { ascending: false }).limit(5000),
+      ),
   });
 
 /** 운영 함수 호출 + 관련 목록 새로고침 */

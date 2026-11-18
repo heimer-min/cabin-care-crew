@@ -10,7 +10,7 @@ export function Login() {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (session) return <Navigate to="/flights" replace />;
+  if (session) return <Navigate to="/dashboard" replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

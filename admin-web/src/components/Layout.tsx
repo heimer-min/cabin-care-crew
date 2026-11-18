@@ -4,6 +4,7 @@ import { Button, useToast } from './ui';
 
 // UI_SPEC 6.1 왼쪽 메뉴 + 위쪽 막대
 const MENU = [
+  { to: '/dashboard', label: '대시보드' },
   { to: '/flights', label: '운항편' },
   { to: '/bookings', label: '예매 현황' },
   { to: '/crew/schedule', label: '승무원 배치' },
@@ -12,9 +13,9 @@ const MENU = [
   { to: '/aircraft', label: '기체' },
   { to: '/audit', label: '변경 기록' },
 ];
-const LATER = ['대시보드'];
+const LATER: string[] = [];
 const TITLES: Record<string, string> = {
-  '/flights': '운항편', '/bookings': '예매 현황', '/crew/schedule': '승무원 배치', '/crew': '승무원', '/routes': '노선·정기 스케줄', '/aircraft': '기체', '/audit': '변경 기록',
+  '/dashboard': '대시보드', '/flights': '운항편', '/bookings': '예매 현황', '/crew/schedule': '승무원 배치', '/crew': '승무원', '/routes': '노선·정기 스케줄', '/aircraft': '기체', '/audit': '변경 기록',
 };
 
 export function Layout() {
@@ -41,7 +42,7 @@ export function Layout() {
               {m.label}
             </NavLink>
           ))}
-          <div className="mt-4 hidden px-4 pb-1 text-[11px] font-extrabold tracking-[0.15em] text-white/40 md:block">다음 단계</div>
+          {LATER.length > 0 && <div className="mt-4 hidden px-4 pb-1 text-[11px] font-extrabold tracking-[0.15em] text-white/40 md:block">다음 단계</div>}
           {LATER.map((l) => (
             <button
               key={l}

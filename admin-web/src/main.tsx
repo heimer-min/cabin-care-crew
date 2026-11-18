@@ -12,6 +12,7 @@ import { RoutesPage } from './pages/RoutesPage';
 import { AircraftPage } from './pages/Aircraft';
 import { AuditPage } from './pages/Audit';
 import { BookingsPage } from './pages/Bookings';
+import { DashboardPage } from './pages/Dashboard';
 import { CrewPage } from './pages/Crew';
 import { CrewSchedulePage } from './pages/CrewSchedule';
 
@@ -35,6 +36,7 @@ container._root.render(
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route element={<Protected />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/flights" element={<FlightsPage />} />
                 <Route path="/bookings" element={<BookingsPage />} />
                 <Route path="/crew" element={<CrewPage />} />
@@ -43,7 +45,7 @@ container._root.render(
                 <Route path="/aircraft" element={<AircraftPage />} />
                 <Route path="/audit" element={<AuditPage />} />
               </Route>
-              <Route path="*" element={<Navigate to="/flights" replace />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </BrowserRouter>
         </ToastProvider>

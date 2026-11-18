@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAirports, useAssignments, useCrew, useFlightStats, useFlights, usePending, useRequests, useWarnings } from '../lib/api';
+import { warningText } from '../lib/crew';
+import { avgMinutes, crewStats, dailyCounts, minutesLabel, overdue, requestTitle, topItems } from '../lib/dashboard';
+import { TOTAL_SEATS } from '../lib/shared';
+import { addDays, dateLabel, localTime, todayKst } from '../lib/time';
+import { Badge, Card, Empty } from '../components/ui';
+import { DailyColumns, HBars } from '../components/Charts';
+import { StatusBadge } from './Flights';
+
+// UI_SPEC 6.11 대시보드 — 30초마다 새로 불러옴, 점검용 편(ZZ…) 제외
+
+const notTest = (flightUid: string) => !flightUid.startsWith('ZZ');
+
+export function DashboardPage() {
+  const qc = useQueryClient();
+  const [refreshedAt, setRefreshedAt] = useState(() => new Date());
+  const [range, setRange] = useState<7 | 30>(7);
+  useEffect(() => {
+    const t = setInterval(() => {
+      qc.invalidateQueries();
+      setRefreshedAt(new Date());
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [qc]);
+
+  const today = todayKst(), tomorrow = addDays(today, 1);
+  const statsFrom = addDays(today, -(range - 1));
+  const flights = useFlights(today, tomorrow);
+  const stats = useFlightStats(today, today);
+  const assignments = useAssignments(today, tomorrow);
+  const warnings = useWarnings(today, tomorrow);
+  const pending = usePending();
+  const crew = useCrew();
+  const tz = useAirports().data ?? {};
+  // 기간 통계용 요청 (한국 날짜 시작 = 전날 15:00Z)
+  const requests = useRequests(new Date(`${statsFrom}T00:00:00+09:00`).toISOString());
+
+  const all = (requests.data ?? []).filter((r) => notTest(r.flight_uid));
+  const todayFlights = (flights.data ?? []).filter((f) => f.flight_date === today && notTest(f.flight_no));
+  const soonFlights = (flights.data ?? []).filter((f) => notTest(f.flight_no) && f.status === 'scheduled');
+  const activeIds = new Set(todayFlights.filter((f) => f.status === 'active').map((f) => f.id));
+  const todayReqs = all.filter((r) => r.created_at >= new Date(`${today}T00:00:00+09:00`).toISOString());
+  const live = all.filter((r) => activeIds.has(r.flight_uid) && r.status !== 'done');
+  const late = overdue(all.filter((r) => activeIds.has(r.flight_uid)), Date.now());
+
+  const byStatus = (s: string) => todayFlights.filter((f) => f.status === s).length;
+  const passengers = todayFlights.reduce((n, f) => n + (stats.data?.[f.id] ?? 0), 0);
+
+  const crewByFlight = useMemo(() => {
+    const m: Record<string, { n: number; purser?: string }> = {};
+    const name = (uid: string) => crew.data?.find((c) => c.user_id === uid)?.display_name;
+    for (const a of assignments.data ?? []) {
+      const x = (m[a.flight_uid] ??= { n: 0 });
+      x.n++;
+      if (a.is_purser) x.purser = name(a.user_id);
+    }
+    return m;
+  }, [assignments.data, crew.data]);
+
+  const reqByFlight = useMemo(() => {
+    const m: Record<string, Record<string, number>> = {};
+    for (const r of todayReqs) ((m[r.flight_uid] ??= {})[r.status] = (m[r.flight_uid]?.[r.status] ?? 0) + 1);
+    return m;
+  }, [todayReqs]);
+
+  // 확인할 것
+  const todo: { text: string; to: string }[] = [
+    // 배치 없는 편은 한 줄로 묶음 (시연 데이터에선 많아서 다른 경고를 묻음)
+    ...(() => {
+      const none = soonFlights.filter((f) => !crewByFlight[f.id]);
+      if (!none.length) return [];
+      const names = none.slice(0, 3).map((f) => `${f.flight_no} ${dateLabel(f.flight_date)}`).join(', ');
+      return [{ text: `승무원 배치 없음 ${none.length}편 — ${names}${none.length > 3 ? ` 외 ${none.length - 3}편` : ''}`, to: '/crew/schedule' }];
+    })(),
+    ...(warnings.data ?? []).filter((w) => !w.flight_uid || notTest(w.flight_uid)).map((w) => ({ text: warningText(w), to: '/crew/schedule' })),
+    ...((pending.data ?? []).length ? [{ text: `결항편 처리 대기 ${(pending.data ?? []).reduce((n, p) => n + p.pending, 0)}건`, to: '/bookings' }] : []),
+    ...late.map((r) => ({ text: `${r.seat} ${requestTitle(r)} — 접수 후 ${Math.round((Date.now() - Date.parse(r.created_at)) / 60000)}분`, to: '/flights' })),
+  ];
+
+  const daily = dailyCounts(all, statsFrom, today);
+  const top = topItems(all);
+  const crewRows = crewStats(all);
+  const dep = (iso: string | null, ap: string | null) => (iso && ap ? localTime(iso, tz[ap] ?? 'Asia/Seoul') : '-');
+  const hhmm = `${String(refreshedAt.getHours()).padStart(2, '0')}:${String(refreshedAt.getMinutes()).padStart(2, '0')}`;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-bold text-navy">{dateLabel(today)} 오늘</span>
+        <span className="text-xs text-muted">30초마다 갱신 · 마지막 {hhmm}</span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <Tile label="오늘 운항편" value={`${todayFlights.length}편`} sub={`예정 ${byStatus('scheduled')} · 운항 중 ${byStatus('active')} · 종료 ${byStatus('closed')} · 결항 ${byStatus('cancelled')}`} />
+        <Tile label="오늘 탑승객" value={`${passengers}명`} sub="오늘 편의 확정 예약" />
+        <Tile label="진행 중 요청" value={`${live.length}건`} sub={late.length ? undefined : '운항 중 편의 접수됨 + 준비 중'}>
+          {late.length > 0 && <div className="mt-1"><Badge tone="orange">10분 넘음 {late.length}건</Badge></div>}
+        </Tile>
+        <Tile label="오늘 요청" value={`${todayReqs.length}건`} />
+        <Tile label="평균 처리 시간" value={minutesLabel(avgMinutes(todayReqs))} sub="오늘 완료된 요청의 접수 → 완료" />
+      </div>
+
+      <Card className={`px-4 py-3 ${todo.length ? 'border-[#F2C98A]' : ''}`}>
+        <div className="mb-2 text-sm font-extrabold text-navy">확인할 것</div>
+        {todo.length === 0 ? (
+          <p className="text-sm font-bold text-[#21653F]">✓ 확인할 것이 없습니다</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {todo.slice(0, 12).map((t, i) => (
+              <li key={i} className="flex items-center gap-2">
+                <span aria-hidden>⚠️</span><span className="text-[#A35F00]">{t.text}</span>
+                <Link to={t.to} className="ml-auto text-xs font-bold text-blue hover:underline">바로가기</Link>
+              </li>
+            ))}
+            {todo.length > 12 && <li className="text-xs text-muted">그 밖 {todo.length - 12}건</li>}
+          </ul>
+        )}
+      </Card>
+
+      <Card className="overflow-x-auto">
+        <div className="px-4 pt-3 text-sm font-extrabold text-navy">오늘 운항편</div>
+        <table className="mt-2 w-full min-w-[860px] text-sm [&_td]:whitespace-nowrap">
+          <thead>
+            <tr className="bg-panel text-left text-xs font-extrabold text-muted">
+              {['출발', '편명', '구간', '기체', '상태', '판매', '승무원', '요청'].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {todayFlights.map((f) => {
+              const c = crewByFlight[f.id];
+              const q = reqByFlight[f.id];
+              return (
+                <tr key={f.id} className="h-11 border-t border-line">
+                  <td className="num px-4">{dep(f.dep_time, f.origin)}</td>
+                  <td className="px-4 font-extrabold text-navy">{f.flight_no}</td>
+                  <td className="px-4">{f.origin ? `${f.origin}→${f.destination}` : '-'}</td>
+                  <td className="num px-4">{f.tail_no}</td>
+                  <td className="px-4"><StatusBadge f={f} /></td>
+                  <td className="num px-4">{stats.data?.[f.id] ?? 0} / {TOTAL_SEATS}</td>
+                  <td className="px-4">{c ? `${c.n}명${c.purser ? ` · ★ ${c.purser}` : ''}` : f.status === 'scheduled' || f.status === 'active' ? <Badge tone="orange">배치 없음</Badge> : '-'}</td>
+                  <td className="num px-4 text-xs">{f.status === 'active' || f.status === 'closed' ? `접수 ${q?.pending ?? 0} · 준비 ${q?.in_progress ?? 0} · 완료 ${q?.done ?? 0}` : '-'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!flights.isLoading && todayFlights.length === 0 && <Empty>오늘 운항편이 없습니다.</Empty>}
+      </Card>
+
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-extrabold text-navy">기내 서비스 통계</span>
+        {([7, 30] as const).map((n) => (
+          <button key={n} type="button" onClick={() => setRange(n)}
+            className={`rounded-full border px-3 py-1 text-xs font-bold ${range === n ? 'border-blue bg-[#EAF3FA] text-navy' : 'border-line text-muted'}`}>
+            최근 {n}일
+          </button>
+        ))}
+      </div>
+      {all.length === 0 && !requests.isLoading ? (
+        <Card><Empty>이 기간에 요청이 없습니다.</Empty></Card>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Section title="날짜별 요청 수"><DailyColumns data={daily} /></Section>
+          <Section title="많이 요청한 품목">
+            <HBars data={top.items.map((t) => ({ label: t.item, value: t.count }))} />
+            {top.restKinds > 0 && <p className="mt-2 text-xs text-muted">그 밖 {top.restKinds}개 품목 · {top.restCount}건</p>}
+          </Section>
+          <Section title="승무원별 처리">
+            {crewRows.length === 0 ? <p className="text-sm text-muted">완료된 요청이 없습니다.</p> : (
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-xs text-muted"><th className="py-1">이름</th><th className="py-1 text-right">완료</th><th className="py-1 text-right">평균 처리</th></tr></thead>
+                <tbody>
+                  {crewRows.map((c) => (
+                    <tr key={c.name} className="border-t border-line"><td className="py-1.5">{c.name}</td><td className="num py-1.5 text-right font-bold">{c.done}건</td><td className="num py-1.5 text-right">{minutesLabel(c.avg)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Tile({ label, value, sub, children }: { label: string; value: string; sub?: string; children?: ReactNode }) {
+  return (
+    <Card className="px-4 py-3">
+      <div className="text-xs font-extrabold text-muted">{label}</div>
+      <div className="num mt-1 text-2xl font-extrabold text-navy">{value}</div>
+      {sub && <div className="mt-0.5 text-[11px] text-muted">{sub}</div>}
+      {children}
+    </Card>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card className="px-4 py-3">
+      <div className="mb-3 text-sm font-bold text-ink">{title}</div>
+      {children}
+    </Card>
+  );
+}
