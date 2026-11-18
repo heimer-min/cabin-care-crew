@@ -43,6 +43,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  Future<void> _logout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('로그아웃할까요?'),
+        content: const Text('다시 로그인해야 요청을 처리할 수 있습니다.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('로그아웃')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    Navigator.of(context).pop(); // 설정을 닫으면 앱이 로그인 화면으로 바뀐다
+    await widget.store.signOut();
+  }
+
   /// 입력한 기체·편명·출발일로 비행 시작 (같은 운항편이 이미 시작돼 있으면 합류)
   Future<void> _start() async {
     final store = widget.store;
@@ -256,13 +273,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const _Footer('좌석 QR에는 기체 번호만 들어 있습니다. 비행을 시작하면 그 기체의 QR로 들어온 요청이 이 운항편(편명 + 출발일)으로 연결됩니다. 다른 승무원이 같은 운항편으로 이미 시작했으면 그대로 합류합니다.'),
           const _Header('승무원'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              controller: _name,
-              decoration: const InputDecoration(hintText: '이름 (요청 담당자로 표시)', border: OutlineInputBorder()),
+          // 승무원 로그인 구성: 계정 이름(명단)과 로그아웃 / 아니면 이름 직접 입력
+          if (store.crewAuth != null) ...[
+            ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: Text('👤 ${store.crewProfile?.displayName ?? ''} · ${store.crewProfile?.crewId ?? ''}',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              trailing: TextButton(onPressed: _logout, child: const Text('로그아웃')),
             ),
-          ),
+            const _Footer('이름은 계정에 등록된 이름으로 표시됩니다. 바꾸려면 관리자에게 요청하세요.'),
+          ] else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                controller: _name,
+                decoration: const InputDecoration(hintText: '이름 (요청 담당자로 표시)', border: OutlineInputBorder()),
+              ),
+            ),
           const _Header('담당 구역'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

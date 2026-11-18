@@ -1,0 +1,118 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase/supabase.dart';
+
+/// 승무원 명단(crew_profiles)의 한 줄 — 로그인한 승무원
+class CrewProfile {
+  const CrewProfile({required this.crewId, required this.displayName});
+  final String crewId; // crew01
+  final String displayName; // 김하늘
+
+  Map<String, String> toJson() => {'crew_id': crewId, 'display_name': displayName};
+  factory CrewProfile.fromJson(Map<String, dynamic> j) =>
+      CrewProfile(crewId: j['crew_id'] as String, displayName: j['display_name'] as String);
+}
+
+enum CrewLoginError implements Exception { empty, wrong, notCrew, network }
+
+/// 승무원 로그인 (v3.2, 스위치 FEATURE_CREW_LOGIN) — SPEC 4.2-0
+/// 아이디 crew01 → 이메일 crew01@crew.cabincare.test 로 Supabase Auth 로그인,
+/// 승무원 명단에 있는 계정만 통과. 세션은 기기에 저장해 다시 열면 이어서 쓴다.
+class CrewAuth {
+  CrewAuth(this._db, this._prefs) {
+    // 토큰이 갱신되면 저장도 갱신 (다음에 열 때 만료된 토큰으로 시작하지 않도록)
+    _db.auth.onAuthStateChange.listen((s) {
+      final session = s.session;
+      if (session != null) _prefs.setString(_sessionKey, jsonEncode(session.toJson()));
+    });
+  }
+
+  static const domain = 'crew.cabincare.test';
+  static const _sessionKey = 'crewSession', _profileKey = 'crewProfile';
+
+  final SupabaseClient _db;
+  final SharedPreferences _prefs;
+  CrewProfile? profile;
+
+  bool get loggedIn => profile != null;
+
+  /// 아이디만 넣으면 승무원 도메인을 붙인다 (이메일 그대로 넣어도 됨)
+  static String emailOf(String id) {
+    final v = id.trim().toLowerCase();
+    return v.contains('@') ? v : '$v@$domain';
+  }
+
+  /// 저장된 세션으로 이어서 로그인. 네트워크가 없으면 마지막으로 받은 명단 정보로 일단 들어간다
+  Future<void> restore() async {
+    final saved = _prefs.getString(_sessionKey);
+    if (saved == null) return;
+    final cached = _prefs.getString(_profileKey);
+    try {
+      await _db.auth.recoverSession(saved);
+      profile = await _loadProfile();
+      if (profile == null) await signOut(); // 명단에서 빠졌으면 로그아웃
+    } on AuthException {
+      await signOut(); // 세션이 만료·취소됨 → 다시 로그인
+    } catch (_) {
+      if (cached != null) profile = CrewProfile.fromJson(jsonDecode(cached) as Map<String, dynamic>);
+    }
+  }
+
+  Future<CrewProfile> signIn(String id, String password) async {
+    if (id.trim().isEmpty || password.isEmpty) throw CrewLoginError.empty;
+    try {
+      await _db.auth.signInWithPassword(email: emailOf(id), password: password);
+    } on AuthException catch (e) {
+      final m = e.message.toLowerCase();
+      throw m.contains('invalid') || m.contains('credentials') || m.contains('not found') ? CrewLoginError.wrong : CrewLoginError.network;
+    } catch (_) {
+      throw CrewLoginError.network;
+    }
+    final p = await _loadProfile().catchError((_) => null);
+    if (p == null) {
+      await _db.auth.signOut();
+      throw CrewLoginError.notCrew;
+    }
+    profile = p;
+    return p;
+  }
+
+  /// 명단의 이름을 다시 받아 옴 (관리자가 이름을 바꿨을 수 있음). 바뀌었으면 true
+  Future<bool> refreshProfile() async {
+    if (!loggedIn) return false;
+    try {
+      final p = await _loadProfile();
+      if (p == null) {
+        await signOut();
+        return true;
+      }
+      final changed = p.displayName != profile!.displayName;
+      profile = p;
+      return changed;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> signOut() async {
+    profile = null;
+    await _prefs.remove(_sessionKey);
+    await _prefs.remove(_profileKey);
+    try {
+      await _db.auth.signOut();
+    } catch (_) {}
+  }
+
+  Future<CrewProfile?> _loadProfile() async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return null;
+    final rows = await _db.from('crew_profiles').select('crew_id, display_name').eq('user_id', uid).limit(1);
+    if (rows.isEmpty) return null;
+    final p = CrewProfile.fromJson(rows.first);
+    await _prefs.setString(_profileKey, jsonEncode(p.toJson()));
+    final s = _db.auth.currentSession;
+    if (s != null) await _prefs.setString(_sessionKey, jsonEncode(s.toJson()));
+    return p;
+  }
+}

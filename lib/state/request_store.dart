@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:cabin_core/cabin_core.dart';
 import '../services/alerts.dart';
+import '../services/crew_auth.dart';
 import '../services/request_repository.dart';
 
 enum Connection { connecting, live, offline }
@@ -27,6 +28,8 @@ const reminderMinutes = [5, 10];
 /// 승무원 보드의 상태: 요청 목록, 실시간 연결, 설정
 class RequestStore extends ChangeNotifier {
   RequestStore(this._prefs, {RequestRepository? repository}) : _repo = repository ?? RequestRepository() {
+    // 승무원 로그인 스위치가 켜진 구성이면 계정으로 로그인 (이름은 명단에서)
+    if (Flags.crewLogin) crewAuth = CrewAuth(_repo.client, _prefs);
     flight = _prefs.getString('flight') ?? AppConfig.defaultFlight;
     tailNo = _prefs.getString('tailNo') ?? AppConfig.defaultTail;
     crewName = _prefs.getString('crewName') ?? '';
@@ -58,6 +61,36 @@ class RequestStore extends ChangeNotifier {
 
   final SharedPreferences _prefs;
   final RequestRepository _repo;
+
+  /// 승무원 로그인 (스위치가 꺼져 있으면 null → 지금처럼 이름을 직접 입력)
+  CrewAuth? crewAuth;
+  bool get loggedIn => crewAuth?.loggedIn ?? false;
+  CrewProfile? get crewProfile => crewAuth?.profile;
+
+  /// 앱을 열 때: 저장된 로그인 이어서
+  Future<void> restoreLogin() async {
+    if (crewAuth == null) return;
+    await crewAuth!.restore();
+    _applyProfile();
+  }
+
+  Future<void> signIn(String id, String password) async {
+    await crewAuth!.signIn(id, password);
+    _applyProfile();
+  }
+
+  Future<void> signOut() async {
+    await crewAuth?.signOut();
+    _applyProfile();
+  }
+
+  /// 로그인한 승무원의 이름을 담당자·배치 현황 이름으로
+  void _applyProfile() {
+    final p = crewProfile;
+    crewName = p?.displayName ?? '';
+    _shareMe();
+    notifyListeners();
+  }
 
   // 설정
   late String flight; // 편명 (예: KE901)
@@ -163,6 +196,10 @@ class RequestStore extends ChangeNotifier {
   /// 앱이 다시 화면에 나타났을 때
   void resume() {
     if (!_started) return;
+    // 관리자가 명단의 이름을 바꿨을 수 있으니 다시 받아 옴
+    crewAuth?.refreshProfile().then((changed) {
+      if (changed) _applyProfile();
+    });
     _applyWakelock();
     if (connection != Connection.live) {
       connect();
@@ -460,6 +497,7 @@ class RequestStore extends ChangeNotifier {
   }
 
   Future<void> setCrewName(String v) async {
+    if (crewAuth != null) return; // 로그인 구성에서는 이름을 직접 바꿀 수 없음
     crewName = v.trim();
     await _prefs.setString('crewName', crewName);
     _shareMe();

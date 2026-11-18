@@ -54,3 +54,6 @@ app.*.map.json
 /tool/.test_accounts.json
 # 공용 패키지는 라이브러리라 lock 파일을 올리지 않음
 /packages/cabin_core/pubspec.lock
+# 승무원 시연 계정 아이디·비밀번호 (로컬 전용, 절대 올리지 않음)
+/CREW_ACCOUNTS.local.md
+/tool/.crew_accounts.json

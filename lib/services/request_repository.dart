@@ -6,9 +6,15 @@ enum ChangeType { insert, update, delete }
 
 /// Supabase 접근 (REST + Realtime). 화면 로직은 RequestStore 에 있습니다.
 class RequestRepository {
-  RequestRepository() : _db = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey);
+  // 승무원 로그인(v3.2)은 비밀번호 방식이라 PKCE 코드 보관이 필요 없다 → implicit
+  RequestRepository()
+      : _db = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey,
+            authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
 
   final SupabaseClient _db;
+
+  /// 같은 연결로 로그인하도록 (로그인하면 요청·실시간도 그 계정으로)
+  SupabaseClient get client => _db;
 
   /// 운항편(예: KE901-20261112)의 요청
   Future<List<CabinRequest>> list(String flightUid) async {

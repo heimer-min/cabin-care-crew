@@ -236,6 +236,29 @@ Future<void> main() async {
       await b.dispose();
     }
 
+    // 9-2) (v3.2) 승무원 로그인 명단 ------------------------------------------
+    final crewFile = File('tool/.crew_accounts.json');
+    if (crewFile.existsSync()) {
+      final pw = (jsonDecode(crewFile.readAsStringSync()) as Map)['crew01'] as String;
+      final crew = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey,
+          authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
+      final pax = await member('a');
+      try {
+        await crew.auth.signInWithPassword(email: 'crew01@crew.cabincare.test', password: pw);
+        final mine = await crew.from('crew_profiles').select();
+        check('승무원 crew01: 명단에서 자기 이름만 보임', mine.length == 1 && mine.first['crew_id'] == 'crew01', mine);
+        final paxSees = await pax.from('crew_profiles').select();
+        check('고객 회원은 승무원 명단에 없음(승무원 아님)', paxSees.isEmpty, paxSees);
+        final anonSees = await db.from('crew_profiles').select().then((r) => r.length).catchError((_) => 0);
+        check('비회원은 명단을 못 봄', anonSees == 0);
+      } finally {
+        await crew.dispose();
+        await pax.dispose();
+      }
+    } else {
+      print('ℹ️ tool/.crew_accounts.json 없음 → 승무원 명단 점검 건너뜀 (dart run tool/create_crew_accounts.dart)');
+    }
+
     // 10) 비행 종료 → 다시 시작하면 시작 시각이 새로 (승객 웹이 이전 요청을 숨기는 기준)
     final before = DateTime.parse(f['started_at'] as String);
     await db.rpc('end_flight', params: {'p_id': uid});
