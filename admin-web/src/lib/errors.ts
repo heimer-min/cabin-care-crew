@@ -15,6 +15,13 @@ const MESSAGES: Record<string, string> = {
   BAD_DATE: '날짜·시각을 확인해 주세요.',
   NO_FLIGHT: '운항편을 찾을 수 없습니다.',
   NO_SCHEDULE: '스케줄 정보가 없는 운항편입니다.',
+  CREW_UNAVAILABLE: '휴가·병가 중인 승무원은 배치할 수 없습니다.',
+  NOT_ASSIGNABLE: '종료·결항된 운항편에는 배치할 수 없습니다.',
+  BAD_ZONE: '구역은 1~99열, 시작 열이 끝 열보다 작거나 같아야 합니다.',
+  ALREADY_ASSIGNED: '이미 이 운항편에 배치된 승무원입니다.',
+  PURSER_ONLY: '비행 시작·종료는 사무장이 합니다.',
+  NO_ASSIGNMENT: '이 운항편에 배치되지 않은 승무원입니다.',
+  FLIGHT_CANCELLED: '결항된 운항편은 시작할 수 없습니다.',
 };
 
 /** Supabase 오류(또는 아무 오류)를 화면 문구로 */
@@ -23,6 +30,12 @@ export function errorText(e: unknown): string {
   const code = raw.trim();
   const overlap = code.match(/^TAIL_OVERLAP:(\S+)/);
   if (overlap) return `이 기체는 같은 시간에 다른 운항편(${overlap[1]})에 배정되어 있습니다.`;
+  const crewOverlap = code.match(/^CREW_OVERLAP:(\S+)/);
+  if (crewOverlap) return `이 승무원은 같은 시간에 다른 운항편(${crewOverlap[1]})에 배치되어 있습니다.`;
+  const zone = code.match(/^ZONE_OVERLAP:(\S+)/);
+  if (zone) return `담당 구역이 ${zone[1]} 승무원의 구역과 겹칩니다.`;
+  const busy = code.match(/^TAIL_BUSY:(\S+)/);
+  if (busy) return `이 기체는 지금 ${busy[1]} 운항 중입니다. 그 비행을 먼저 종료하세요.`;
   const noTail = code.match(/^NO_DEFAULT_TAIL:(\S+)/);
   if (noTail) return `${noTail[1]} 노선에 기본 기체가 없습니다. 노선에서 기본 기체를 정해 주세요.`;
   if (MESSAGES[code]) return MESSAGES[code];

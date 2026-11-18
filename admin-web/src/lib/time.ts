@@ -79,3 +79,13 @@ export function stampKst(iso: string): string {
 }
 
 export const won = (n: number | null | undefined) => (n == null ? '-' : `${n.toLocaleString('ko-KR')}원`);
+
+/** 그 주의 월요일 'YYYY-MM-DD' */
+export function mondayOf(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=일
+  return addDays(ymd, -((w + 6) % 7));
+}
+
+/** 두 시각 사이 분 */
+export const minutesBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60000);

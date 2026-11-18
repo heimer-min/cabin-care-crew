@@ -5,13 +5,15 @@ import { Button, useToast } from './ui';
 // UI_SPEC 6.1 왼쪽 메뉴 + 위쪽 막대
 const MENU = [
   { to: '/flights', label: '운항편' },
+  { to: '/crew/schedule', label: '승무원 배치' },
+  { to: '/crew', label: '승무원' },
   { to: '/routes', label: '노선·정기 스케줄' },
   { to: '/aircraft', label: '기체' },
   { to: '/audit', label: '변경 기록' },
 ];
-const LATER = ['대시보드', '승무원', '승무원 배치', '예매 현황'];
+const LATER = ['대시보드', '예매 현황'];
 const TITLES: Record<string, string> = {
-  '/flights': '운항편', '/routes': '노선·정기 스케줄', '/aircraft': '기체', '/audit': '변경 기록',
+  '/flights': '운항편', '/crew/schedule': '승무원 배치', '/crew': '승무원', '/routes': '노선·정기 스케줄', '/aircraft': '기체', '/audit': '변경 기록',
 };
 
 export function Layout() {
@@ -30,6 +32,7 @@ export function Layout() {
             <NavLink
               key={m.to}
               to={m.to}
+              end
               className={({ isActive }) =>
                 `relative rounded-lg px-4 py-2.5 text-sm font-bold transition ${isActive ? 'bg-white/12 text-white before:absolute before:top-2 before:bottom-2 before:left-0 before:w-[3px] before:rounded before:bg-gold' : 'text-white/70 hover:bg-white/8 hover:text-white'}`
               }

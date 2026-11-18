@@ -11,6 +11,8 @@ import { FlightsPage } from './pages/Flights';
 import { RoutesPage } from './pages/RoutesPage';
 import { AircraftPage } from './pages/Aircraft';
 import { AuditPage } from './pages/Audit';
+import { CrewPage } from './pages/Crew';
+import { CrewSchedulePage } from './pages/CrewSchedule';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: 1 } } });
 
@@ -30,6 +32,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/login" element={<Login />} />
               <Route element={<Protected />}>
                 <Route path="/flights" element={<FlightsPage />} />
+                <Route path="/crew" element={<CrewPage />} />
+                <Route path="/crew/schedule" element={<CrewSchedulePage />} />
                 <Route path="/routes" element={<RoutesPage />} />
                 <Route path="/aircraft" element={<AircraftPage />} />
                 <Route path="/audit" element={<AuditPage />} />

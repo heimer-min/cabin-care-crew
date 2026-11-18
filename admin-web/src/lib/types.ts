@@ -57,3 +57,33 @@ export interface AdminProfile {
   admin_id: string;
   display_name: string;
 }
+
+export type CrewRank = 'purser' | 'crew';
+export type CrewStatus = 'active' | 'leave' | 'sick';
+
+export interface CrewProfile {
+  user_id: string;
+  crew_id: string;
+  display_name: string;
+  rank: CrewRank;
+  status: CrewStatus;
+  qualified_models: string[];
+}
+
+export interface Assignment {
+  id: string;
+  flight_uid: string;
+  user_id: string;
+  is_purser: boolean;
+  zone_from: number | null;
+  zone_to: number | null;
+  flight: Flight;
+}
+
+export interface CrewWarning {
+  kind: 'connection' | 'daily' | 'monthly' | 'qualification' | 'leave' | 'no_purser';
+  crew_id: string | null;
+  display_name: string | null;
+  flight_uid: string | null;
+  detail: string;
+}

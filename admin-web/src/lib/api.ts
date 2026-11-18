@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
-import type { Aircraft, Airport, AuditRow, Flight, Route } from './types';
+import type { Aircraft, Airport, Assignment, AuditRow, CrewProfile, CrewWarning, Flight, Route } from './types';
 
 // 서버 읽기·쓰기. 쓰기는 운영 함수(admin_*) 또는 RLS가 운영 관리자만 허용하는 표 (supabase/migrations/20261119_ops_flights.sql)
 
@@ -57,13 +57,50 @@ export const useAudit = () =>
     queryFn: () => must<AuditRow[]>(supabase.from('audit_log').select('id, at, actor_label, action, target, detail').order('at', { ascending: false }).limit(200)),
   });
 
+export const useCrew = () =>
+  useQuery({
+    queryKey: ['crew'],
+    queryFn: () => must<CrewProfile[]>(supabase.from('crew_profiles').select('user_id, crew_id, display_name, rank, status, qualified_models').order('crew_id', { ascending: true })),
+  });
+
+/** 기간 안 운항편의 배치 (운항편 포함) */
+export const useAssignments = (from: string, to: string) =>
+  useQuery({
+    queryKey: ['assignments', from, to],
+    queryFn: () =>
+      must<Assignment[]>(
+        supabase.from('crew_assignments').select('id, flight_uid, user_id, is_purser, zone_from, zone_to, flight:flights!inner(*)')
+          .gte('flight.flight_date', from).lte('flight.flight_date', to) as unknown as PromiseLike<{ data: Assignment[] | null; error: unknown }>, // 운항편은 하나(多:1)라 객체로 옴
+      ),
+  });
+
+export const useWarnings = (from: string, to: string) =>
+  useQuery({
+    queryKey: ['warnings', from, to],
+    queryFn: () => must<CrewWarning[]>(supabase.rpc('admin_crew_warnings', { p_from: from, p_to: to })),
+  });
+
 /** 운영 함수 호출 + 관련 목록 새로고침 */
 export function useOps() {
   const qc = useQueryClient();
-  const refresh = () => Promise.all(['flights', 'flight-stats', 'audit', 'routes', 'aircraft'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all(['flights', 'flight-stats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const rpc = <T,>(fn: string, args: Record<string, unknown>) => must<T>(supabase.rpc(fn, args));
   const m = <A, R>(f: (a: A) => Promise<R>) => useMutation<R, Error, A>({ mutationFn: f, onSuccess: refresh });
+  const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>) => {
+    const rows = await must<unknown[]>(q);
+    if (rows.length === 0) throw new Error('ADMIN_ONLY'); // RLS가 막으면 0행
+  };
   return {
+    addAssignment: m((a: { flightUid: string; userId: string; zoneFrom: number | null; zoneTo: number | null }) =>
+      one(supabase.from('crew_assignments').insert({ flight_uid: a.flightUid, user_id: a.userId, zone_from: a.zoneFrom, zone_to: a.zoneTo }).select())),
+    setZone: m((a: { id: string; zoneFrom: number | null; zoneTo: number | null }) =>
+      one(supabase.from('crew_assignments').update({ zone_from: a.zoneFrom, zone_to: a.zoneTo }).eq('id', a.id).select())),
+    removeAssignment: m((id: string) => one(supabase.from('crew_assignments').delete().eq('id', id).select())),
+    setPurser: m((a: { flightUid: string; userId: string }) => rpc('admin_set_purser', { p_flight_uid: a.flightUid, p_user_id: a.userId })),
+    saveCrew: m((c: Omit<CrewProfile, 'crew_id'>) =>
+      one(supabase.from('crew_profiles').update({ display_name: c.display_name, rank: c.rank, status: c.status, qualified_models: c.qualified_models }).eq('user_id', c.user_id).select())),
+    startFlight: m((f: Flight) => rpc('start_flight', { p_flight_no: f.flight_no, p_flight_date: f.flight_date, p_tail_no: f.tail_no, p_replace: false })),
+    endFlight: m((id: string) => rpc('end_flight', { p_id: id })),
     generate: m((a: { from: string; to: string; flightNos: string[] | null }) =>
       rpc<number>('admin_generate_flights', { p_from: a.from, p_to: a.to, p_flight_nos: a.flightNos })),
     createFlight: m((a: { flightNo: string; date: string; origin: string; destination: string; depLocal: string; durationMin: number; tail: string; price: number }) =>

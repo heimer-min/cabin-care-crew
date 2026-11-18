@@ -6,6 +6,7 @@ import { TOTAL_SEATS, airportLabel, AIRPORTS } from '../lib/shared';
 import { addDays, dateLabel, daysBetween, delayMinutes, localDate, localTime, todayKst } from '../lib/time';
 import type { Flight, FlightStatus } from '../lib/types';
 import { Badge, Button, Card, Dialog, Empty, Field, inputClass, useConfirm, useToast } from '../components/ui';
+import { FlightCrewDialog } from '../components/FlightCrewDialog';
 
 // UI_SPEC 6.3 운항편
 
@@ -38,6 +39,7 @@ export function FlightsPage() {
   const [showTest, setShowTest] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [editing, setEditing] = useState<Flight | null>(null);
+  const [crewFor, setCrewFor] = useState<Flight | null>(null);
   const [dialog, setDialog] = useState<'generate' | 'temp' | null>(null);
 
   const flights = useFlights(from, to);
@@ -54,16 +56,20 @@ export function FlightsPage() {
     );
   }, [flights.data, search, status, showTest]);
 
-  async function act(f: Flight, kind: 'cancel' | 'restore' | 'delete') {
+  async function act(f: Flight, kind: 'cancel' | 'restore' | 'delete' | 'start' | 'end') {
     const booked = stats.data?.[f.id] ?? 0;
     const name = `${f.flight_no} ${dateLabel(f.flight_date)}`;
+    if (kind === 'start' && !(await confirm('비행 시작', `${name} 비행을 시작할까요?\n승객이 기내 서비스를 요청할 수 있게 됩니다.`, '비행 시작'))) return;
+    if (kind === 'end' && !(await confirm('비행 종료', `${name} 비행을 종료할까요?\n승객이 더 이상 요청을 보낼 수 없습니다.`, '비행 종료', true))) return;
     if (kind === 'cancel' && !(await confirm('결항 처리', `${name} 운항편을 결항 처리할까요?\n예약 ${booked}건은 그대로 남습니다.`, '결항 처리', true))) return;
     if (kind === 'delete' && !(await confirm('운항편 삭제', `${name} 운항편을 삭제할까요? 되돌릴 수 없습니다.`, '삭제', true))) return;
     try {
       if (kind === 'cancel') await ops.cancelFlight.mutateAsync(f.id);
       if (kind === 'restore') await ops.restoreFlight.mutateAsync(f.id);
       if (kind === 'delete') await ops.deleteFlight.mutateAsync(f.id);
-      toast({ cancel: '결항 처리했습니다.', restore: '결항을 취소했습니다.', delete: '삭제했습니다.' }[kind]);
+      if (kind === 'start') await ops.startFlight.mutateAsync(f);
+      if (kind === 'end') await ops.endFlight.mutateAsync(f.id);
+      toast({ cancel: '결항 처리했습니다.', restore: '결항을 취소했습니다.', delete: '삭제했습니다.', start: '비행을 시작했습니다.', end: '비행을 종료했습니다.' }[kind]);
     } catch (e) {
       toast(errorText(e), false);
     }
@@ -115,11 +121,14 @@ export function FlightsPage() {
             <details className="relative">
               <summary className="cursor-pointer list-none rounded-lg px-2 py-1 text-lg leading-none text-muted hover:bg-panel" aria-label="메뉴">⋯</summary>
               <div className="absolute right-0 z-10 mt-1 flex w-36 flex-col rounded-xl border border-line bg-white p-1 text-sm shadow-lg">
+                {f.status === 'scheduled' && <MenuItem onClick={() => act(f, 'start')}>비행 시작</MenuItem>}
+                {f.status === 'active' && <MenuItem danger onClick={() => act(f, 'end')}>비행 종료</MenuItem>}
+                {f.status !== 'cancelled' && <MenuItem onClick={() => setCrewFor(f)}>승무원 배치</MenuItem>}
                 {f.status === 'scheduled' && <MenuItem onClick={() => setEditing(f)}>수정</MenuItem>}
                 {f.status === 'scheduled' && <MenuItem danger onClick={() => act(f, 'cancel')}>결항 처리</MenuItem>}
                 {f.status === 'cancelled' && <MenuItem onClick={() => act(f, 'restore')}>결항 취소</MenuItem>}
                 {(f.status === 'scheduled' || f.status === 'cancelled') && booked === 0 && <MenuItem danger onClick={() => act(f, 'delete')}>삭제</MenuItem>}
-                {(f.status === 'active' || f.status === 'closed') && <span className="px-3 py-2 text-xs text-muted">운항 중·종료된 편은 바꿀 수 없습니다</span>}
+                {f.status === 'closed' && <span className="px-3 py-2 text-xs text-muted">종료된 편은 바꿀 수 없습니다</span>}
               </div>
             </details>
           );
@@ -186,6 +195,7 @@ export function FlightsPage() {
       <GenerateDialog open={dialog === 'generate'} onClose={() => setDialog(null)} />
       <TempFlightDialog open={dialog === 'temp'} onClose={() => setDialog(null)} />
       <EditFlightDialog flight={editing} onClose={() => setEditing(null)} />
+      {crewFor && <FlightCrewDialog flight={crewFor} onClose={() => setCrewFor(null)} />}
       {confirmNode}
     </div>
   );
