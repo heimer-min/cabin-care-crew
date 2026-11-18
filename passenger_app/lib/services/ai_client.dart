@@ -1,0 +1,84 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:cabin_core/cabin_core.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// AI 답 한 개 (젯슨 AI 서버 /v1/assist)
+class AiAnswer {
+  const AiAnswer({required this.reply, required this.lines, required this.needsCrew, this.seconds});
+  final String reply;
+  final List<RequestLine> lines; // 서버가 서비스 목록과 대조한 요청 후보 (없으면 질문에 대한 답)
+  final bool needsCrew; // 의료·응급 → 호출 버튼 안내
+  final double? seconds;
+
+  factory AiAnswer.fromJson(Map<String, dynamic> j) => AiAnswer(
+        reply: j['reply'] as String? ?? '',
+        lines: [
+          for (final e in (j['items'] as List? ?? const []))
+            RequestLine.fromJson(Map<String, dynamic>.from(e as Map)),
+        ],
+        needsCrew: j['needs_crew'] == true,
+        seconds: ((j['timing'] as Map?)?['seconds'] as num?)?.toDouble(),
+      );
+}
+
+enum AiError implements Exception { unavailable, tooMany, login, other }
+
+/// 젯슨 로컬 AI 서버 호출 (v3.3, 스위치 FEATURE_AI_CHAT) — docs/DESIGN_V33.md
+/// 서버 주소는 앱에 넣지 않고 Supabase app_config.ai_url에서 읽는다(터널 주소가 바뀌어도 다시 빌드 불필요).
+class AiClient {
+  AiClient(this._db);
+  final SupabaseClient _db;
+  String? _url;
+
+  /// 쓸 수 있는지: 주소가 있고 /health가 모델 준비됨을 알려야 true
+  Future<bool> available() async {
+    try {
+      final rows = await _db.from('app_config').select('value').eq('key', 'ai_url').limit(1);
+      final url = rows.isEmpty ? '' : (rows.first['value'] as String? ?? '').trim();
+      if (url.isEmpty) return false;
+      final res = await http.get(Uri.parse('$url/health')).timeout(const Duration(seconds: 6));
+      final ok = res.statusCode == 200 && (jsonDecode(res.body) as Map)['ok'] == true;
+      _url = ok ? url : null;
+      return ok;
+    } catch (_) {
+      _url = null;
+      return false;
+    }
+  }
+
+  /// 질문·요청 보내기. 항공편 정보는 서버가 내 예약으로 직접 조회(booking id만 보냄)
+  Future<AiAnswer> ask(String message, {required String lang, String? bookingId}) async {
+    final url = _url;
+    final token = _db.auth.currentSession?.accessToken;
+    if (url == null) throw AiError.unavailable;
+    if (token == null) throw AiError.login;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$url/v1/assist'),
+            headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+            body: jsonEncode({'message': message, 'lang': lang, 'booking_id': bookingId}),
+          )
+          .timeout(const Duration(seconds: 60));
+      switch (res.statusCode) {
+        case 200:
+          return AiAnswer.fromJson(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
+        case 401:
+          throw AiError.login;
+        case 429:
+          throw AiError.tooMany;
+        default:
+          throw AiError.unavailable;
+      }
+    } on AiError {
+      rethrow;
+    } on TimeoutException {
+      throw AiError.unavailable;
+    } catch (_) {
+      throw AiError.unavailable;
+    }
+  }
+}

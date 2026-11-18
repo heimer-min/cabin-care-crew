@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n.dart';
+import '../services/ai_client.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
+import 'ai_chat_screen.dart';
 
 const _maxLines = 10;
 
@@ -20,6 +22,25 @@ class ServiceScreen extends StatefulWidget {
 
 class _ServiceScreenState extends State<ServiceScreen> {
   final List<RequestLine> _cart = [];
+
+  /// AI 기내 도우미 (스위치 FEATURE_AI_CHAT). null = 확인 중, false = 쓸 수 없음
+  late final AiClient? _ai = Flags.aiChat ? AiClient(widget.repo.client) : null;
+  bool? _aiOk;
+
+  @override
+  void initState() {
+    super.initState();
+    _ai?.available().then((ok) {
+      if (mounted) setState(() => _aiOk = ok);
+    });
+  }
+
+  Future<void> _openAi() async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => AiChatScreen(repo: widget.repo, ai: _ai!, booking: widget.booking)),
+    );
+    if (sent == true && mounted) Navigator.of(context).pop(true);
+  }
 
   /// 서비스 하나를 고르는 시트. 고른 대로 그 서비스의 줄을 교체한다(다시 열면 담은 값이 채워짐)
   Future<void> _pick(ServiceCategory c) async {
@@ -59,11 +80,48 @@ class _ServiceScreenState extends State<ServiceScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (_ai != null) ...[_aiEntry(), const SizedBox(height: 14)],
             if (_cart.isNotEmpty) ...[_cartBox(), const SizedBox(height: 14)],
             _tiles(),
           ]),
         ),
       ]),
+    );
+  }
+
+  /// 💬 AI에게 말로 요청하기 (쓸 수 없으면 흐리게 + 안내, 나머지 화면은 그대로)
+  Widget _aiEntry() {
+    final ok = _aiOk == true;
+    return Opacity(
+      opacity: ok ? 1 : 0.55,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: ok ? _openAi : null,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.navy, width: 1.5)),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(L.t('aiEntry'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  const SizedBox(height: 3),
+                  Text(
+                    _aiOk == false ? L.t('aiOff') : L.t('aiEntrySub'),
+                    style: TextStyle(fontSize: 12, color: _aiOk == false ? const Color(0xFFB71C1C) : Colors.black54),
+                  ),
+                ]),
+              ),
+              if (_aiOk == null)
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              else
+                const Icon(Icons.chevron_right_rounded, color: Colors.black38),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 
@@ -79,7 +137,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
           FilledButton(
             onPressed: () async {
               final sent = await Navigator.of(context).push<bool>(
-                MaterialPageRoute(builder: (_) => _ReviewScreen(repo: widget.repo, booking: widget.booking, lines: _cart)),
+                MaterialPageRoute(builder: (_) => ReviewScreen(repo: widget.repo, booking: widget.booking, lines: _cart)),
               );
               if (sent == true && mounted) Navigator.of(context).pop(true);
             },
@@ -445,18 +503,18 @@ class _PickSheetState extends State<_PickSheet> {
   }
 }
 
-/// 요청 내용 확인 → 보내기
-class _ReviewScreen extends StatefulWidget {
-  const _ReviewScreen({required this.repo, required this.booking, required this.lines});
+/// 요청 내용 확인 → 보내기 (담기 화면과 AI 도우미의 요청 카드가 함께 씀)
+class ReviewScreen extends StatefulWidget {
+  const ReviewScreen({super.key, required this.repo, required this.booking, required this.lines});
   final PassengerRepository repo;
   final Booking booking;
   final List<RequestLine> lines;
 
   @override
-  State<_ReviewScreen> createState() => _ReviewScreenState();
+  State<ReviewScreen> createState() => _ReviewState();
 }
 
-class _ReviewScreenState extends State<_ReviewScreen> {
+class _ReviewState extends State<ReviewScreen> {
   final _note = TextEditingController();
   bool _busy = false;
 

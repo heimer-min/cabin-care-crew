@@ -8,6 +8,9 @@ class PassengerRepository {
   PassengerRepository(this._db);
   final SupabaseClient _db;
 
+  /// 같은 로그인으로 다른 서비스(AI 서버 등)를 부를 때
+  SupabaseClient get client => _db;
+
   /// 예약을 사거나 취소하면 1씩 늘어남 → 내 티켓 화면이 다시 불러온다
   final bookingsChanged = ValueNotifier<int>(0);
 

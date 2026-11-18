@@ -1,0 +1,228 @@
+import 'package:cabin_core/cabin_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../l10n.dart';
+import '../services/ai_client.dart';
+import '../services/passenger_repository.dart';
+import '../widgets/common.dart';
+import 'service_screen.dart';
+
+/// AI 기내 도우미 대화 (v3.3, 스위치 FEATURE_AI_CHAT) — UI_SPEC 4.6.5
+/// AI는 요청 '후보'만 보여 주고, 승객이 [이대로 요청하기]를 눌러야 기존 확인·보내기 화면으로 간다.
+class AiChatScreen extends StatefulWidget {
+  const AiChatScreen({super.key, required this.repo, required this.ai, required this.booking});
+  final PassengerRepository repo;
+  final AiClient ai;
+  final Booking booking;
+
+  @override
+  State<AiChatScreen> createState() => _AiChatScreenState();
+}
+
+class _Msg {
+  _Msg.user(this.text)
+      : mine = true,
+        answer = null,
+        error = false;
+  _Msg.ai(AiAnswer a)
+      : mine = false,
+        text = a.reply,
+        answer = a,
+        error = false;
+  _Msg.error(this.text)
+      : mine = false,
+        answer = null,
+        error = true;
+  final bool mine, error;
+  final String text;
+  final AiAnswer? answer;
+}
+
+class _AiChatScreenState extends State<AiChatScreen> {
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  final List<_Msg> _msgs = [];
+  bool _waiting = false;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send([String? preset]) async {
+    final text = (preset ?? _input.text).trim();
+    if (text.isEmpty || _waiting) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _msgs.add(_Msg.user(text));
+      _input.clear();
+      _waiting = true;
+    });
+    _toBottom();
+    _Msg reply;
+    try {
+      reply = _Msg.ai(await widget.ai.ask(text, lang: L.lang.value, bookingId: widget.booking.id));
+    } on AiError catch (e) {
+      reply = _Msg.error(L.t(switch (e) {
+        AiError.tooMany => 'aiTooMany',
+        AiError.login => 'aiLogin',
+        _ => 'aiDown',
+      }));
+    }
+    if (!mounted) return;
+    setState(() {
+      _msgs.add(reply);
+      _waiting = false;
+    });
+    _toBottom();
+  }
+
+  void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      });
+
+  Future<void> _request(List<RequestLine> lines) async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ReviewScreen(repo: widget.repo, booking: widget.booking, lines: lines)),
+    );
+    if (sent == true && mounted) Navigator.of(context).pop(true); // 서비스 화면 → 티켓 화면에서 '전달됨' 안내
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.booking;
+    return Scaffold(
+      appBar: statusBarCover(),
+      body: Column(children: [
+        HeroHeader(
+          leading: const BackButton(color: Colors.white),
+          title: L.t('aiTitle'),
+          subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
+          trailing: const LangButton(),
+        ),
+        Expanded(
+          child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(14, 14, 14, 10), children: [
+            _aiBubble(Text(L.t('aiHello'), style: const TextStyle(fontSize: 14, height: 1.5))),
+            if (_msgs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 6, top: 2, bottom: 6),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final k in ['aiEx1', 'aiEx2', 'aiEx3'])
+                    ActionChip(
+                      label: Text(L.t(k)),
+                      onPressed: () => _send(L.t(k)),
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: AppColors.line),
+                    ),
+                ]),
+              ),
+            for (final m in _msgs) m.mine ? _userBubble(m.text) : _answer(m),
+            if (_waiting)
+              _aiBubble(Row(mainAxisSize: MainAxisSize.min, children: [
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 10),
+                Text(L.t('aiThinking'), style: const TextStyle(color: Colors.black54)),
+              ])),
+          ]),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    maxLength: 500,
+                    minLines: 1,
+                    maxLines: 4,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _send(),
+                    decoration: InputDecoration(
+                      hintText: L.t('aiInput'),
+                      counterText: '',
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: AppColors.line)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: _waiting ? null : _send,
+                  icon: const Icon(Icons.send_rounded),
+                  style: IconButton.styleFrom(backgroundColor: AppColors.navy, minimumSize: const Size(46, 46)),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Text(L.t('aiNote'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black45)),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _userBubble(String text) => Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          margin: const EdgeInsets.only(left: 48, top: 6, bottom: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: const BoxDecoration(
+            color: AppColors.navy,
+            borderRadius: BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16), bottomLeft: Radius.circular(16), bottomRight: Radius.circular(4)),
+          ),
+          child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.45)),
+        ),
+      );
+
+  Widget _aiBubble(Widget child, {Color? color}) => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.only(right: 40, top: 6, bottom: 6),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          decoration: BoxDecoration(
+            color: color ?? Colors.white,
+            border: Border.all(color: AppColors.line),
+            borderRadius: const BorderRadius.only(topLeft: Radius.circular(4), topRight: Radius.circular(16), bottomLeft: Radius.circular(16), bottomRight: Radius.circular(16)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('✨ AI', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.gold, letterSpacing: 1)),
+            const SizedBox(height: 2),
+            child,
+          ]),
+        ),
+      );
+
+  Widget _answer(_Msg m) {
+    if (m.error) return _aiBubble(Text(m.text, style: const TextStyle(color: Colors.black54, fontSize: 13.5)), color: const Color(0xFFF2F4F7));
+    final a = m.answer!;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (a.reply.isNotEmpty) _aiBubble(Text(a.reply, style: const TextStyle(fontSize: 14, height: 1.5))),
+      if (a.needsCrew)
+        Container(
+          margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFFFFF1F0), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFD32F2F), width: 1.5)),
+          child: Text(L.t('aiEmergency'), style: const TextStyle(color: Color(0xFFB71C1C), fontWeight: FontWeight.w800, fontSize: 14)),
+        )
+      else if (a.lines.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: AppColors.blue, width: 1.5)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(L.t('aiRequest'), style: const TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w800, color: AppColors.blue)),
+            for (final l in a.lines) LineRow(line: l),
+            const SizedBox(height: 6),
+            FilledButton(onPressed: () => _request(a.lines), child: Text(L.t('aiSendThis'))),
+          ]),
+        ),
+    ]);
+  }
+}
