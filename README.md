@@ -32,7 +32,7 @@
 | 경로 | 내용 |
 |---|---|
 | `lib/`, `android/`, `ios/`, `pubspec.yaml` | 승무원 앱(Flutter). `pubspec.yaml`은 앱 이름, 버전, 사용하는 라이브러리를 적은 설정 파일입니다 |
-| `passenger_app/` | 고객 앱(Flutter, v3.0): 회원 가입·로그인, 항공편 찾기, 좌석 선택, 시연 결제, 내 티켓. 실행은 이 폴더에서 `flutter run` (웹으로 확인할 때 `flutter build web`) |
+| `passenger_app/` | 고객 앱(Flutter, v3.0): 회원 가입·로그인, 항공편 찾기, 좌석 선택, 시연 결제, 내 티켓, 티켓으로 기내 서비스 요청. 실행은 이 폴더에서 `flutter run` (시연 타입: `flutter run --dart-define-from-file=../config/types/typeB.json`, 웹으로 확인할 때 `flutter build web`) |
 | `packages/cabin_core/` | 승무원 앱과 고객 앱(v3.0)이 함께 쓰는 코드: 색·테마, 좌석 배치, 요청·운항편·예약 모델, 서비스 목록, Supabase 설정, 기능 스위치 |
 | `config/types/*.json` | 시연 타입별 기능 스위치 값 (`tool/use_type.dart`로 승객 웹 설정도 만듦) |
 | `passenger-web/index.html`, `app.js`, `style.css` | 승객 웹. 빌드 과정 없이 이 파일들을 그대로 올리면 됩니다 |
