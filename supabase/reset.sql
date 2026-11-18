@@ -4,6 +4,7 @@
 -- 구조가 크게 바뀌었는데 기존 데이터가 필요 없을 때(시연 준비 등) 사용.
 
 drop table if exists public.requests cascade;
+drop table if exists public.bookings cascade;
 drop table if exists public.flights  cascade;
 drop table if exists public.aircraft cascade;
 
@@ -13,3 +14,7 @@ drop function if exists public.requests_assign_flight();
 drop function if exists public.touch_updated_at();
 drop function if exists public.requests_fill_summary();
 drop function if exists public.valid_request_items(jsonb);
+drop function if exists public.book_ticket(text, text, text);
+drop function if exists public.cancel_ticket(uuid);
+drop function if exists public.taken_seats(text);
+drop function if exists public.valid_seat(text);
