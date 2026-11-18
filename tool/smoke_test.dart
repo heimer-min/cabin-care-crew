@@ -5,6 +5,7 @@
 //   → (v3.0) 회원 로그인 · 티켓 사기 · 좌석 중복 막힘 · 남의 예약 안 보임 · 취소 · 티켓으로 요청(좌석 강제)
 //   → (v4) 운영 관리자: 권한 · 정기 스케줄로 만들기 · 임시편 · 지연 · 기체 겹침 · 결항(판매·시작 막힘) · 변경 기록 · 삭제
 //   → (v4 2단계) 승무원 배치: 승무원은 배치 불가 · 구역 겹침 막기 · 내 배치 · 사무장만 시작 · 경고 · 변경 기록
+//   → (v4 3단계) 결항 예약 변경·취소 · 처리 대기 · 예매 현황 요약 · 명단 열람 기록
 // 를 확인하고, 만든 요청은 지운다. (운항편 행은 anon 권한으로 지울 수 없어 closed 로 남는다)
 // 티켓 점검에는 회원 두 명이 필요하다. 처음 실행하면 tool/.test_accounts.json(저장소 제외)에
 // 무작위 비밀번호로 테스트 회원을 만들어 두고 다음부터 그 계정으로 로그인한다.
@@ -218,7 +219,8 @@ Future<void> main() async {
         'items': [{'category': 'drink', 'category_label': '음료 및 다과', 'item': '생수', 'quantity': 1}],
       }).select().single();
       created.add(viaTicket['id']);
-      check('티켓으로 요청: 좌석·운항편·이름이 예약 값으로', viaTicket['seat'] == seat2 && viaTicket['flight_uid'] == uid && viaTicket['tail_no'] == tail && viaTicket['passenger_name'] == '스모크 A', viaTicket);
+      check('티켓으로 요청: 좌석·운항편은 예약 값으로, 탑승객 이름은 요청에 복사하지 않음(v4 3단계)',
+          viaTicket['seat'] == seat2 && viaTicket['flight_uid'] == uid && viaTicket['tail_no'] == tail && viaTicket['passenger_name'] == null, viaTicket);
       try {
         final r = await b.from('requests').insert({
           'booking_id': t2['id'], 'seat': '1A', 'category': 'drink', 'category_label': '음료', 'item': '물', 'quantity': 1,
@@ -390,6 +392,62 @@ Future<void> main() async {
         await ops.dispose();
         await c1.dispose();
         await c2.dispose();
+      }
+    }
+
+    // 9-5) (v4 3단계) 결항 예약 변경·취소, 예매 현황·명단 열람 기록 (점검용 편 ZZ801만) ---------------------
+    if (adminFile.existsSync()) {
+      final apw = (jsonDecode(adminFile.readAsStringSync()) as Map)['admin01'] as String;
+      final ops = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabaseKey,
+          authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
+      final pax = await member('a');
+      String ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final d1 = ymd(now.add(const Duration(days: 5))), d2 = ymd(now.add(const Duration(days: 6)));
+      final f1 = 'ZZ801-${d1.replaceAll('-', '')}', f2 = 'ZZ801-${d2.replaceAll('-', '')}';
+      String? bookingId;
+      Future<String> err(Future<Object?> Function() f) async {
+        try {
+          await f();
+          return '(오류 없음)';
+        } on PostgrestException catch (e) {
+          return e.message;
+        }
+      }
+
+      try {
+        await ops.auth.signInWithPassword(email: 'admin01@ops.cabincare.test', password: apw);
+        await ops.rpc('admin_generate_flights', params: {'p_from': d1, 'p_to': d2, 'p_flight_nos': ['ZZ801']});
+        await err(() => ops.rpc('admin_restore_flight', params: {'p_id': f1})); // 전에 실패해 결항으로 남은 것
+        final taken1 = (await db.rpc('taken_seats', params: {'p_flight_uid': f1}) as List).map((e) => '$e').toList();
+        final taken2 = (await db.rpc('taken_seats', params: {'p_flight_uid': f2}) as List).map((e) => '$e').toList();
+        final s1 = freeSeat2(taken1), s2 = freeSeat2(taken2);
+        final bk = await pax.rpc('book_ticket', params: {'p_flight_uid': f1, 'p_seat': s1, 'p_name': '스모크 결항'});
+        bookingId = bk['id'] as String;
+        check('결항 전에는 변경 불가 (NOT_REBOOKABLE)',
+            (await err(() => pax.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': f2, 'p_seat': s2}))).contains('NOT_REBOOKABLE'));
+        await ops.rpc('admin_cancel_flight', params: {'p_id': f1});
+        final pending = await ops.rpc('admin_cancelled_pending') as List;
+        check('결항편 처리 대기에 보임', pending.any((e) => e['flight_uid'] == f1 && (e['pending'] as int) >= 1), pending);
+        final moved = await pax.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': f2, 'p_seat': s2});
+        check('결항 예약 → 다음 날 같은 노선으로 변경 (예약번호 그대로)',
+            moved['flight_uid'] == f2 && moved['seat'] == s2 && moved['rebooked_from'] == f1 && moved['pnr'] == bk['pnr'], moved);
+        final sum = (await ops.rpc('admin_booking_summary', params: {'p_flight_uid': f2}) as List).first;
+        check('예매 현황 요약: 변경해 온 예약 수', (sum['rebooked_in'] as int) >= 1, sum);
+        check('고객 회원은 탑승객 명단 못 봄',
+            (await err(() => pax.rpc('admin_passenger_list', params: {'p_flight_uid': f1}))).contains('ADMIN_ONLY'));
+        final list = await ops.rpc('admin_passenger_list', params: {'p_flight_uid': f1}) as List;
+        check('결항편 명단에 "변경됨 → 새 편"', list.any((e) => e['status'] == 'rebooked' && e['rebooked_to'] == f2), list);
+        final views = await ops.from('audit_log').select('action').eq('target', f1).eq('action', 'bookings.view');
+        check('명단 열람이 변경 기록에 남음', views.isNotEmpty);
+        await pax.rpc('cancel_ticket', params: {'p_id': bookingId});
+        bookingId = null;
+      } catch (e) {
+        check('결항 예약 점검 중 오류', false, e);
+      } finally {
+        if (bookingId != null) await err(() => pax.rpc('cancel_ticket', params: {'p_id': bookingId}));
+        await err(() => ops.rpc('admin_restore_flight', params: {'p_id': f1}));
+        await ops.dispose();
+        await pax.dispose();
       }
     }
 
