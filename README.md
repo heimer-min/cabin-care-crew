@@ -46,12 +46,12 @@
 | `lib/`, `android/`, `ios/`, `pubspec.yaml` | 승무원 앱(Flutter, 갤럭시·아이폰) |
 | `passenger_app/` | 고객 앱(Flutter): 회원, 항공편 찾기, 좌석, 시연 결제, 내 티켓, 기내 서비스 요청, 홀로 티켓, AI 도우미 |
 | `packages/cabin_core/` | 두 앱이 함께 쓰는 코드: 색·테마, 좌석 배치, 모델, 서비스·기내식·공항 목록, Supabase 설정, 기능 스위치 |
+| `admin-web/` | 항공사 운영 페이지(React + TypeScript, Vite): 운항편 편성·노선·기체·변경 기록. `src/shared/`는 공용 패키지에서 내보낸 JSON(손으로 고치지 않음) |
 | `passenger-web/` | 승객 웹(빌드 없이 올리는 HTML·JS·CSS). `index.html`·`app.js`·`style.css`·`i18n.js`(7개 언어)·`api.js`(서버)·`config.js`(서버 주소)·`flags.js`(기능 스위치, 자동 생성)·`crew.html`(승무원 웹 보드)·`qr.html`(좌석 QR 인쇄) |
 | `config/types/*.json` | 시연 타입(기본·A·B·C·D)별 기능 스위치 값 |
 | **서버** | |
 | `supabase/schema.sql` | 데이터베이스의 최종 모습(테이블·트리거·함수·권한·실시간). 새 프로젝트에 한 번에 실행 |
 | `supabase/migrations/` | 이미 쓰던 데이터베이스를 데이터를 지우지 않고 바꾸는 SQL(날짜 순서대로) |
-| `supabase/seed_schedule.sql` | 시연용 운항 스케줄(오늘부터 14일). 날짜가 지나면 다시 실행 |
 | `supabase/reset.sql` | 데이터베이스를 통째로 지우는 SQL(구조를 새로 만들 때만) |
 | `supabase/optional/` | 최종 시연 구성이 정해졌을 때만 실행하는 SQL |
 | `ai-server/` | 젯슨 AI 서버(Python): `assistant.py`(지시문·출력 검증), `app.py`(API), `bench.py`(모델 비교), `test_api.py`(점검), `deploy.sh`·`start_tunnel.sh`·`publish_url.py`(배포·터널·주소 등록), [`JETSON_SETUP.md`](ai-server/JETSON_SETUP.md) |
@@ -59,6 +59,8 @@
 | `tool/smoke_test.dart` | 실제 서버 규칙 점검(요청·여러 물품·티켓·좌석 중복·남의 예약·승무원 명단 등) |
 | `tool/use_type.dart` | 시연 타입 전환(승객 웹 `flags.js` 생성 + 검사) |
 | `tool/create_crew_accounts.dart` | 승무원 시연 계정 crew01~crew05 만들기 |
+| `tool/create_admin_account.dart` | 운영 관리자 시연 계정 admin01 만들기 |
+| `tool/export_shared.dart` | 공용 패키지의 좌석 배치·공항·Supabase 공개 설정을 운영 페이지용 JSON으로 (`test/shared_export_test.dart`가 어긋나면 알려 줌) |
 | `tool/export_catalog.dart` | 앱의 서비스·기내식 목록을 AI 서버용 `ai-server/catalog.json`으로 |
 | `tool/make_icons.py` | 승무원 앱·고객 앱 아이콘 생성(Pillow) |
 | `test/`, `passenger_app/test/` | 자동 테스트(`flutter test`) |
@@ -94,7 +96,7 @@ cd ~/cabin-care-crew
 
 1. **프로젝트 만들기**: https://supabase.com 에서 New project(지역 Northeast Asia (Seoul)).
 2. **구조 만들기**: 왼쪽 **SQL Editor → New query**에 `supabase/schema.sql` 전체를 붙여 넣고 **Run**. "RLS를 켤까요" 같은 경고가 뜨면 **Run and enable RLS**를 눌러도 됩니다(이미 켜져 있음).
-3. **운항 스케줄 넣기**: 같은 방법으로 `supabase/seed_schedule.sql` 실행. 오늘부터 14일 동안의 시연 노선이 들어갑니다.
+3. **운영 관리자·노선**: `dart run tool/create_admin_account.dart`로 admin01을 만든 뒤 SQL Editor에서 `supabase/migrations/20261119_ops_flights.sql`을 실행합니다(명단에 넣고 시연 노선 7개를 넣음 — 노선의 기본 기체가 있어야 들어가므로, 새 프로젝트면 운영 페이지 `기체`에서 기체를 먼저 추가하고 `노선`을 만듭니다). 그다음 운영 페이지(6.5장) `운항편 → 정기 스케줄로 만들기`로 운항편을 만듭니다.
 4. **이메일 인증 끄기**: Authentication → Sign In / Providers → Email에서 **Confirm email**을 끕니다. 켜 두면 가입마다 인증 메일이 필요해 시연과 점검이 막힙니다.
 5. **키 넣기**: Project Settings → API Keys에서 Project URL과 `sb_publishable_…` 공개 키를 복사해 `passenger-web/config.js`와 `packages/cabin_core/lib/config.dart`에 넣습니다. `service_role`·`secret` 키는 모든 권한을 가진 키라 절대 코드에 넣지 않습니다.
 6. **점검 + 테스트 회원**: `dart run tool/smoke_test.dart` (처음 실행할 때 테스트 회원이 만들어짐). 끝에 `모두 통과`가 나오면 서버 규칙이 제대로 들어간 것입니다.
@@ -104,7 +106,7 @@ cd ~/cabin-care-crew
 
 **이미 쓰던 데이터베이스를 바꿀 때**는 `schema.sql`이 아니라 `supabase/migrations/`의 파일을 날짜 순서대로 실행합니다. `schema.sql`은 "없으면 만든다" 방식이라 이미 있는 테이블에 새 칸을 넣어 주지 않습니다. 남길 데이터가 없을 때만 `reset.sql`로 모두 지운 뒤 `schema.sql`을 실행해도 됩니다(되돌릴 수 없음).
 
-무료 플랜은 7일 동안 아무도 쓰지 않으면 일시 정지됩니다. 오랜만에 쓰거나 시연을 앞두고 있다면 대시보드에서 확인하고, 정지되어 있으면 **Restore**를 누릅니다. 스케줄도 날짜가 지났으면 `seed_schedule.sql`을 다시 실행합니다.
+무료 플랜은 7일 동안 아무도 쓰지 않으면 일시 정지됩니다. 오랜만에 쓰거나 시연을 앞두고 있다면 대시보드에서 확인하고, 정지되어 있으면 **Restore**를 누릅니다. 운항편이 모자라면 운영 페이지에서 `정기 스케줄로 만들기`를 합니다.
 
 ## 2. 승객 웹 (좌석 QR)
 
@@ -242,6 +244,26 @@ flutter run --dart-define-from-file=../config/types/typeD.json
 
 AI는 요청 "후보"만 만들고, 실제 요청은 승객이 확인 버튼을 눌러야 갑니다. 젯슨이 꺼져 있으면 AI 버튼만 "현재 이용할 수 없습니다"로 바뀌고 나머지는 그대로 동작합니다.
 
+## 6.5 항공사 운영 페이지 (v4, `admin-web/`)
+
+운영 관리자가 PC에서 운항편을 편성하는 웹입니다(화면: UI_SPEC 6장, 설계: [DESIGN_V4](docs/DESIGN_V4.md)). 지금은 1단계(운항편·노선·기체·변경 기록)까지이고, 승무원 배치·예매 현황은 다음 단계입니다.
+
+처음 한 번 (Mac 터미널, `admin-web` 폴더):
+
+```bash
+npm install
+```
+
+실행 (같은 폴더) → 브라우저에서 `http://localhost:5180`, 아이디 `admin01`(비밀번호는 `ADMIN_ACCOUNTS.local.md`):
+
+```bash
+npm run dev
+```
+
+- 테스트·타입 검사: `npm test` / `npm run typecheck`, 배포용 빌드: `npm run build` → `dist/`를 Netlify에 올림(`public/_redirects`가 주소 새로고침을 처리)
+- 공용 패키지의 좌석 배치·공항을 바꾸면 프로젝트 폴더에서 `dart run tool/export_shared.dart`
+- 좌석 QR 버튼은 `VITE_PASSENGER_WEB_URL`(기본 `http://localhost:5173`)의 `qr.html`을 엽니다
+
 ## 7. 점검과 테스트
 
 | 무엇을 | 명령 (프로젝트 폴더) | 기대 결과 |
@@ -249,7 +271,8 @@ AI는 요청 "후보"만 만들고, 실제 요청은 승객이 확인 버튼을 
 | 승무원 앱·공용 코드 | `flutter analyze` / `flutter test` | 오류 없음 / 모두 통과 |
 | 고객 앱 | `cd passenger_app && flutter analyze && flutter test` | 오류 없음 / 모두 통과 |
 | 특정 타입으로 빌드한 값 | `flutter test --dart-define-from-file=config/types/typeC.json test/feature_flags_test.dart` | 통과 |
-| 실제 서버 규칙 | `dart run tool/smoke_test.dart` | `모두 통과` (테스트 기체 `HLTEST`·편명 `ZZ901`/`ZZ801`만 사용, 만든 요청은 지움) |
+| 운영 페이지 | `cd admin-web && npm test && npm run typecheck` | 모두 통과 / 오류 없음 |
+| 실제 서버 규칙 | `dart run tool/smoke_test.dart` | `모두 통과` (테스트 기체 `HLTEST`·편명 `ZZ…`만 사용, 만든 요청·임시편은 지움. 운영 관리자 점검은 `tool/.admin_accounts.json`이 있을 때) |
 | AI 서버 | `python3 ai-server/test_api.py` | `모두 통과` (같은 회원으로 1분 안에 두 번 돌리면 횟수 제한에 걸림) |
 | AI 모델 정답률 | [JETSON_SETUP 6장](ai-server/JETSON_SETUP.md) | 12/12 |
 
