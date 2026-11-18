@@ -1,0 +1,193 @@
+import 'dart:math' as math;
+
+import 'package:cabin_core/cabin_core.dart';
+import 'package:flutter/material.dart';
+
+import '../l10n.dart';
+import 'boarding_pass.dart';
+import 'common.dart';
+
+/// 홀로 티켓 (v3.1, 스위치 FEATURE_HOLO_TICKET) — UI_SPEC 4.6.4
+/// 일반 탑승권(BoardingPass) 위에 빛 층(무지개 막·호일 결·빛 반사)을 얹고,
+/// 손가락으로 끈 방향에 따라 카드를 기울이고 빛을 움직인다. (폰 기울기 센서는 쓰지 않음)
+class HoloTicket extends StatefulWidget {
+  const HoloTicket({super.key, required this.booking, @visibleForTesting this.debugTilt});
+  final Booking booking;
+
+  /// 테스트에서 특정 기울기의 모양을 보려고 고정 (-1~1, 끈 방향과 같은 부호)
+  final Offset? debugTilt;
+
+  @override
+  State<HoloTicket> createState() => _HoloTicketState();
+}
+
+class _HoloTicketState extends State<HoloTicket> with SingleTickerProviderStateMixin {
+  static const _maxCardTilt = 12 * math.pi / 180; // 카드가 기울어지는 최대 각도
+
+  /// 끈 정도 (-1~1): 손가락이 처음 누른 곳에서 움직인 거리 ÷ 카드 폭(높이)의 절반. 왼쪽·위로 끌면 음수
+  Offset _drag = Offset.zero;
+  Offset _start = Offset.zero;
+  Offset _dragFrom = Offset.zero;
+  late final AnimationController _release = AnimationController(vsync: this, duration: const Duration(milliseconds: 400))
+    ..addListener(() => setState(() => _drag = Offset.lerp(_dragFrom, Offset.zero, Curves.easeOutBack.transform(_release.value))!));
+
+  @override
+  void dispose() {
+    _release.dispose();
+    super.dispose();
+  }
+
+  bool get _still => MediaQuery.of(context).disableAnimations; // 애니메이션 줄이기
+
+  void _onStart(Offset local) {
+    _release.stop();
+    _start = local - _toPixels(_drag); // 되돌아가는 중에 다시 잡아도 튀지 않게
+  }
+
+  void _onMove(Offset local) {
+    if (_still) return;
+    final half = _half;
+    final d = local - _start;
+    setState(() => _drag = Offset((d.dx / half.width).clamp(-1.0, 1.0), (d.dy / half.height).clamp(-1.0, 1.0)));
+  }
+
+  void _onEnd() {
+    _dragFrom = _drag;
+    _release.forward(from: 0);
+  }
+
+  Size get _half {
+    final s = context.size ?? const Size(340, 300);
+    return Size(math.max(s.width / 2, 1), math.max(s.height / 2, 1));
+  }
+
+  Offset _toPixels(Offset t) => Offset(t.dx * _half.width, t.dy * _half.height);
+
+  /// 끈 방향의 반대쪽 가장자리가 들리도록 회전 (UI_SPEC 4.6.4)
+  /// - 오른쪽→왼쪽(t.dx < 0): 오른쪽이 들림 = rotateY(+)
+  /// - 아래→위(t.dy < 0): 아래쪽이 들림 = rotateX(−)
+  /// (원근 setEntry(3, 2, +)에서는 z가 음수일수록 가깝게 = 들려 보임)
+  static Matrix4 tiltMatrix(Offset t) => Matrix4.identity()
+    ..setEntry(3, 2, 0.0012) // 원근감
+    ..rotateX(t.dy * _maxCardTilt)
+    ..rotateY(-t.dx * _maxCardTilt);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.debugTilt ?? (_still ? Offset.zero : _drag);
+    final live = TicketState.of(widget.booking).upcoming; // 취소·지난 여행은 빛을 약하게
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GestureDetector(
+        onPanStart: (d) => _onStart(d.localPosition),
+        onPanUpdate: (d) => _onMove(d.localPosition),
+        onPanEnd: (_) => _onEnd(),
+        onPanCancel: _onEnd,
+        child: Transform(
+          alignment: Alignment.center,
+          transform: tiltMatrix(t),
+          child: DecoratedBox(
+            // 그림자는 끈 쪽으로(들린 가장자리의 반대)
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: [BoxShadow(color: const Color(0x44102B48), blurRadius: 22, offset: Offset(t.dx * 12, 10 + t.dy * 6))],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Stack(children: [
+                BoardingPass(booking: widget.booking, shadow: false),
+                Positioned.fill(child: IgnorePointer(child: _HoloLayers(tilt: t, live: live))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(L.t('holoHint'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.black45)),
+    ]);
+  }
+}
+
+/// 빛 층: 무지개 막(color+screen) · 호일 결(가는 사선) · 빛 반사(들린 쪽, screen)
+class _HoloLayers extends StatelessWidget {
+  const _HoloLayers({required this.tilt, required this.live});
+  final Offset tilt;
+  final bool live;
+
+  static const _rainbow = [
+    Color(0xFFFF8FD8), // 분홍
+    Color(0xFFFFE78A), // 노랑
+    Color(0xFF8FFFD2), // 민트
+    Color(0xFF8FD3FF), // 하늘
+    Color(0xFFC59BFF), // 보라
+    Color(0xFFFF8FD8),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tilt;
+    // 기울기에 따라 무지개 띠가 미끄러지도록 시작·끝 지점을 옮긴다 (mirror로 반복)
+    final shift = Offset(t.dx * 1.6, t.dy * 1.6);
+    return Opacity(
+      opacity: live ? 1 : 0.4,
+      child: Stack(children: [
+        // 무지개 막 ①: 카드의 밝기는 그대로 두고 색조만 무지개로 (남색 위에서도 색이 보이게)
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              backgroundBlendMode: BlendMode.color,
+              gradient: LinearGradient(
+                begin: Alignment(-1.2 - shift.dx, -1.0 - shift.dy),
+                end: Alignment(0.6 - shift.dx, 0.8 - shift.dy),
+                colors: [for (final c in _rainbow) c.withValues(alpha: 0.42)],
+                tileMode: TileMode.mirror,
+              ),
+            ),
+          ),
+        ),
+        // 무지개 막 ②: 같은 띠를 살짝 밝게 얹어 반짝임
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              backgroundBlendMode: BlendMode.screen,
+              gradient: LinearGradient(
+                begin: Alignment(-1.2 - shift.dx, -1.0 - shift.dy),
+                end: Alignment(0.6 - shift.dx, 0.8 - shift.dy),
+                colors: [for (final c in _rainbow) c.withValues(alpha: 0.16)],
+                tileMode: TileMode.mirror,
+              ),
+            ),
+          ),
+        ),
+        // 호일 결: 아주 가는 흰 사선이 반복, 기울이면 살짝 이동
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              backgroundBlendMode: BlendMode.softLight,
+              gradient: LinearGradient(
+                begin: Alignment(-1 + t.dx * 0.08, -1 + t.dy * 0.08),
+                end: Alignment(-0.975 + t.dx * 0.08, -0.955 + t.dy * 0.08),
+                colors: const [Color(0x00FFFFFF), Color(0x40FFFFFF), Color(0x00FFFFFF)],
+                tileMode: TileMode.repeated,
+              ),
+            ),
+          ),
+        ),
+        // 빛 반사: 들린 쪽에 흰 하이라이트 (끈 방향의 반대)
+        if (live)
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                backgroundBlendMode: BlendMode.screen,
+                gradient: RadialGradient(
+                  center: Alignment(-t.dx * 1.1, -t.dy * 1.1),
+                  radius: 0.9,
+                  colors: const [Color(0x66FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)],
+                  stops: const [0, 0.45, 1],
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}

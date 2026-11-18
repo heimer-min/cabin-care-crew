@@ -1,9 +1,12 @@
 import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n.dart';
 import '../services/passenger_repository.dart';
+import '../widgets/boarding_pass.dart';
 import '../widgets/common.dart';
+import '../widgets/holo_ticket.dart';
 import 'service_screen.dart';
 
 /// 티켓 상세 — 탑승권 카드, 기내 서비스 요청·내 요청(실시간), 예약 취소 (UI_SPEC 4.6.2)
@@ -134,13 +137,15 @@ class _TicketScreenState extends State<TicketScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.dark, // 밝은 배경 위 상태 표시줄 아이콘은 어둡게
         actions: const [Padding(padding: EdgeInsets.only(right: 12), child: _DarkLang())],
       ),
       body: b == null
           ? Center(child: _failed ? Text(L.t('loadFail')) : const CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
               if (widget.justIssued) _issuedBanner(b),
-              _boardingPass(b),
+              // 탑승권 카드: 스위치가 켜져 있으면 기울이면 빛나는 홀로 티켓으로 교체 (UI_SPEC 4.6.4)
+              if (Flags.holoTicket) HoloTicket(booking: b) else BoardingPass(booking: b),
               const SizedBox(height: 18),
               _service(b),
               if (TicketState.of(b) == TicketState.scheduled) ...[
@@ -170,46 +175,6 @@ class _TicketScreenState extends State<TicketScreen> {
         ]),
       );
 
-  /// 탑승권 카드 (홀로 티켓(v3.1)은 이 자리를 스위치로 바꾼다)
-  Widget _boardingPass(Booking b) {
-    final f = b.flight!;
-    final st = TicketState.of(b);
-    Widget cell(String k, String v) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(k, style: const TextStyle(color: Color(0xFFC9D8E6), fontSize: 11, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 2),
-            Text(v, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
-          ]),
-        );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.navyDark, AppColors.navyLight], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: const [BoxShadow(color: Color(0x33102B48), blurRadius: 18, offset: Offset(0, 8))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Text.rich(TextSpan(children: [
-            TextSpan(text: 'CABIN CARE '),
-            TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
-          ]), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12)),
-          const SizedBox(width: 8),
-          Text(L.t('boardingPass'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, letterSpacing: 1.4, fontSize: 10)),
-          const Spacer(),
-          StateBadge(st),
-        ]),
-        const SizedBox(height: 18),
-        RouteLine(flight: f, onDark: true, size: 34),
-        const SizedBox(height: 18),
-        const Divider(color: Colors.white24, height: 1),
-        const SizedBox(height: 14),
-        Row(children: [cell(L.t('flightNo'), f.flightNo), cell(L.t('dateLabel'), L.date(f.flightDate)), cell(L.t('seat'), b.seat)]),
-        const SizedBox(height: 12),
-        Row(children: [cell(L.t('passenger'), b.passengerName), cell(L.t('pnr'), b.pnr)]),
-      ]),
-    );
-  }
 
   /// 기내 서비스 요청: 운항 중일 때만 (요청 화면은 C단계)
   Widget _service(Booking b) {
