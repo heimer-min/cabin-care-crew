@@ -50,6 +50,7 @@
 | `docs/` | 명세서, 개발 기록, 앱 아이콘 원본 |
 | `tool/make_icons.py` | 앱 아이콘과 알림 아이콘을 만드는 파이썬 스크립트(Pillow 필요) |
 | `tool/smoke_test.dart` | 서버 점검 스크립트. `dart run tool/smoke_test.dart` — 테스트 기체 `HLTEST`·편명 `ZZ901`로 비행 시작 → 요청·여러 물품 요약·잘못된 품목 거절·상태 변경·실시간·다시 시작 시각, 테스트 회원으로 티켓 사기·좌석 중복·남의 예약·취소·티켓 요청을 확인하고 테스트 요청을 지움. 테스트 회원 비밀번호는 `tool/.test_accounts.json`(저장소 제외) |
+| `ai-server/` | 젯슨 로컬 AI(v3.3): `assistant.py`(프롬프트·출력 검증), `app.py`(API 서버), `bench.py`(모델 비교), `test_api.py`(서버 점검), `deploy.sh`(Mac에서 젯슨으로 배포), `publish_url.py`(터널 주소가 바뀌면 Supabase `app_config.ai_url`에 등록), `catalog.json`(`dart run tool/export_catalog.dart`로 앱 목록에서 생성) |
 | `tool/use_type.dart` | 시연 타입 전환 (`dart run tool/use_type.dart typeC`) |
 | `tool/create_crew_accounts.dart` | 승무원 시연 계정 crew01~crew05 만들기(v3.2). 아이디·비밀번호는 저장소에 올리지 않는 `CREW_ACCOUNTS.local.md`에 적힘 |
 | `supabase/optional/` | 최종 시연 구성이 정해졌을 때만 실행하는 SQL (예: 요청 처리를 승무원 계정만 하도록) |
