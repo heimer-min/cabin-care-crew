@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
+import '../widgets/expand_route.dart';
 import 'seat_screen.dart';
 
 /// 항공편 찾기 — 출발·도착 공항 + 날짜 칩, 바꾸는 즉시 목록 (UI_SPEC 4.6.2)
@@ -160,12 +161,12 @@ class _SearchScreenState extends State<SearchScreen> {
     final dur = f.depTime != null && f.arrTime != null ? L.duration(f.arrTime!.difference(f.depTime!)) : '';
     return Opacity(
       opacity: ok ? 1 : 0.5,
-      child: Material(
+      child: Builder(builder: (c) => Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: ok ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SeatScreen(repo: widget.repo, flight: f))) : null,
+          onTap: ok ? () => pushExpand<void>(c, SeatScreen(repo: widget.repo, flight: f), radius: 16) : null,
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.line)),
@@ -185,7 +186,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ]),
           ),
         ),
-      ),
+      )),
     );
   }
 }

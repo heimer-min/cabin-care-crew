@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../l10n.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
+import '../widgets/expand_route.dart';
 import 'checkout_screen.dart';
 
 /// 좌석 선택 — 공용 좌석 배치(demoCabin), 팔린 좌석은 회색 (UI_SPEC 4.6.2)
@@ -78,12 +79,13 @@ class _SeatScreenState extends State<SeatScreen> {
             ),
             SizedBox(
               width: 120,
-              child: FilledButton(
-                onPressed: _seat == null
-                    ? null
-                    : () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => CheckoutScreen(repo: widget.repo, flight: f, seat: _seat!))),
-                child: Text(L.t('next')),
+              child: Builder(
+                builder: (c) => FilledButton(
+                  onPressed: _seat == null
+                      ? null
+                      : () => pushExpand<void>(c, CheckoutScreen(repo: widget.repo, flight: f, seat: _seat!), fromColor: AppColors.navy),
+                  child: Text(L.t('next')),
+                ),
               ),
             ),
           ]),

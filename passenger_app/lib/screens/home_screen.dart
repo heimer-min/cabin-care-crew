@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
+import '../widgets/expand_route.dart';
 import 'search_screen.dart';
 import 'ticket_screen.dart';
 
@@ -74,8 +75,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _open(Widget screen) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  Future<void> _openFrom(BuildContext from, Widget screen, {Color color = Colors.white}) async {
+    await pushExpand<void>(from, screen, fromColor: color);
     _load();
   }
 
@@ -111,9 +112,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         bottomNavigationBar: SafeArea(
           minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton(
-            onPressed: () => _open(SearchScreen(repo: widget.repo)),
-            child: Text(L.t('findFlights')),
+          child: Builder(
+            builder: (c) => FilledButton(
+              onPressed: () => _openFrom(c, SearchScreen(repo: widget.repo), color: AppColors.navy),
+              child: Text(L.t('findFlights')),
+            ),
           ),
         ),
       ),
@@ -143,7 +146,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
     Widget card(Booking b) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: TicketCard(booking: b, onTap: () => _open(TicketScreen(repo: widget.repo, bookingId: b.id))),
+          // 카드 자리에서 티켓 화면이 커지며 열리고, 카드는 탑승권으로 바뀌며 날아감 (UI_SPEC 4.6 화면 전환)
+          child: Hero(
+            tag: ticketHeroTag(b.id),
+            flightShuttleBuilder: ticketFlightShuttle,
+            transitionOnUserGestures: true, // 아이폰 스와이프 뒤로 가기 중에도 카드가 이어서 바뀜
+            child: Builder(
+              builder: (c) => TicketCard(
+                booking: b,
+                onTap: () => _openFrom(c, TicketScreen(repo: widget.repo, bookingId: b.id, initial: b)),
+              ),
+            ),
+          ),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (upcoming.isNotEmpty) ...[kicker(L.t('upcoming')), ...upcoming.map(card)],

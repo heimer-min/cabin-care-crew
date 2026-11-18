@@ -283,4 +283,67 @@ void main() {
     expect(find.text('음료 및 다과 · 차'), findsNothing);
     expect(find.text('완료된 요청 정리'), findsNothing);
   });
+
+  testWidgets('홈 티켓 카드를 누르면 카드 자리에서 티켓 화면이 커지며 열리고, 뒤로 가면 다시 줄어든다', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _FakeRepo();
+    await tester.pumpWidget(_app(HomeScreen(repo: repo)));
+    await tester.pumpAndSettle();
+
+    final cardRect = tester.getRect(find.byType(TicketCard));
+    await tester.tap(find.byType(TicketCard));
+    await tester.pump(); // 전환 시작
+    await tester.pump(const Duration(milliseconds: 120));
+    // 중간: 날아가는 카드(Hero)가 있고, 티켓 화면은 아직 화면 전체가 아님
+    final clip = find.ancestor(of: find.byType(TicketScreen), matching: find.byType(ClipRRect)).first;
+    final mid = tester.getRect(clip);
+    expect(mid.width, lessThan(390));
+    expect(mid.width, greaterThanOrEqualTo(cardRect.width - 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(TicketScreen), findsOneWidget);
+    expect(find.textContaining('기내 서비스 요청'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.getRect(clip).width, lessThan(390)); // 줄어드는 중
+    await tester.pumpAndSettle();
+    expect(find.byType(TicketScreen), findsNothing);
+    expect(find.byType(TicketCard), findsOneWidget);
+  });
+
+  testWidgets('아이폰: 티켓 화면 왼쪽 끝에서 밀면 손가락을 따라 줄어들고, 놓으면 홈으로 돌아간다', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(HomeScreen(repo: _FakeRepo())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TicketCard));
+    await tester.pumpAndSettle();
+    expect(find.byType(TicketScreen), findsOneWidget);
+
+    // 조금만 밀었다 놓으면 제자리
+    final g1 = await tester.startGesture(const Offset(5, 500));
+    await g1.moveBy(const Offset(40, 0));
+    await g1.moveBy(const Offset(40, 0));
+    await tester.pump();
+    final clip = find.ancestor(of: find.byType(TicketScreen), matching: find.byType(ClipRRect)).first;
+    expect(tester.getRect(clip).height, lessThan(844)); // 손가락을 따라 줄어드는 중
+    await g1.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(TicketScreen), findsOneWidget);
+
+    // 절반 넘게 밀면 홈으로
+    final g2 = await tester.startGesture(const Offset(5, 500));
+    for (var i = 0; i < 10; i++) {
+      await g2.moveBy(const Offset(25, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g2.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(TicketScreen), findsNothing);
+    expect(find.byType(TicketCard), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

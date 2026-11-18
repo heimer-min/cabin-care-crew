@@ -7,14 +7,16 @@ import '../l10n.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/boarding_pass.dart';
 import '../widgets/common.dart';
+import '../widgets/expand_route.dart';
 import '../widgets/holo_ticket.dart';
 import 'service_screen.dart';
 
 /// 티켓 상세 — 탑승권 카드, 기내 서비스 요청·내 요청(실시간), 예약 취소 (UI_SPEC 4.6.2)
 class TicketScreen extends StatefulWidget {
-  const TicketScreen({super.key, required this.repo, required this.bookingId, this.justIssued = false});
+  const TicketScreen({super.key, required this.repo, required this.bookingId, this.justIssued = false, this.initial});
   final PassengerRepository repo;
   final String bookingId;
+  final Booking? initial; // 홈 카드에서 열 때 미리 보여 줄 값 (탑승권이 바로 있어야 카드가 이어서 날아감)
   final bool justIssued; // 방금 결제해서 발급됨 → 위에 초록 안내
 
   @override
@@ -36,6 +38,7 @@ class _TicketScreenState extends State<TicketScreen> {
   @override
   void initState() {
     super.initState();
+    _b = widget.initial;
     _loadHidden();
     _load().then((_) {
       final b = _b;
@@ -86,10 +89,8 @@ class _TicketScreenState extends State<TicketScreen> {
     } catch (_) {}
   }
 
-  Future<void> _openService() async {
-    final sent = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ServiceScreen(repo: widget.repo, booking: _b!)),
-    );
+  Future<void> _openService(BuildContext from) async {
+    final sent = await pushExpand<bool>(from, ServiceScreen(repo: widget.repo, booking: _b!), fromColor: AppColors.navy);
     if (sent == true && mounted) {
       toast(context, L.t('sent'));
       _loadRequests();
@@ -178,7 +179,12 @@ class _TicketScreenState extends State<TicketScreen> {
               : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
                   if (widget.justIssued) _issuedBanner(b),
                   // 탑승권 카드: 스위치가 켜져 있으면 기울이면 빛나는 홀로 티켓으로 교체 (UI_SPEC 4.6.4)
-                  if (Flags.holoTicket) HoloTicket(booking: b) else BoardingPass(booking: b),
+                  Hero(
+                    tag: ticketHeroTag(b.id),
+                    flightShuttleBuilder: ticketFlightShuttle,
+            transitionOnUserGestures: true, // 아이폰 스와이프 뒤로 가기 중에도 카드가 이어서 바뀜
+                    child: Flags.holoTicket ? HoloTicket(booking: b) : BoardingPass(booking: b),
+                  ),
                   const SizedBox(height: 18),
                   _service(b),
                   if (TicketState.of(b) == TicketState.scheduled) ...[
@@ -221,7 +227,9 @@ class _TicketScreenState extends State<TicketScreen> {
       TicketState.closed => L.t('serviceEnded'),
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      FilledButton(onPressed: st == TicketState.active ? _openService : null, child: Text(L.t('service'))),
+      Builder(
+        builder: (c) => FilledButton(onPressed: st == TicketState.active ? () => _openService(c) : null, child: Text(L.t('service'))),
+      ),
       if (note != null) ...[
         const SizedBox(height: 8),
         Text(note, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Colors.black54, height: 1.5)),

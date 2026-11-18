@@ -8,6 +8,7 @@ import '../l10n.dart';
 import '../services/ai_client.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
+import '../widgets/expand_route.dart';
 import 'ai_chat_screen.dart';
 
 const _maxLines = 10;
@@ -37,10 +38,8 @@ class _ServiceScreenState extends State<ServiceScreen> {
     });
   }
 
-  Future<void> _openAi() async {
-    final sent = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => AiChatScreen(repo: widget.repo, ai: _ai!, booking: widget.booking)),
-    );
+  Future<void> _openAi(BuildContext from) async {
+    final sent = await pushExpand<bool>(from, AiChatScreen(repo: widget.repo, ai: _ai!, booking: widget.booking), radius: 16);
     if (sent == true && mounted) Navigator.of(context).pop(true);
   }
 
@@ -111,12 +110,12 @@ class _ServiceScreenState extends State<ServiceScreen> {
     final ok = _aiOk == true;
     return Opacity(
       opacity: ok ? 1 : 0.55,
-      child: Material(
+      child: Builder(builder: (c) => Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: ok ? _openAi : null,
+          onTap: ok ? () => _openAi(c) : null,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.navy, width: 1.5)),
@@ -138,7 +137,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
             ]),
           ),
         ),
-      ),
+      )),
     );
   }
 

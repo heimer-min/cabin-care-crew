@@ -73,19 +73,20 @@ const _kOptionHeight = 52.0;
 class _LangButtonState extends State<LangButton> {
   bool _opened = false;
 
-  Widget _header(String lang, {required bool open}) => Row(children: [
+  Widget _header(String lang, {required bool open}) {
+    final label = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      const Text('LANGUAGE', maxLines: 1, style: TextStyle(color: Color(0xFFC9D8E6), fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+      Text(L.langName(lang), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
+    ]);
+    return Row(mainAxisSize: open ? MainAxisSize.max : MainAxisSize.min, children: [
         const Text('🌐', style: TextStyle(fontSize: 16)),
         const SizedBox(width: 6),
-        Flexible(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            const Text('LANGUAGE', maxLines: 1, style: TextStyle(color: Color(0xFFC9D8E6), fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-            Text(L.langName(lang), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
-          ]),
-        ),
+        // 닫힌 알약은 글자 폭에 딱 맞게(Spacer가 있으면 IntrinsicWidth가 폭을 두 배로 잡음), 펼친 메뉴에서만 화살표를 오른쪽 끝으로
+        if (open) Expanded(child: label) else Flexible(child: label),
         const SizedBox(width: 6),
-        const Spacer(),
         Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.white70),
       ]);
+  }
 
   Future<void> _open(BuildContext context) async {
     final box = context.findRenderObject() as RenderBox?;
