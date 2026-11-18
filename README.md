@@ -60,7 +60,7 @@
 | `tool/use_type.dart` | 시연 타입 전환(승객 웹 `flags.js` 생성 + 검사) |
 | `tool/create_crew_accounts.dart` | 승무원 시연 계정 crew01~crew05 만들기 |
 | `tool/export_catalog.dart` | 앱의 서비스·기내식 목록을 AI 서버용 `ai-server/catalog.json`으로 |
-| `tool/make_icons.py` | 승무원 앱 아이콘 생성(Pillow) |
+| `tool/make_icons.py` | 승무원 앱·고객 앱 아이콘 생성(Pillow) |
 | `test/`, `passenger_app/test/` | 자동 테스트(`flutter test`) |
 | **기타** | |
 | `docs/` | 명세서, 개발 기록, 포트폴리오, 설계서 |
