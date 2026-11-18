@@ -99,4 +99,48 @@ void main() {
     expect(find.text('취소됨'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('세로 ListView 안에서도 카드를 위아래로 끌면 스크롤 대신 카드가 기울고, 카드 밖을 끌면 스크롤된다', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            controller: scroll,
+            padding: const EdgeInsets.all(16),
+            children: [
+              HoloTicket(booking: booking()),
+              const SizedBox(height: 800, child: Align(alignment: Alignment.topCenter, child: Padding(padding: EdgeInsets.only(top: 24), child: Text('below-card')))),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // 카드 위에서 아래→위로 끌면 스크롤은 0 유지, 아래쪽 가장자리가 들림
+    final gUp = await tester.startGesture(tester.getCenter(find.byType(BoardingPass)) + const Offset(0, 40));
+    await gUp.moveBy(const Offset(0, -100));
+    await tester.pump();
+    final mUp = tiltAfterDrag(tester);
+    expect(scroll.offset, 0);
+    expect(MatrixUtils.transformPoint(mUp, const Offset(0, 120)).dy, greaterThan(120));
+    await gUp.up();
+    await tester.pumpAndSettle();
+
+    // 카드 위에서 위→아래로 끌면 스크롤은 0 유지, 위쪽 가장자리가 들림
+    final gDown = await tester.startGesture(tester.getCenter(find.byType(BoardingPass)) - const Offset(0, 40));
+    await gDown.moveBy(const Offset(0, 100));
+    await tester.pump();
+    final mDown = tiltAfterDrag(tester);
+    expect(scroll.offset, 0);
+    expect(MatrixUtils.transformPoint(mDown, const Offset(0, -120)).dy, lessThan(-120));
+    await gDown.up();
+    await tester.pumpAndSettle();
+
+    // 카드 아래 영역을 아래→위로 끌면 화면 스크롤이 동작함
+    await tester.drag(find.text('below-card'), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(0));
+  });
 }

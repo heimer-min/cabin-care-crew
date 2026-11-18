@@ -70,45 +70,48 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             Expanded(child: Text(v, style: TextStyle(fontSize: strong ? 18 : 15, fontWeight: strong ? FontWeight.w900 : FontWeight.w700, color: AppColors.navy))),
           ]),
         );
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: ListView(padding: EdgeInsets.zero, children: [
-        HeroHeader(leading: const BackButton(color: Colors.white), title: L.t('checkoutTitle'), trailing: const LangButton()),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: const Color(0xFFF6F9FC), borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
-              child: Column(children: [
-                row(L.t('flightNo'), f.flightNo),
-                row(L.t('dateLabel'), L.date(f.flightDate)),
-                row(L.t('route'), '${f.origin} ${airportCity(f.origin, english: L.en)} ${L.time(f.depTime)}  →  ${f.destination} ${airportCity(f.destination, english: L.en)} ${L.time(f.arrTime)}'),
-                row(L.t('seat'), widget.seat),
-                const Divider(height: 20),
-                row(L.t('amount'), L.price(f.price ?? 0), strong: true),
-              ]),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: _name,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: L.t('passenger'), border: const OutlineInputBorder(), filled: true, fillColor: Colors.white),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: const Color(0xFFFFF8E9), borderRadius: BorderRadius.circular(12)),
-              child: Text(L.t('demoPay'), style: const TextStyle(color: Color(0xFF735626), fontSize: 12.5, height: 1.6)),
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: _busy ? null : _pay,
-              child: Text(L.t(_busy ? 'paying' : 'pay')),
-            ),
-          ]),
-        ),
-      ]),
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => Scaffold(
+        appBar: statusBarCover(),
+        body: ListView(padding: EdgeInsets.zero, children: [
+          HeroHeader(leading: const BackButton(color: Colors.white), title: L.t('checkoutTitle')),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: const Color(0xFFF6F9FC), borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
+                child: Column(children: [
+                  row(L.t('flightNo'), f.flightNo),
+                  row(L.t('dateLabel'), L.date(f.flightDate)),
+                  row(L.t('route'), '${f.origin} ${airportCity(f.origin, lang: L.lang.value)} ${L.time(f.depTime)}  →  ${f.destination} ${airportCity(f.destination, lang: L.lang.value)} ${L.time(f.arrTime)}'),
+                  row(L.t('seat'), widget.seat),
+                  const Divider(height: 20),
+                  row(L.t('amount'), L.price(f.price ?? 0), strong: true),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              TextField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(labelText: L.t('passenger'), border: const OutlineInputBorder(), filled: true, fillColor: Colors.white),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: const Color(0xFFFFF8E9), borderRadius: BorderRadius.circular(12)),
+                child: Text(L.t('demoPay'), style: const TextStyle(color: Color(0xFF735626), fontSize: 12.5, height: 1.6)),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: _busy ? null : _pay,
+                child: Text(L.t(_busy ? 'paying' : 'pay')),
+              ),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }

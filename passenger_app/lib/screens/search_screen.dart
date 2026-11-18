@@ -65,35 +65,37 @@ class _SearchScreenState extends State<SearchScreen> {
         .where((f) => f.origin == _from && f.destination == _to && _dateOnly(f.flightDate) == _day)
         .toList();
 
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: ListView(padding: EdgeInsets.zero, children: [
-        HeroHeader(
-          leading: const BackButton(color: Colors.white),
-          title: L.t('whereTo'),
-          trailing: const LangButton(),
-          bottom: _routePicker(),
-        ),
-        // 날짜 칩 (오늘부터 14일)
-        SizedBox(
-          height: 58,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            itemCount: days.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (_, i) => ChoiceChip(
-              label: Text(L.shortDate(days[i])),
-              selected: days[i] == _day,
-              onSelected: (_) => setState(() => _day = days[i]),
-              selectedColor: AppColors.navy,
-              labelStyle: TextStyle(color: days[i] == _day ? Colors.white : AppColors.navy, fontWeight: FontWeight.w700),
-              showCheckmark: false,
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => Scaffold(
+        appBar: statusBarCover(),
+        body: ListView(padding: EdgeInsets.zero, children: [
+          HeroHeader(
+            leading: const BackButton(color: Colors.white),
+            title: L.t('whereTo'),
+            bottom: _routePicker(),
+          ),
+          // 날짜 칩 (오늘부터 14일)
+          SizedBox(
+            height: 58,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              itemCount: days.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, i) => ChoiceChip(
+                label: Text(L.shortDate(days[i])),
+                selected: days[i] == _day,
+                onSelected: (_) => setState(() => _day = days[i]),
+                selectedColor: AppColors.navy,
+                labelStyle: TextStyle(color: days[i] == _day ? Colors.white : AppColors.navy, fontWeight: FontWeight.w700),
+                showCheckmark: false,
+              ),
             ),
           ),
-        ),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), child: _results(results)),
-      ]),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), child: _results(results)),
+        ]),
+      ),
     );
   }
 
@@ -113,7 +115,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
                 items: [
                   for (final o in options)
-                    DropdownMenuItem(value: o, child: Text('$o ${airportCity(o, english: L.en)}', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: o, child: Text('$o ${airportCity(o, lang: L.lang.value)}', overflow: TextOverflow.ellipsis)),
                 ],
                 onChanged: onChanged,
               ),

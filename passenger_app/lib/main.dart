@@ -28,7 +28,7 @@ class PassengerApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: buildTheme(),
           locale: Locale(lang),
-          supportedLocales: const [Locale('ko'), Locale('en')],
+          supportedLocales: [for (final l in L.langs) Locale(l.$1)],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           home: AuthGate(repo: repo),
         ),

@@ -1,6 +1,7 @@
 import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n.dart';
 import '../services/passenger_repository.dart';
@@ -25,11 +26,17 @@ class _TicketScreenState extends State<TicketScreen> {
   bool _failed = false;
   bool _busy = false;
   List<CabinRequest> _requests = const [];
+  Set<String> _hiddenDone = const {};
+  bool _myOpen = false;
   void Function()? _unwatchFlight, _unwatchRequests;
+
+  String get _hiddenKey => 'cabin-care-hidden-done:${widget.bookingId}';
+  List<CabinRequest> get _visibleRequests => _requests.where((r) => !_hiddenDone.contains(r.id)).toList();
 
   @override
   void initState() {
     super.initState();
+    _loadHidden();
     _load().then((_) {
       final b = _b;
       if (b == null || !mounted) return;
@@ -37,6 +44,23 @@ class _TicketScreenState extends State<TicketScreen> {
       _unwatchFlight = widget.repo.watchFlight(b.flightUid, _load);
       _unwatchRequests = widget.repo.watchRequests(b.id, _loadRequests);
     });
+  }
+
+  Future<void> _loadHidden() async {
+    final p = await SharedPreferences.getInstance();
+    final ids = p.getStringList(_hiddenKey) ?? const <String>[];
+    if (mounted) setState(() => _hiddenDone = ids.toSet());
+  }
+
+  Future<void> _clearDone() async {
+    final done = _visibleRequests.where((r) => r.status == RequestStatus.done).map((r) => r.id).toList();
+    if (done.isEmpty) return;
+    final next = {..._hiddenDone, ...done};
+    setState(() {
+      _hiddenDone = next;
+      if (_visibleRequests.length <= 1) _myOpen = false;
+    });
+    await (await SharedPreferences.getInstance()).setStringList(_hiddenKey, next.toList());
   }
 
   @override
@@ -133,31 +157,42 @@ class _TicketScreenState extends State<TicketScreen> {
   @override
   Widget build(BuildContext context) {
     final b = _b;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        systemOverlayStyle: SystemUiOverlayStyle.dark, // 밝은 배경 위 상태 표시줄 아이콘은 어둡게
-        actions: const [Padding(padding: EdgeInsets.only(right: 12), child: _DarkLang())],
+    final darkBar = SystemUiOverlayStyle.dark.copyWith(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+    );
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: darkBar,
+        child: Scaffold(
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            systemOverlayStyle: darkBar, // 밝은 배경 위 상태 표시줄 아이콘은 항상 어둡게
+          ),
+          body: b == null
+              ? Center(child: _failed ? Text(L.t('loadFail')) : const CircularProgressIndicator())
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
+                  if (widget.justIssued) _issuedBanner(b),
+                  // 탑승권 카드: 스위치가 켜져 있으면 기울이면 빛나는 홀로 티켓으로 교체 (UI_SPEC 4.6.4)
+                  if (Flags.holoTicket) HoloTicket(booking: b) else BoardingPass(booking: b),
+                  const SizedBox(height: 18),
+                  _service(b),
+                  if (TicketState.of(b) == TicketState.scheduled) ...[
+                    const SizedBox(height: 18),
+                    Center(
+                      child: TextButton(
+                        onPressed: _busy ? null : _cancel,
+                        child: Text(L.t('cancelBooking'), style: const TextStyle(color: Color(0xFFD32F2F), decoration: TextDecoration.underline)),
+                      ),
+                    ),
+                  ],
+                ]),
+        ),
       ),
-      body: b == null
-          ? Center(child: _failed ? Text(L.t('loadFail')) : const CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
-              if (widget.justIssued) _issuedBanner(b),
-              // 탑승권 카드: 스위치가 켜져 있으면 기울이면 빛나는 홀로 티켓으로 교체 (UI_SPEC 4.6.4)
-              if (Flags.holoTicket) HoloTicket(booking: b) else BoardingPass(booking: b),
-              const SizedBox(height: 18),
-              _service(b),
-              if (TicketState.of(b) == TicketState.scheduled) ...[
-                const SizedBox(height: 18),
-                Center(
-                  child: TextButton(
-                    onPressed: _busy ? null : _cancel,
-                    child: Text(L.t('cancelBooking'), style: const TextStyle(color: Color(0xFFD32F2F), decoration: TextDecoration.underline)),
-                  ),
-                ),
-              ],
-            ]),
     );
   }
 
@@ -191,59 +226,73 @@ class _TicketScreenState extends State<TicketScreen> {
         const SizedBox(height: 8),
         Text(note, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Colors.black54, height: 1.5)),
       ],
-      if (_requests.isNotEmpty) ...[const SizedBox(height: 18), _myRequests()],
+      if (_visibleRequests.isNotEmpty) ...[const SizedBox(height: 18), _myRequests()],
     ]);
   }
 
-  /// 이 티켓으로 보낸 요청 (상태는 승무원이 바꾸면 실시간)
+  /// 이 티켓으로 보낸 요청 (상태는 승무원이 바꾸면 실시간, 최근 1건 + 더 보기/완료 정리)
   Widget _myRequests() {
-    String clock(DateTime t) => L.en
-        ? '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}'
-        : '${t.hour < 12 ? '오전' : '오후'} ${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')}';
+    final visible = _visibleRequests;
+    final hasDone = visible.any((r) => r.status == RequestStatus.done);
+    final shown = _myOpen ? visible : visible.take(1).toList();
+    final restCount = visible.length - 1;
+
+    Widget itemRow(CabinRequest r) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_reqTitle(r), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                Text('${L.clock(r.createdAt)}${r.handledBy != null ? ' · ${L.t('by')} ${r.handledBy}' : ''}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF7A8A9B))),
+              ]),
+            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: r.status.background, borderRadius: BorderRadius.circular(20)),
+                child: Text(L.status(r.status), style: TextStyle(color: r.status.color, fontSize: 11, fontWeight: FontWeight.w800)),
+              ),
+              if (r.status == RequestStatus.pending)
+                GestureDetector(
+                  onTap: () => _cancelRequest(r),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(L.t('cancelReq'), style: const TextStyle(fontSize: 12, color: Color(0xFF8A6116), decoration: TextDecoration.underline)),
+                  ),
+                ),
+            ]),
+          ]),
+        );
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: const Color(0xFFF9FBFD), borderRadius: BorderRadius.circular(15), border: Border.all(color: AppColors.line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(L.t('myRequests'), style: const TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w800, color: AppColors.blue)),
-        for (final r in _requests)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_reqTitle(r), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-                  Text('${clock(r.createdAt)}${r.handledBy != null ? ' · ${L.t('by')} ${r.handledBy}' : ''}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF7A8A9B))),
-                ]),
+        Row(children: [
+          Text(L.t('myRequests'), style: const TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w800, color: AppColors.blue)),
+          const Spacer(),
+          if (hasDone)
+            GestureDetector(
+              onTap: _clearDone,
+              child: Text(L.t('clearDone'), style: const TextStyle(fontSize: 12, color: Color(0xFF68798B), decoration: TextDecoration.underline)),
+            ),
+        ]),
+        for (final r in shown) itemRow(r),
+        if (restCount > 0) ...[
+          const Divider(height: 16),
+          Center(
+            child: TextButton(
+              onPressed: () => setState(() => _myOpen = !_myOpen),
+              style: TextButton.styleFrom(minimumSize: Size.zero, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4)),
+              child: Text(
+                _myOpen ? L.t('moreOpen') : L.t('moreClosed', {'n': restCount}),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.blue),
               ),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: r.status.background, borderRadius: BorderRadius.circular(20)),
-                  child: Text(L.status(r.status), style: TextStyle(color: r.status.color, fontSize: 11, fontWeight: FontWeight.w800)),
-                ),
-                if (r.status == RequestStatus.pending)
-                  GestureDetector(
-                    onTap: () => _cancelRequest(r),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(L.t('cancelReq'), style: const TextStyle(fontSize: 12, color: Color(0xFF8A6116), decoration: TextDecoration.underline)),
-                    ),
-                  ),
-              ]),
-            ]),
+            ),
           ),
+        ],
       ]),
     );
   }
-}
-
-/// 밝은 배경 위 언어 버튼 (남색 알약)
-class _DarkLang extends StatelessWidget {
-  const _DarkLang();
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(22)),
-        child: const LangButton(),
-      );
 }

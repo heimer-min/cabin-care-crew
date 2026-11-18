@@ -11,6 +11,7 @@ class Meal {
     required this.ingredients,
     required this.allergens,
     required this.en,
+    this.localized = const {},
   });
 
   final int index;
@@ -21,12 +22,22 @@ class Meal {
   final List<String> ingredients;
   final List<String> allergens;
   final MealText en;
+  final Map<String, MealText> localized;
 
   /// 서버에 저장하는 값 (승객 웹과 같음)
   String get serverValue => '$course · $name';
 
   /// 사진 (Image.asset(meal.image, package: 'cabin_core'))
   String get image => 'assets/meals/meal-$index.webp';
+
+  /// 지정 언어의 메뉴 문구 (없으면 영어, 한국어는 원문)
+  MealText textFor(String lang) {
+    if (lang == 'ko') {
+      return MealText(course: course, kind: kind, name: name, about: about, ingredients: ingredients, allergens: allergens);
+    }
+    if (lang == 'en') return en;
+    return localized[lang] ?? en;
+  }
 }
 
 class MealText {
@@ -70,6 +81,48 @@ const mealCatalog = [
       ],
       allergens: ['Beef', 'Soy', 'Wheat', 'Egg'],
     ),
+    localized: {
+      'ja': MealText(
+        course: '1回目の食事',
+        kind: '韓国料理',
+        name: 'ビビンバ（牛肉と野菜のまぜごはん）',
+        about: '温かいご飯に、ナムル（味付け野菜）、牛肉の炒め物、目玉焼きをのせた韓国の代表的な料理です。付属のコチュジャン（甘辛い赤い味噌）とごま油を加え、全体をよく混ぜてお召し上がりください。コチュジャンは辛めなので、初めての方は少しずつ加えてください。',
+        ingredients: ['ご飯', '牛肉炒め', 'ワラビ', 'キキョウの根', 'もやし', 'ほうれん草', 'ズッキーニ', '目玉焼き', 'コチュジャン', 'ごま油'],
+        allergens: ['牛肉', '大豆', '小麦', '卵'],
+      ),
+      'zh': MealText(
+        course: '第一餐',
+        kind: '韩餐',
+        name: '石锅拌饭（牛肉蔬菜拌饭）',
+        about: '韩国代表性料理：热米饭上铺着调味蔬菜、炒牛肉和一个煎蛋。请加入附带的韩式辣酱（甜辣的红色酱料）和香油，将所有食材拌匀后食用。辣酱偏辣，第一次吃的话请一点一点加。',
+        ingredients: ['米饭', '炒牛肉', '蕨菜', '桔梗根', '豆芽', '菠菜', '西葫芦', '煎蛋', '韩式辣酱', '香油'],
+        allergens: ['牛肉', '大豆', '小麦', '蛋类'],
+      ),
+      'fr': MealText(
+        course: '1er repas',
+        kind: 'Coréen',
+        name: 'Bibimbap (riz mélangé au bœuf et aux légumes)',
+        about: 'Un plat emblématique coréen : du riz chaud garni de légumes assaisonnés, de bœuf sauté et d’un œuf au plat. Ajoutez le gochujang (pâte de piment rouge sucrée-pimentée) et l’huile de sésame, puis mélangez bien le tout avant de manger. La pâte est assez piquante : si c’est votre première fois, ajoutez-en peu à peu.',
+        ingredients: ['riz blanc', 'bœuf sauté', 'fougère', 'racine de platycodon', 'germes de soja', 'épinards', 'courgette', 'œuf au plat', 'gochujang (pâte de piment)', 'huile de sésame'],
+        allergens: ['Bœuf', 'Soja', 'Blé', 'Œufs'],
+      ),
+      'de': MealText(
+        course: '1. Mahlzeit',
+        kind: 'Koreanisch',
+        name: 'Bibimbap (Reis mit Rindfleisch und Gemüse zum Vermischen)',
+        about: 'Ein typisch koreanisches Gericht: warmer Reis mit gewürztem Gemüse, gebratenem Rindfleisch und einem Spiegelei. Geben Sie die Gochujang (süß-scharfe rote Chilipaste) und das Sesamöl dazu und vermengen Sie alles gut, bevor Sie essen. Die Paste ist eher scharf – dosieren Sie beim ersten Mal vorsichtig.',
+        ingredients: ['gedämpfter Reis', 'gebratenes Rindfleisch', 'Adlerfarn', 'Ballonblumenwurzel', 'Sojasprossen', 'Spinat', 'Zucchini', 'Spiegelei', 'Gochujang (Chilipaste)', 'Sesamöl'],
+        allergens: ['Rindfleisch', 'Soja', 'Weizen', 'Eier'],
+      ),
+      'es': MealText(
+        course: '1.ª comida',
+        kind: 'Coreano',
+        name: 'Bibimbap (arroz mezclado con ternera y verduras)',
+        about: 'Un plato típico coreano: arroz caliente con verduras aliñadas, ternera salteada y un huevo frito. Añada el gochujang (pasta de chile roja, dulce y picante) y el aceite de sésamo, y mezcle bien todo antes de comer. La pasta pica bastante, así que si es la primera vez, échela poco a poco.',
+        ingredients: ['arroz blanco', 'ternera salteada', 'helecho', 'raíz de platycodon', 'brotes de soja', 'espinacas', 'calabacín', 'huevo frito', 'gochujang (pasta de chile)', 'aceite de sésamo'],
+        allergens: ['Ternera', 'Soja', 'Trigo', 'Huevos'],
+      ),
+    },
   ),
   Meal(
     index: 1,
@@ -87,6 +140,48 @@ const mealCatalog = [
       ingredients: ['beef', 'onion', 'paprika', 'tomato', 'garlic', 'potato', 'butter', 'milk', 'fresh cream'],
       allergens: ['Beef', 'tomato', 'milk', 'Wheat'],
     ),
+    localized: {
+      'ja': MealText(
+        course: '1回目の食事',
+        kind: '洋食',
+        name: '牛肉のグヤーシュ（シチュー）とマッシュポテト',
+        about: 'ハンガリー発祥の料理で、牛肉をパプリカとトマトでじっくり煮込んだ濃厚なシチューです。なめらかなマッシュポテトと一緒にどうぞ。辛くなく、コクのある味わいです。',
+        ingredients: ['牛肉', '玉ねぎ', 'パプリカ', 'トマト', 'にんにく', 'じゃがいも', 'バター', '牛乳', '生クリーム'],
+        allergens: ['牛肉', 'トマト', '牛乳', '小麦'],
+      ),
+      'zh': MealText(
+        course: '第一餐',
+        kind: '西餐',
+        name: '匈牙利炖牛肉配土豆泥',
+        about: '源自匈牙利的料理：牛肉与甜椒、番茄慢炖成浓郁的炖菜，搭配柔滑的土豆泥食用。不辣，味道醇厚。',
+        ingredients: ['牛肉', '洋葱', '甜椒', '番茄', '大蒜', '土豆', '黄油', '牛奶', '鲜奶油'],
+        allergens: ['牛肉', '番茄', '牛奶', '小麦'],
+      ),
+      'fr': MealText(
+        course: '1er repas',
+        kind: 'Occidental',
+        name: 'Goulasch de bœuf et purée de pommes de terre',
+        about: 'Un plat d’origine hongroise : du bœuf longuement mijoté avec du paprika et des tomates en un ragoût riche et copieux, servi avec une purée onctueuse. Il n’est pas piquant, avec une saveur profonde.',
+        ingredients: ['bœuf', 'oignon', 'paprika', 'tomate', 'ail', 'pomme de terre', 'beurre', 'lait', 'crème fraîche'],
+        allergens: ['Bœuf', 'tomate', 'lait', 'Blé'],
+      ),
+      'de': MealText(
+        course: '1. Mahlzeit',
+        kind: 'Westlich',
+        name: 'Rindergulasch mit Kartoffelpüree',
+        about: 'Ein Gericht aus Ungarn: Rindfleisch, lange mit Paprika und Tomaten zu einem kräftigen Eintopf geschmort, dazu cremiges Kartoffelpüree. Nicht scharf, mit tiefem, herzhaftem Geschmack.',
+        ingredients: ['Rindfleisch', 'Zwiebel', 'Paprika', 'Tomate', 'Knoblauch', 'Kartoffel', 'Butter', 'Milch', 'Sahne'],
+        allergens: ['Rindfleisch', 'Tomate', 'Milch', 'Weizen'],
+      ),
+      'es': MealText(
+        course: '1.ª comida',
+        kind: 'Occidental',
+        name: 'Goulash de ternera con puré de patatas',
+        about: 'Un plato de origen húngaro: ternera cocida lentamente con pimentón y tomate en un estofado denso y sustancioso, acompañado de suave puré de patatas. No es picante y tiene un sabor profundo.',
+        ingredients: ['ternera', 'cebolla', 'pimentón', 'tomate', 'ajo', 'patata', 'mantequilla', 'leche', 'nata'],
+        allergens: ['Ternera', 'tomate', 'leche', 'Trigo'],
+      ),
+    },
   ),
   Meal(
     index: 2,
@@ -104,6 +199,48 @@ const mealCatalog = [
       ingredients: ['tofu', 'potato', 'carrot', 'onion', 'coconut milk', 'curry sauce', 'steamed rice'],
       allergens: ['Soy', 'Wheat'],
     ),
+    localized: {
+      'ja': MealText(
+        course: '1回目の食事',
+        kind: 'アジア料理',
+        name: '豆腐カレーとご飯',
+        about: '豆腐と野菜をココナッツミルク入りのカレーソースで煮込み、ご飯と一緒に食べる料理です。スパイスの香りは穏やかで、まろやかな口当たり。辛さは控えめです。',
+        ingredients: ['豆腐', 'じゃがいも', 'にんじん', '玉ねぎ', 'ココナッツミルク', 'カレーソース', 'ご飯'],
+        allergens: ['大豆', '小麦'],
+      ),
+      'zh': MealText(
+        course: '第一餐',
+        kind: '亚洲风味',
+        name: '豆腐咖喱配米饭',
+        about: '豆腐和蔬菜用加入椰奶的咖喱酱炖煮，搭配米饭食用。香料味淡雅，口感柔和，辣度较低。',
+        ingredients: ['豆腐', '土豆', '胡萝卜', '洋葱', '椰奶', '咖喱酱', '米饭'],
+        allergens: ['大豆', '小麦'],
+      ),
+      'fr': MealText(
+        course: '1er repas',
+        kind: 'Asiatique',
+        name: 'Curry de tofu et riz',
+        about: 'Du tofu et des légumes mijotés dans une sauce curry au lait de coco, servis avec du riz. Les épices sont discrètes, la texture crémeuse et le piquant doux.',
+        ingredients: ['tofu', 'pomme de terre', 'carotte', 'oignon', 'lait de coco', 'sauce curry', 'riz blanc'],
+        allergens: ['Soja', 'Blé'],
+      ),
+      'de': MealText(
+        course: '1. Mahlzeit',
+        kind: 'Asiatisch',
+        name: 'Tofu-Curry mit Reis',
+        about: 'Tofu und Gemüse in einer Currysoße mit Kokosmilch gekocht, dazu gedämpfter Reis. Mit mildem Gewürzaroma, cremiger Konsistenz und geringer Schärfe.',
+        ingredients: ['Tofu', 'Kartoffel', 'Karotte', 'Zwiebel', 'Kokosmilch', 'Currysoße', 'gedämpfter Reis'],
+        allergens: ['Soja', 'Weizen'],
+      ),
+      'es': MealText(
+        course: '1.ª comida',
+        kind: 'Asiático',
+        name: 'Curry de tofu con arroz',
+        about: 'Tofu y verduras cocidos en una salsa de curry con leche de coco, acompañados de arroz. Tiene un aroma suave de especias, textura cremosa y un picante ligero.',
+        ingredients: ['tofu', 'patata', 'zanahoria', 'cebolla', 'leche de coco', 'salsa de curry', 'arroz blanco'],
+        allergens: ['Soja', 'Trigo'],
+      ),
+    },
   ),
   Meal(
     index: 3,
@@ -121,6 +258,48 @@ const mealCatalog = [
       ingredients: ['glass noodles', 'pork', 'spinach', 'carrot', 'onion', 'wood ear mushroom', 'soy sauce', 'sesame oil', 'steamed rice'],
       allergens: ['pork', 'Soy', 'Wheat'],
     ),
+    localized: {
+      'ja': MealText(
+        course: '2回目の食事',
+        kind: '韓国料理',
+        name: 'チャプチェご飯（春雨と豚肉・野菜をのせたご飯）',
+        about: 'サツマイモのでんぷんで作った透明でもちもちの春雨を、豚肉や野菜と一緒に醤油ベースのたれで炒め、ご飯にのせた韓国料理です。甘じょっぱく、辛くありません。',
+        ingredients: ['春雨', '豚肉', 'ほうれん草', 'にんじん', '玉ねぎ', 'きくらげ', '醤油', 'ごま油', 'ご飯'],
+        allergens: ['豚肉', '大豆', '小麦'],
+      ),
+      'zh': MealText(
+        course: '第二餐',
+        kind: '韩餐',
+        name: '杂菜饭（粉丝炒猪肉蔬菜盖饭）',
+        about: '用红薯淀粉制成的透明有嚼劲的粉丝，加猪肉和蔬菜以酱油调味炒制，盖在米饭上的韩国料理。甜咸适口，不辣。',
+        ingredients: ['粉丝', '猪肉', '菠菜', '胡萝卜', '洋葱', '木耳', '酱油', '香油', '米饭'],
+        allergens: ['猪肉', '大豆', '小麦'],
+      ),
+      'fr': MealText(
+        course: '2e repas',
+        kind: 'Coréen',
+        name: 'Japchae sur riz (vermicelles au porc et aux légumes)',
+        about: 'Un plat coréen : des vermicelles translucides et moelleux à base de fécule de patate douce, sautés avec du porc et des légumes dans une sauce au soja, servis sur du riz. Sucré-salé, sans piquant.',
+        ingredients: ['vermicelles de patate douce', 'porc', 'épinards', 'carotte', 'oignon', 'champignon noir', 'sauce soja', 'huile de sésame', 'riz blanc'],
+        allergens: ['porc', 'Soja', 'Blé'],
+      ),
+      'de': MealText(
+        course: '2. Mahlzeit',
+        kind: 'Koreanisch',
+        name: 'Japchae-Reis (Glasnudeln mit Schweinefleisch und Gemüse auf Reis)',
+        about: 'Ein koreanisches Gericht: zähe, durchsichtige Glasnudeln aus Süßkartoffelstärke, mit Schweinefleisch und Gemüse in einer Sojasoße gebraten und auf Reis serviert. Süßlich-salzig und nicht scharf.',
+        ingredients: ['Glasnudeln', 'Schweinefleisch', 'Spinat', 'Karotte', 'Zwiebel', 'Mu-Err-Pilz', 'Sojasoße', 'Sesamöl', 'gedämpfter Reis'],
+        allergens: ['Schweinefleisch', 'Soja', 'Weizen'],
+      ),
+      'es': MealText(
+        course: '2.ª comida',
+        kind: 'Coreano',
+        name: 'Japchae con arroz (fideos de batata con cerdo y verduras sobre arroz)',
+        about: 'Un plato coreano: fideos translúcidos y elásticos de almidón de batata, salteados con cerdo y verduras en una salsa de soja y servidos sobre arroz. Dulce y salado, sin picante.',
+        ingredients: ['fideos de batata', 'cerdo', 'espinacas', 'zanahoria', 'cebolla', 'seta oreja de madera', 'salsa de soja', 'aceite de sésamo', 'arroz blanco'],
+        allergens: ['cerdo', 'Soja', 'Trigo'],
+      ),
+    },
   ),
   Meal(
     index: 4,
@@ -147,5 +326,47 @@ const mealCatalog = [
       ],
       allergens: ['Beef', 'Soy', 'Wheat', 'Egg'],
     ),
+    localized: {
+      'ja': MealText(
+        course: '2回目の食事',
+        kind: '中華料理',
+        name: '牛肉の黒豆ソース炒めと卵チャーハン',
+        about: '牛肉とピーマンを、発酵させた黒豆のソースで炒めた中華風の一品です。塩気があり香りが豊か。パラパラの卵チャーハンと一緒にどうぞ。',
+        ingredients: ['牛肉', 'ピーマン', '玉ねぎ', 'にんにく', '黒豆ソース（発酵黒大豆）', '卵', 'ご飯', '長ねぎ'],
+        allergens: ['牛肉', '大豆', '小麦', '卵'],
+      ),
+      'zh': MealText(
+        course: '第二餐',
+        kind: '中餐',
+        name: '豆豉酱牛肉配蛋炒饭',
+        about: '用发酵黑豆酱炒制牛肉和青椒的中式菜肴。味道偏咸、香气浓郁，搭配粒粒分明的蛋炒饭食用。',
+        ingredients: ['牛肉', '青椒', '洋葱', '大蒜', '豆豉酱（发酵黑豆）', '鸡蛋', '米饭', '大葱'],
+        allergens: ['牛肉', '大豆', '小麦', '蛋类'],
+      ),
+      'fr': MealText(
+        course: '2e repas',
+        kind: 'Chinois',
+        name: 'Bœuf aux haricots noirs et riz cantonais à l’œuf',
+        about: 'Un plat de style chinois : bœuf et poivron sautés dans une sauce de haricots noirs fermentés. Salé et très parfumé, servi avec un riz sauté à l’œuf bien égrené.',
+        ingredients: ['bœuf', 'poivron', 'oignon', 'ail', 'sauce aux haricots noirs (soja noir fermenté)', 'œuf', 'riz blanc', 'ciboule'],
+        allergens: ['Bœuf', 'Soja', 'Blé', 'Œufs'],
+      ),
+      'de': MealText(
+        course: '2. Mahlzeit',
+        kind: 'Chinesisch',
+        name: 'Rindfleisch in Schwarze-Bohnen-Soße mit Eierreis',
+        about: 'Ein Gericht nach chinesischer Art: Rindfleisch und Paprika, in einer Soße aus fermentierten schwarzen Bohnen gebraten. Würzig-salzig mit kräftigem Aroma, dazu lockerer gebratener Eierreis.',
+        ingredients: ['Rindfleisch', 'Paprika (grün)', 'Zwiebel', 'Knoblauch', 'Schwarze-Bohnen-Soße (fermentierte schwarze Sojabohnen)', 'Ei', 'gedämpfter Reis', 'Frühlingszwiebel'],
+        allergens: ['Rindfleisch', 'Soja', 'Weizen', 'Eier'],
+      ),
+      'es': MealText(
+        course: '2.ª comida',
+        kind: 'Chino',
+        name: 'Ternera con salsa de frijoles negros y arroz frito con huevo',
+        about: 'Un plato de estilo chino: ternera y pimiento salteados en una salsa de frijoles negros fermentados. Salado y muy aromático, acompañado de arroz frito con huevo suelto.',
+        ingredients: ['ternera', 'pimiento', 'cebolla', 'ajo', 'salsa de frijoles negros (soja negra fermentada)', 'huevo', 'arroz blanco', 'cebolleta'],
+        allergens: ['Ternera', 'Soja', 'Trigo', 'Huevos'],
+      ),
+    },
   ),
 ];

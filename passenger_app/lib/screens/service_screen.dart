@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -47,6 +49,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
     final result = await showModalBottomSheet<List<RequestLine>>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (_) => _PickSheet(category: c, current: _cart.where((l) => l.category == c.id).toList()),
     );
@@ -68,26 +71,40 @@ class _ServiceScreenState extends State<ServiceScreen> {
   @override
   Widget build(BuildContext context) {
     final b = widget.booking;
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: ListView(padding: EdgeInsets.zero, children: [
-        HeroHeader(
-          leading: const BackButton(color: Colors.white),
-          title: L.t('svcTitle'),
-          subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
-          trailing: const LangButton(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (_ai != null) ...[_aiEntry(), const SizedBox(height: 14)],
-            if (_cart.isNotEmpty) ...[_cartBox(), const SizedBox(height: 14)],
-            _tiles(),
-          ]),
-        ),
-      ]),
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => Scaffold(
+        appBar: statusBarCover(),
+        body: ListView(padding: EdgeInsets.zero, children: [
+          HeroHeader(
+            leading: const BackButton(color: Colors.white),
+            title: L.t('svcTitle'),
+            subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (_ai != null) ...[_aiEntry(), const SizedBox(height: 14)],
+              if (_cart.isNotEmpty) ...[_cartBox(), const SizedBox(height: 14)],
+              _tiles(),
+              const SizedBox(height: 16),
+              _emergencyAlert(),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
+
+  Widget _emergencyAlert() => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: const Color(0xFFFFF8E9), borderRadius: BorderRadius.circular(12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(L.t('emergencyTitle'), style: const TextStyle(color: Color(0xFF735626), fontSize: 12.5, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(L.t('emergencyBody'), style: const TextStyle(color: Color(0xFF735626), fontSize: 12.5, height: 1.6)),
+        ]),
+      );
 
   /// 💬 AI에게 말로 요청하기 (쓸 수 없으면 흐리게 + 안내, 나머지 화면은 그대로)
   Widget _aiEntry() {
@@ -262,11 +279,11 @@ class _PickSheetState extends State<_PickSheet> {
   void _done() {
     final chosen = c.items.where((x) => (_picks[x] ?? 0) > 0).toList();
     if (chosen.isEmpty && widget.current.isEmpty) {
-      setState(() => _error = L.t('aOpt'));
+      setState(() => _error = 'aOpt');
       return;
     }
     if (c.id == 'meal' && chosen.isNotEmpty && _meal == null) {
-      setState(() => _error = L.t('aMeal'));
+      setState(() => _error = 'aMeal');
       return;
     }
     Navigator.of(context).pop([
@@ -282,35 +299,37 @@ class _PickSheetState extends State<_PickSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final (name, _) = L.svc(c.id);
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Flexible(
-            child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 0, 18, 8), children: [
-              Text('${c.emoji} $name', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
-              const SizedBox(height: 4),
-              Text(L.t(c.hasQty ? 'pickQty' : 'pickMulti'), style: const TextStyle(fontSize: 13, color: Color(0xFF68798B), height: 1.6)),
-              if (c.id == 'meal') ..._meals(),
-              const SizedBox(height: 12),
-              for (final x in c.items) c.hasQty ? _qtyRow(x) : _toggle(x),
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: L.lang,
+        builder: (context, _, _) {
+          final (name, _) = L.svc(c.id);
+          final safeBottom = math.max(MediaQuery.paddingOf(context).bottom, MediaQuery.viewPaddingOf(context).bottom);
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Flexible(
+                child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 0, 18, 8), children: [
+                  Text('${c.emoji} $name', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  const SizedBox(height: 4),
+                  Text(L.t(c.hasQty ? 'pickQty' : 'pickMulti'), style: const TextStyle(fontSize: 13, color: Color(0xFF68798B), height: 1.6)),
+                  if (c.id == 'meal') ..._meals(),
+                  const SizedBox(height: 12),
+                  for (final x in c.items) c.hasQty ? _qtyRow(x) : _toggle(x),
+                ]),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                  child: Text('⚠️ ${L.t(_error!)}', style: const TextStyle(color: Color(0xFFD32F2F), fontWeight: FontWeight.w700, fontSize: 13)),
+                ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(18, 8, 18, 16 + safeBottom),
+                child: FilledButton(onPressed: _done, child: Text(L.t('add'))),
+              ),
             ]),
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
-              child: Text('⚠️ $_error', style: const TextStyle(color: Color(0xFFD32F2F), fontWeight: FontWeight.w700, fontSize: 13)),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
-            child: FilledButton(onPressed: _done, child: Text(L.t('add'))),
-          ),
-        ]),
-      ),
-    );
-  }
+          );
+        },
+      );
 
   Widget _qtyRow(String x) {
     final n = _picks[x] ?? 0;
@@ -396,6 +415,7 @@ class _PickSheetState extends State<_PickSheet> {
             separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (_, i) {
               final m = mealCatalog[i];
+              final mt = m.textFor(L.lang.value);
               final sel = _meal?.index == m.index;
               return Container(
                 width: 150,
@@ -420,12 +440,12 @@ class _PickSheetState extends State<_PickSheet> {
                         ]),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(9, 7, 9, 0),
-                          child: Text(L.en ? '${m.en.course} · ${m.en.kind}' : '${m.course} · ${m.kind}',
+                          child: Text('${mt.course} · ${mt.kind}',
                               style: const TextStyle(fontSize: 10, color: Color(0xFF315C86))),
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(9, 3, 9, 0),
-                          child: Text(L.en ? m.en.name : m.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          child: Text(mt.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.35)),
                         ),
                       ]),
@@ -448,6 +468,7 @@ class _PickSheetState extends State<_PickSheet> {
       ];
 
   void _info(Meal m) {
+    final mt = m.textFor(L.lang.value);
     Widget chips(List<String> xs, {bool warn = false}) => Wrap(spacing: 6, runSpacing: 6, children: [
           for (final x in xs)
             Container(
@@ -463,22 +484,24 @@ class _PickSheetState extends State<_PickSheet> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (s) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+      useSafeArea: true,
+      builder: (s) {
+        final safeBottom = math.max(MediaQuery.paddingOf(s).bottom, MediaQuery.viewPaddingOf(s).bottom);
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(s).height * 0.88),
           child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
             Image.asset(m.image, package: 'cabin_core', height: 200, fit: BoxFit.cover),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 18 + safeBottom),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(L.en ? m.en.name : m.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, height: 1.4)),
-                if (L.en) Text(m.name, style: const TextStyle(fontSize: 12, color: Color(0xFF68798B))),
+                Text(mt.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, height: 1.4)),
+                if (!L.ko) Text(m.name, style: const TextStyle(fontSize: 12, color: Color(0xFF68798B))),
                 label(L.t('sheetAbout')),
-                Text(L.en ? m.en.about : m.about, style: const TextStyle(fontSize: 13, height: 1.75, color: Color(0xFF34475A))),
+                Text(mt.about, style: const TextStyle(fontSize: 13, height: 1.75, color: Color(0xFF34475A))),
                 label(L.t('sheetIng')),
-                chips(L.en ? m.en.ingredients : m.ingredients),
+                chips(mt.ingredients),
                 label(L.t('sheetAll')),
-                chips(L.en ? m.en.allergens : m.allergens, warn: true),
+                chips(mt.allergens, warn: true),
                 const SizedBox(height: 14),
                 Text(L.t('sheetNote'), style: const TextStyle(fontSize: 11, color: Color(0xFF68798B), height: 1.6)),
                 const SizedBox(height: 12),
@@ -490,15 +513,15 @@ class _PickSheetState extends State<_PickSheet> {
                     });
                     Navigator.pop(s);
                   },
-                  child: Text(L.en ? 'Ask about this meal' : '이 메뉴로 문의하기'),
+                  child: Text(L.t('sheetPick')),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton(onPressed: () => Navigator.pop(s), child: Text(L.t('close'))),
               ]),
             ),
           ]),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -543,42 +566,45 @@ class _ReviewState extends State<ReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final b = widget.booking, f = b.flight;
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: ListView(padding: EdgeInsets.zero, children: [
-        HeroHeader(leading: const BackButton(color: Colors.white), title: L.t('reviewTitle'), trailing: const LangButton()),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: const Color(0xFFF6F9FC), borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${L.t('flightNo')}: ${f?.flightNo ?? ''}${f == null ? '' : ' (${L.date(f.flightDate)})'}', style: const TextStyle(fontSize: 14, height: 1.9)),
-                Text('${L.t('seat')}: ${b.seat}', style: const TextStyle(fontSize: 14, height: 1.9)),
-                Text(L.t('items'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, height: 1.9)),
-                for (final l in widget.lines) LineRow(line: l),
-              ]),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: _note,
-              maxLength: 300,
-              maxLines: 3,
-              decoration: InputDecoration(labelText: L.t('note'), hintText: L.t('notePh'), border: const OutlineInputBorder(), filled: true, fillColor: Colors.white),
-            ),
-            if (L.en) Text(L.t('noteWarn'), style: const TextStyle(fontSize: 11, color: Color(0xFF68798B))),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: const Color(0xFFFFF8E9), borderRadius: BorderRadius.circular(12)),
-              child: Text(L.t('sendNote'), style: const TextStyle(color: Color(0xFF735626), fontSize: 12.5)),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: _busy ? null : _send, child: Text(L.t(_busy ? 'sending' : 'send'))),
-          ]),
-        ),
-      ]),
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => Scaffold(
+        appBar: statusBarCover(),
+        body: ListView(padding: EdgeInsets.zero, children: [
+          HeroHeader(leading: const BackButton(color: Colors.white), title: L.t('reviewTitle')),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: const Color(0xFFF6F9FC), borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${L.t('flightNo')}: ${f?.flightNo ?? ''}${f == null ? '' : ' (${L.date(f.flightDate)})'}', style: const TextStyle(fontSize: 14, height: 1.9)),
+                  Text('${L.t('seat')}: ${b.seat}', style: const TextStyle(fontSize: 14, height: 1.9)),
+                  Text(L.t('items'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, height: 1.9)),
+                  for (final l in widget.lines) LineRow(line: l),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              TextField(
+                controller: _note,
+                maxLength: 300,
+                maxLines: 3,
+                decoration: InputDecoration(labelText: L.t('note'), hintText: L.t('notePh'), border: const OutlineInputBorder(), filled: true, fillColor: Colors.white),
+              ),
+              if (!L.ko) Text(L.t('noteWarn'), style: const TextStyle(fontSize: 11, color: Color(0xFF68798B))),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: const Color(0xFFFFF8E9), borderRadius: BorderRadius.circular(12)),
+                child: Text(L.t('sendNote'), style: const TextStyle(color: Color(0xFF735626), fontSize: 12.5)),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: _busy ? null : _send, child: Text(L.t(_busy ? 'sending' : 'send'))),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }

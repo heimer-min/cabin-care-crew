@@ -1,11 +1,21 @@
 import 'dart:math' as math;
 
 import 'package:cabin_core/cabin_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n.dart';
 import 'boarding_pass.dart';
 import 'common.dart';
+
+/// 카드 위를 끌 때는 부모 ListView 세로 스크롤보다 먼저 잡아서 상하·대각선으로도 즉시 기울어지게
+class _HoloPanRecognizer extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
 
 /// 홀로 티켓 (v3.1, 스위치 FEATURE_HOLO_TICKET) — UI_SPEC 4.6.4
 /// 일반 탑승권(BoardingPass) 위에 빛 층(무지개 막·호일 결·빛 반사)을 얹고,
@@ -77,11 +87,19 @@ class _HoloTicketState extends State<HoloTicket> with SingleTickerProviderStateM
     final t = widget.debugTilt ?? (_still ? Offset.zero : _drag);
     final live = TicketState.of(widget.booking).upcoming; // 취소·지난 여행은 빛을 약하게
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      GestureDetector(
-        onPanStart: (d) => _onStart(d.localPosition),
-        onPanUpdate: (d) => _onMove(d.localPosition),
-        onPanEnd: (_) => _onEnd(),
-        onPanCancel: _onEnd,
+      RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        gestures: {
+          _HoloPanRecognizer: GestureRecognizerFactoryWithHandlers<_HoloPanRecognizer>(
+            _HoloPanRecognizer.new,
+            (r) {
+              r.onStart = (d) => _onStart(d.localPosition);
+              r.onUpdate = (d) => _onMove(d.localPosition);
+              r.onEnd = (_) => _onEnd();
+              r.onCancel = _onEnd;
+            },
+          ),
+        },
         child: Transform(
           alignment: Alignment.center,
           transform: tiltMatrix(t),

@@ -94,77 +94,79 @@ class _AiChatScreenState extends State<AiChatScreen> {
   @override
   Widget build(BuildContext context) {
     final b = widget.booking;
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: Column(children: [
-        HeroHeader(
-          leading: const BackButton(color: Colors.white),
-          title: L.t('aiTitle'),
-          subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
-          trailing: const LangButton(),
-        ),
-        Expanded(
-          child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(14, 14, 14, 10), children: [
-            _aiBubble(Text(L.t('aiHello'), style: const TextStyle(fontSize: 14, height: 1.5))),
-            if (_msgs.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 6, top: 2, bottom: 6),
-                child: Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final k in ['aiEx1', 'aiEx2', 'aiEx3'])
-                    ActionChip(
-                      label: Text(L.t(k)),
-                      onPressed: () => _send(L.t(k)),
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: AppColors.line),
-                    ),
-                ]),
-              ),
-            for (final m in _msgs) m.mine ? _userBubble(m.text) : _answer(m),
-            if (_waiting)
-              _aiBubble(Row(mainAxisSize: MainAxisSize.min, children: [
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                const SizedBox(width: 10),
-                Text(L.t('aiThinking'), style: const TextStyle(color: Colors.black54)),
-              ])),
-          ]),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: _input,
-                    maxLength: 500,
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    decoration: InputDecoration(
-                      hintText: L.t('aiInput'),
-                      counterText: '',
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: AppColors.line)),
-                    ),
-                  ),
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => Scaffold(
+        appBar: statusBarCover(),
+        body: Column(children: [
+          HeroHeader(
+            leading: const BackButton(color: Colors.white),
+            title: L.t('aiTitle'),
+            subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
+          ),
+          Expanded(
+            child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(14, 14, 14, 10), children: [
+              _aiBubble(Text(L.t('aiHello'), style: const TextStyle(fontSize: 14, height: 1.5))),
+              if (_msgs.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6, top: 2, bottom: 6),
+                  child: Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final k in ['aiEx1', 'aiEx2', 'aiEx3'])
+                      ActionChip(
+                        label: Text(L.t(k)),
+                        onPressed: () => _send(L.t(k)),
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: AppColors.line),
+                      ),
+                  ]),
                 ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _waiting ? null : _send,
-                  icon: const Icon(Icons.send_rounded),
-                  style: IconButton.styleFrom(backgroundColor: AppColors.navy, minimumSize: const Size(46, 46)),
-                ),
-              ]),
-              const SizedBox(height: 6),
-              Text(L.t('aiNote'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black45)),
+              for (final m in _msgs) m.mine ? _userBubble(m.text) : _answer(m),
+              if (_waiting)
+                _aiBubble(Row(mainAxisSize: MainAxisSize.min, children: [
+                  const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 10),
+                  Text(L.t('aiThinking'), style: const TextStyle(color: Colors.black54)),
+                ])),
             ]),
           ),
-        ),
-      ]),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      maxLength: 500,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: InputDecoration(
+                        hintText: L.t('aiInput'),
+                        counterText: '',
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: AppColors.line)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _waiting ? null : _send,
+                    icon: const Icon(Icons.send_rounded),
+                    style: IconButton.styleFrom(backgroundColor: AppColors.navy, minimumSize: const Size(46, 46)),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                Text(L.t('aiNote'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black45)),
+              ]),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 

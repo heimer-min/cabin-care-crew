@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n.dart';
 
@@ -24,13 +27,22 @@ class HeroHeader extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             if (leading != null) ...[leading!, const SizedBox(width: 4)],
-            const Text.rich(TextSpan(children: [
-              TextSpan(text: 'CABIN CARE '),
-              TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
-            ]), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13)),
-            const SizedBox(width: 10),
-            Text(L.t('brandSub'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, letterSpacing: 1.6, fontSize: 10)),
-            const Spacer(),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  const TextSpan(text: 'CABIN CARE '),
+                  const TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
+                  TextSpan(
+                    text: '  ${L.t('brandSub')}',
+                    style: const TextStyle(color: Colors.white70, letterSpacing: 1.6, fontSize: 10),
+                  ),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13),
+              ),
+            ),
+            if (trailing != null) const SizedBox(width: 8),
             ?trailing,
           ]),
           const SizedBox(height: 14),
@@ -44,35 +56,212 @@ class HeroHeader extends StatelessWidget {
       );
 }
 
-/// 언어 버튼: 🌐 + (LANGUAGE / 지금 언어) + ▾ — 승객 웹과 같은 모양
-class LangButton extends StatelessWidget {
+/// 언어 버튼: 🌐 + (LANGUAGE / 지금 언어) + ▾ — 누르면 이 알약 모양이 제자리에서 다이내믹 아일랜드처럼
+/// 부드럽게(살짝 튕기듯) 커지면서 7개 언어 목록이 안에서 나타남
+class LangButton extends StatefulWidget {
   const LangButton({super.key});
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
-        tooltip: 'Language / 언어',
-        onSelected: L.set,
-        itemBuilder: (_) => [
-          for (final l in L.langs)
-            PopupMenuItem(value: l.$1, child: Text(l.$1 == 'en' ? l.$2 : '${l.$2} — Korean')),
-        ],
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Text('🌐', style: TextStyle(fontSize: 16)),
-            const SizedBox(width: 6),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              const Text('LANGUAGE', style: TextStyle(color: Color(0xFFC9D8E6), fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-              Text(L.langName(L.lang.value), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
-            ]),
-            const SizedBox(width: 6),
-            const Text('▾', style: TextStyle(color: Colors.white70, fontSize: 11)),
+  State<LangButton> createState() => _LangButtonState();
+}
+
+const _kIslandBg = Color(0xF5132E4C);
+const _kPillBg = Color(0x29FFFFFF); // 흰색 16% (닫힌 알약)
+const _kPillLine = Color(0x66FFFFFF); // 흰색 40%
+const _kOptionHeight = 52.0;
+
+class _LangButtonState extends State<LangButton> {
+  bool _opened = false;
+
+  Widget _header(String lang, {required bool open}) => Row(children: [
+        const Text('🌐', style: TextStyle(fontSize: 16)),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('LANGUAGE', maxLines: 1, style: TextStyle(color: Color(0xFFC9D8E6), fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+            Text(L.langName(lang), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
           ]),
+        ),
+        const SizedBox(width: 6),
+        const Spacer(),
+        Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.white70),
+      ]);
+
+  Future<void> _open(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || _opened) return;
+    HapticFeedback.selectionClick();
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final screen = MediaQuery.sizeOf(context);
+    final menuWidth = math.min(236.0, screen.width - 24);
+    final naturalBody = L.langs.length * _kOptionHeight + 14;
+    final maxBody = math.max(160.0, screen.height * 0.72 - rect.height);
+    final bodyHeight = math.min(naturalBody, maxBody);
+    final fullHeight = rect.height + 1 + bodyHeight;
+
+    setState(() => _opened = true);
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.18),
+        barrierLabel: 'Language / 언어',
+        transitionDuration: const Duration(milliseconds: 420),
+        reverseTransitionDuration: const Duration(milliseconds: 260),
+        pageBuilder: (routeContext, anim, _) {
+          final spring = CurvedAnimation(parent: anim, curve: Curves.easeOutBack, reverseCurve: Curves.easeInOutCubic);
+          final fade = CurvedAnimation(parent: anim, curve: const Interval(0.3, 1.0, curve: Curves.easeOut), reverseCurve: const Interval(0.0, 0.5));
+          return AnimatedBuilder(
+            animation: anim,
+            builder: (context, _) {
+              final t = spring.value;
+              final w = rect.width + (menuWidth - rect.width) * t;
+              final h = rect.height + (fullHeight - rect.height) * t;
+              final left = math.max(8.0, rect.right - w);
+              final radius = rect.height / 2 + (26 - rect.height / 2) * t.clamp(0.0, 1.0);
+              final c = anim.value.clamp(0.0, 1.0);
+              final cur = L.lang.value;
+              return Stack(children: [
+                Positioned(
+                  left: left,
+                  top: rect.top,
+                  width: w,
+                  height: math.max(h, rect.height),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: Color.lerp(_kPillBg, _kIslandBg, c),
+                        borderRadius: BorderRadius.circular(radius),
+                        border: Border.all(color: Color.lerp(_kPillLine, const Color(0x5CFFFFFF), c)!),
+                        boxShadow: [BoxShadow(color: Color.fromRGBO(10, 27, 48, 0.32 * c), blurRadius: 26 * c, offset: Offset(0, 12 * c))],
+                      ),
+                      child: Stack(clipBehavior: Clip.hardEdge, children: [
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: rect.height,
+                          child: InkWell(
+                            onTap: () => Navigator.of(routeContext).pop(),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
+                              child: _header(cur, open: true),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: rect.height,
+                          height: bodyHeight + 1,
+                          child: Opacity(
+                            opacity: fade.value.clamp(0.0, 1.0),
+                            child: Transform.translate(
+                              offset: Offset(0, -10 * (1 - fade.value.clamp(0.0, 1.0))),
+                              child: Column(children: [
+                                Divider(height: 1, thickness: 1, color: Colors.white.withValues(alpha: 0.14)),
+                                Expanded(
+                                  child: ListView(
+                                    padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+                                    children: [
+                                      for (final l in L.langs)
+                                        _LangOption(
+                                          nativeName: l.$2,
+                                          englishName: l.$3,
+                                          selected: l.$1 == cur,
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            L.set(l.$1);
+                                            Navigator.of(routeContext).pop();
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]);
+            },
+          );
+        },
+      ),
+    );
+    if (mounted) setState(() => _opened = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: L.lang,
+        builder: (context, lang, _) => Opacity(
+          opacity: _opened ? 0 : 1,
+          child: Tooltip(
+            message: 'Language / 언어',
+            child: Material(
+              color: _kPillBg,
+              shape: const StadiumBorder(side: BorderSide(color: _kPillLine)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _open(context),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
+                  child: IntrinsicWidth(child: _header(lang, open: false)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _LangOption extends StatelessWidget {
+  const _LangOption({required this.nativeName, required this.englishName, required this.selected, required this.onTap});
+
+  final String nativeName;
+  final String? englishName;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: _kOptionHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1.5),
+          child: Material(
+            color: selected ? Colors.white.withValues(alpha: 0.15) : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          nativeName,
+                          style: TextStyle(color: Colors.white, fontSize: 14, height: 1.2, fontWeight: selected ? FontWeight.w800 : FontWeight.w600),
+                        ),
+                        if (englishName != null)
+                          Text(englishName!, style: const TextStyle(color: Color(0xFFAEC4DA), fontSize: 11, height: 1.2, fontWeight: FontWeight.w500)),
+                      ]),
+                    ),
+                  ),
+                  if (selected) const Icon(Icons.check_rounded, size: 18, color: AppColors.gold),
+                ]),
+              ),
+            ),
+          ),
         ),
       );
 }
@@ -134,7 +323,7 @@ class RouteLine extends StatelessWidget {
     final sub = onDark ? const Color(0xFFC9D8E6) : Colors.black54;
     Widget end(String? code, DateTime? t, CrossAxisAlignment a) => Column(crossAxisAlignment: a, children: [
           Text(code ?? '---', style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: main, letterSpacing: 0.5)),
-          Text(airportCity(code, english: L.en), style: TextStyle(fontSize: 12, color: sub)),
+          Text(airportCity(code, lang: L.lang.value), style: TextStyle(fontSize: 12, color: sub)),
           const SizedBox(height: 2),
           Text(L.time(t), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: main)),
         ]);
@@ -209,6 +398,7 @@ void toast(BuildContext context, String msg) => ScaffoldMessenger.of(context)
 PreferredSizeWidget statusBarCover() => AppBar(
       toolbarHeight: 0,
       backgroundColor: AppColors.navyDark,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       elevation: 0,
       scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,

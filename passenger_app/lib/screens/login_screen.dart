@@ -41,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
       err = 'eName';
     }
     if (err != null) {
-      setState(() => _error = L.t(err!));
+      setState(() => _error = err);
       return;
     }
     setState(() {
@@ -57,61 +57,62 @@ class _LoginScreenState extends State<LoginScreen> {
       // 성공하면 AuthGate가 홈으로 바꾼다
     } on AuthException catch (e) {
       final m = e.message.toLowerCase();
-      setState(() => _error = L.t(m.contains('already') ? 'eExists' : m.contains('invalid') || m.contains('credentials') ? 'eWrong' : m.contains('email') ? 'eEmail' : 'eNetwork'));
+      setState(() => _error = m.contains('already') ? 'eExists' : m.contains('invalid') || m.contains('credentials') ? 'eWrong' : m.contains('email') ? 'eEmail' : 'eNetwork');
     } catch (_) {
-      setState(() => _error = L.t('eNetwork'));
+      setState(() => _error = 'eNetwork');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: ListView(padding: EdgeInsets.zero, children: [
-        HeroHeader(
-          title: L.t(_signup ? 'signupTitle' : 'loginTitle'),
-          subtitle: L.t(_signup ? 'signupDesc' : 'loginDesc'),
-          trailing: const LangButton(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-          child: AutofillGroup(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (_signup) ...[
-                _field(_name, L.t('name'), hint: L.t('nameHint'), hints: const [AutofillHints.name]),
-                const SizedBox(height: 14),
-              ],
-              _field(_email, L.t('email'), keyboard: TextInputType.emailAddress, hints: const [AutofillHints.email]),
-              const SizedBox(height: 14),
-              _field(_password, L.t('password'), hint: _signup ? L.t('passwordHint') : null, obscure: true,
-                  hints: [_signup ? AutofillHints.newPassword : AutofillHints.password]),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: const TextStyle(color: Color(0xFFD32F2F), fontWeight: FontWeight.w700, fontSize: 13)),
-              ],
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: _busy
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                    : Text(L.t(_signup ? 'signup' : 'login')),
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: L.lang,
+        builder: (context, _, _) => Scaffold(
+          appBar: statusBarCover(),
+          body: ListView(padding: EdgeInsets.zero, children: [
+            HeroHeader(
+              title: L.t(_signup ? 'signupTitle' : 'loginTitle'),
+              subtitle: L.t(_signup ? 'signupDesc' : 'loginDesc'),
+              trailing: const LangButton(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+              child: AutofillGroup(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_signup) ...[
+                    _field(_name, L.t('name'), hint: L.t('nameHint'), hints: const [AutofillHints.name]),
+                    const SizedBox(height: 14),
+                  ],
+                  _field(_email, L.t('email'), keyboard: TextInputType.emailAddress, hints: const [AutofillHints.email]),
+                  const SizedBox(height: 14),
+                  _field(_password, L.t('password'), hint: _signup ? L.t('passwordHint') : null, obscure: true,
+                      hints: [_signup ? AutofillHints.newPassword : AutofillHints.password]),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(L.t(_error!), style: const TextStyle(color: Color(0xFFD32F2F), fontWeight: FontWeight.w700, fontSize: 13)),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: _busy
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                        : Text(L.t(_signup ? 'signup' : 'login')),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _busy ? null : () => setState(() {
+                      _signup = !_signup;
+                      _error = null;
+                    }),
+                    child: Text(L.t(_signup ? 'toLogin' : 'toSignup')),
+                  ),
+                ]),
               ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _busy ? null : () => setState(() {
-                  _signup = !_signup;
-                  _error = null;
-                }),
-                child: Text(L.t(_signup ? 'toLogin' : 'toSignup')),
-              ),
-            ]),
-          ),
+            ),
+          ]),
         ),
-      ]),
-    );
-  }
+      );
 
   Widget _field(TextEditingController c, String label,
           {String? hint, bool obscure = false, TextInputType? keyboard, List<String> hints = const []}) =>

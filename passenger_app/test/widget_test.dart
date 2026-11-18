@@ -1,7 +1,109 @@
 import 'package:cabin_care_passenger/l10n.dart';
+import 'package:cabin_care_passenger/screens/checkout_screen.dart';
+import 'package:cabin_care_passenger/screens/home_screen.dart';
+import 'package:cabin_care_passenger/screens/login_screen.dart';
+import 'package:cabin_care_passenger/screens/seat_screen.dart';
+import 'package:cabin_care_passenger/screens/service_screen.dart';
+import 'package:cabin_care_passenger/screens/ticket_screen.dart';
+import 'package:cabin_care_passenger/services/passenger_repository.dart';
+import 'package:cabin_care_passenger/widgets/common.dart';
+import 'package:cabin_core/cabin_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeRepo extends Fake implements PassengerRepository {
+  _FakeRepo({this.requests = const []});
+
+  final List<CabinRequest> requests;
+
+  @override
+  final bookingsChanged = ValueNotifier<int>(0);
+
+  @override
+  String get displayName => '김테스트';
+
+  @override
+  Future<List<Booking>> myBookings() async => [_sampleBooking()];
+
+  @override
+  Future<Set<String>> takenSeats(String flightUid) async => {'1A'};
+
+  @override
+  Future<Booking> bookingById(String id) async => _sampleBooking();
+
+  @override
+  Future<List<CabinRequest>> myRequests(String bookingId) async => requests;
+
+  @override
+  void Function() watchFlight(String flightUid, void Function() onChange) => () {};
+
+  @override
+  void Function() watchRequests(String bookingId, void Function() onChange) {
+    Future.microtask(onChange);
+    return () {};
+  }
+}
+
+Booking _sampleBooking() => Booking(
+      id: 'b1',
+      pnr: 'ABC234',
+      flightUid: 'KE901-20261120',
+      seat: '24A',
+      passengerName: '김테스트',
+      price: 280000,
+      cancelled: false,
+      createdAt: DateTime(2026, 11, 18),
+      flight: Flight(
+        id: 'KE901-20261120',
+        flightNo: 'KE901',
+        flightDate: DateTime(2026, 11, 20),
+        tailNo: 'HL8250',
+        status: FlightStatus.active,
+        origin: 'ICN',
+        destination: 'NRT',
+        depTime: DateTime(2026, 11, 20, 9, 0),
+        arrTime: DateTime(2026, 11, 20, 11, 25),
+        price: 280000,
+      ),
+    );
+
+CabinRequest _req(String id, String item, RequestStatus status) => CabinRequest.fromJson({
+      'id': id,
+      'created_at': '2026-11-20T01:00:00Z',
+      'updated_at': '2026-11-20T01:00:00Z',
+      'flight': 'KE901',
+      'flight_uid': 'KE901-20261120',
+      'tail_no': 'HL8250',
+      'seat': '24A',
+      'category': 'drink',
+      'category_label': '음료 및 다과',
+      'item': item,
+      'quantity': 1,
+      'meal': null,
+      'note': null,
+      'status': status.value,
+      'handled_by': status == RequestStatus.done ? '김하늘' : null,
+      'items': null,
+    });
+
+Widget _app(Widget home) => ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (_, lang, _) => MaterialApp(
+        locale: Locale(lang),
+        supportedLocales: [for (final l in L.langs) Locale(l.$1)],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: home,
+      ),
+    );
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    L.lang.value = 'ko';
+  });
+
   test('가격·시간·소요 시간 형식', () {
     L.lang.value = 'ko';
     expect(L.price(280000), '280,000원');
@@ -11,13 +113,174 @@ void main() {
     expect(L.price(1000), 'KRW 1,000');
     expect(L.duration(const Duration(minutes: 70)), '1h 10m');
     expect(L.date(DateTime(2026, 11, 20)), 'Nov 20 (Fri)');
+    L.lang.value = 'ja';
+    expect(L.date(DateTime(2026, 11, 20)), '11月20日 (金)');
+    expect(L.duration(const Duration(hours: 2, minutes: 25)), '2時間25分');
   });
 
-  test('한국어·영어 문구 키가 같다', () {
-    L.lang.value = 'ko';
-    final keys = ['loginTitle', 'findFlights', 'demoPay', 'eSeatTaken', 'sCancelled'];
-    for (final k in keys) {
-      expect(L.t(k), isNot(k));
+  test('7개 언어 모두 한국어와 동일한 문구·서비스·항목·기내식 키를 가진다', () {
+    final baseKeys = L.keysOf('ko').toSet();
+    for (final (code, _, _) in L.langs) {
+      L.lang.value = code;
+      expect(L.keysOf(code).toSet(), baseKeys, reason: '언어 $code 문구 키 일치');
+      for (final c in serviceCatalog) {
+        expect(L.svc(c.id).$1, isNotEmpty);
+        for (final it in c.items) {
+          expect(L.item(it), isNotEmpty);
+        }
+      }
+      for (final m in mealCatalog) {
+        final mt = m.textFor(code);
+        expect(mt.name, isNotEmpty);
+        expect(mt.about, isNotEmpty);
+      }
+      expect(airportCity('ICN', lang: code), isNotEmpty);
     }
+  });
+
+  testWidgets('const LangButton에서 언어를 바꾸면 확장 메뉴가 열리고 버튼 표시가 즉시 바뀐다', (tester) async {
+    await tester.pumpWidget(_app(Scaffold(appBar: AppBar(backgroundColor: AppColors.navy, actions: const [LangButton()]))));
+
+    expect(find.text('한국어'), findsOneWidget);
+    expect(find.text('English'), findsNothing);
+
+    await tester.tap(find.byType(LangButton));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+
+    expect(L.lang.value, 'en');
+    expect(find.text('English'), findsOneWidget);
+
+    await tester.tap(find.byType(LangButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Japanese'));
+    await tester.pumpAndSettle();
+
+    expect(L.lang.value, 'ja');
+    expect(find.text('日本語'), findsOneWidget);
+
+    await tester.tap(find.byType(LangButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Korean'));
+    await tester.pumpAndSettle();
+
+    expect(L.lang.value, 'ko');
+    expect(find.text('한국어'), findsOneWidget);
+  });
+
+  testWidgets('언어 버튼은 첫 화면에만 표시되고 하위 화면에는 표시되지 않으며 선택한 언어가 반영된다', (tester) async {
+    final repo = _FakeRepo();
+    final booking = _sampleBooking();
+
+    await tester.pumpWidget(_app(HomeScreen(repo: repo)));
+    await tester.pumpAndSettle();
+    expect(find.byType(LangButton), findsOneWidget);
+
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => Column(children: [
+            Expanded(child: LoginScreen(repo: repo)),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => ServiceScreen(repo: repo, booking: booking)),
+              ),
+              child: const Text('open-service'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => CheckoutScreen(repo: repo, flight: booking.flight!, seat: '24A')),
+              ),
+              child: const Text('open-checkout'),
+            ),
+          ]),
+        ),
+      ),
+    );
+
+    expect(find.text('즐거운 여행의 시작'), findsOneWidget);
+    expect(find.byType(LangButton), findsOneWidget);
+
+    await tester.tap(find.text('open-service'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LangButton), findsNothing);
+    expect(find.text('무엇을 도와드릴까요?'), findsOneWidget);
+    expect(find.text('⚠️ 긴급한 상황인가요?'), findsOneWidget);
+
+    // 음료 타일을 눌러 시트에서 '요청 추가' 버튼과 추가 후 '선택한 요청 1건' 확인
+    await tester.tap(find.text('음료 및 다과'));
+    await tester.pumpAndSettle();
+    expect(find.text('요청 추가'), findsOneWidget);
+    await tester.tap(find.text('생수'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('요청 추가'));
+    await tester.pumpAndSettle();
+    expect(find.text('선택한 요청 1건'), findsOneWidget);
+
+    // 첫 화면으로 돌아가 일본어로 전환 시 하위 화면에서도 일본어가 반영됨
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(LangButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Japanese'));
+    await tester.pumpAndSettle();
+    expect(find.text('快適な空の旅へ'), findsOneWidget);
+
+    await tester.tap(find.text('open-checkout'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LangButton), findsNothing);
+    expect(find.text('ご予約内容の確認'), findsOneWidget);
+    expect(find.text('KRW 280,000'), findsOneWidget);
+  });
+
+  testWidgets('좌석 선택 화면에 기수·창가·통로 안내와 선택한 좌석 위치가 표시된다', (tester) async {
+    final repo = _FakeRepo();
+    final flight = _sampleBooking().flight!;
+
+    await tester.pumpWidget(_app(SeatScreen(repo: repo, flight: flight)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('▲ 앞쪽 (기수)'), findsOneWidget);
+    expect(find.text('🪟 창가'), findsOneWidget);
+    expect(find.text('통로'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('좌석 2A'));
+    await tester.pumpAndSettle();
+    expect(find.text('좌석 2A (창가) · 280,000원'), findsOneWidget);
+  });
+
+  testWidgets('티켓 상세 내 요청은 최근 1건만 보이고 더 보기·완료된 요청 정리가 동작한다', (tester) async {
+    final repo = _FakeRepo(requests: [
+      _req('r3', '생수', RequestStatus.pending),
+      _req('r2', '커피', RequestStatus.inProgress),
+      _req('r1', '차', RequestStatus.done),
+    ]);
+
+    await tester.pumpWidget(_app(TicketScreen(repo: repo, bookingId: 'b1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('완료된 요청 정리'), findsOneWidget);
+    expect(find.text('음료 및 다과 · 생수'), findsOneWidget);
+    expect(find.text('음료 및 다과 · 커피'), findsNothing);
+    expect(find.text('이전 요청 2개 더 보기 ▾'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('이전 요청 2개 더 보기 ▾'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('이전 요청 2개 더 보기 ▾'));
+    await tester.pumpAndSettle();
+    expect(find.text('음료 및 다과 · 커피'), findsOneWidget);
+    expect(find.text('음료 및 다과 · 차'), findsOneWidget);
+    expect(find.text('접기 ▴'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('완료된 요청 정리'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('완료된 요청 정리'));
+    await tester.pumpAndSettle();
+    expect(find.text('음료 및 다과 · 차'), findsNothing);
+    expect(find.text('완료된 요청 정리'), findsNothing);
   });
 }

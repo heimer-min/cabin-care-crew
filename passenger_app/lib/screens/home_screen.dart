@@ -16,21 +16,47 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Booking>? _bookings;
   bool _failed = false;
+  final Map<String, void Function()> _flightWatchers = {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.repo.bookingsChanged.addListener(_load);
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.repo.bookingsChanged.removeListener(_load);
+    _clearWatchers();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  void _clearWatchers() {
+    for (final unsub in _flightWatchers.values) {
+      unsub();
+    }
+    _flightWatchers.clear();
+  }
+
+  void _syncFlightWatchers(List<Booking> list) {
+    final target = {for (final b in list) if (TicketState.of(b).upcoming) b.flightUid};
+    for (final uid in _flightWatchers.keys.toList()) {
+      if (!target.contains(uid)) _flightWatchers.remove(uid)?.call();
+    }
+    for (final uid in target) {
+      _flightWatchers.putIfAbsent(uid, () => widget.repo.watchFlight(uid, _load));
+    }
   }
 
   Future<void> _load() async {
@@ -41,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _bookings = list;
           _failed = false;
         });
+        _syncFlightWatchers(list);
       }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -60,34 +87,34 @@ class _HomeScreenState extends State<HomeScreen> {
     final past = all.where((b) => !TicketState.of(b).upcoming).toList();
     final name = widget.repo.displayName;
 
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(padding: EdgeInsets.zero, physics: const AlwaysScrollableScrollPhysics(), children: [
-          HeroHeader(
-            title: name.isEmpty ? L.t('helloNoName') : L.t('hello', {'name': name}),
-            subtitle: L.t('upcomingCount', {'n': upcoming.length}),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              const LangButton(),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
-                onSelected: (_) => widget.repo.signOut(),
-                itemBuilder: (_) => [PopupMenuItem(value: 'logout', child: Text(L.t('logout')))],
-              ),
-            ]),
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => Scaffold(
+        appBar: statusBarCover(),
+        body: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(padding: EdgeInsets.zero, physics: const AlwaysScrollableScrollPhysics(), children: [
+            HeroHeader(
+              title: name.isEmpty ? L.t('helloNoName') : L.t('hello', {'name': name}),
+              subtitle: L.t('upcomingCount', {'n': upcoming.length}),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                const LangButton(),
+                const SizedBox(width: 8),
+                _LogoutButton(onConfirm: () => widget.repo.signOut()),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 110),
+              child: _body(upcoming, past),
+            ),
+          ]),
+        ),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton(
+            onPressed: () => _open(SearchScreen(repo: widget.repo)),
+            child: Text(L.t('findFlights')),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 110),
-            child: _body(upcoming, past),
-          ),
-        ]),
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: FilledButton(
-          onPressed: () => _open(SearchScreen(repo: widget.repo)),
-          child: Text(L.t('findFlights')),
         ),
       ),
     );
@@ -123,4 +150,38 @@ class _HomeScreenState extends State<HomeScreen> {
       if (past.isNotEmpty) ...[const SizedBox(height: 8), kicker(L.t('past')), ...past.map(card)],
     ]);
   }
+}
+
+/// 로그아웃 버튼: 언어 알약과 같은 유리 톤의 동그란 아이콘 버튼 (누르면 확인창)
+class _LogoutButton extends StatelessWidget {
+  const _LogoutButton({required this.onConfirm});
+  final VoidCallback onConfirm;
+
+  Future<void> _ask(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(L.t('logout')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L.t('close'))),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: Text(L.t('logout'), style: const TextStyle(color: Color(0xFFD32F2F)))),
+        ],
+      ),
+    );
+    if (ok == true) onConfirm();
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: L.t('logout'),
+        child: Material(
+          color: const Color(0x29FFFFFF),
+          shape: const CircleBorder(side: BorderSide(color: Color(0x66FFFFFF))),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _ask(context),
+            child: const SizedBox(width: 40, height: 40, child: Icon(Icons.logout_rounded, size: 19, color: Colors.white)),
+          ),
+        ),
+      );
 }

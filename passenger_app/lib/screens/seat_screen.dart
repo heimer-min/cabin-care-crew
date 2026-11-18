@@ -43,46 +43,51 @@ class _SeatScreenState extends State<SeatScreen> {
   @override
   Widget build(BuildContext context) {
     final f = widget.flight;
-    return Scaffold(
-      appBar: statusBarCover(),
-      body: CustomScrollView(slivers: [
-        SliverToBoxAdapter(
-          child: HeroHeader(
-            leading: const BackButton(color: Colors.white),
-            title: L.t('pickSeat'),
-            subtitle: '${f.flightNo} · ${L.date(f.flightDate)} · ${f.origin} → ${f.destination} ${L.time(f.depTime)}',
-            trailing: const LangButton(),
-          ),
-        ),
-        SliverToBoxAdapter(child: _legend()),
-        if (_taken == null)
-          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())))
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-            sliver: SliverList.list(children: [for (final sec in demoCabin) ..._section(sec)]),
-          ),
-      ]),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: Row(children: [
-          Expanded(
-            child: Text(
-              _seat == null ? L.t('noSeatYet') : L.t('seatAndPrice', {'seat': _seat!, 'price': L.price(f.price ?? 0)}),
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy),
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => Scaffold(
+        appBar: statusBarCover(),
+        body: CustomScrollView(slivers: [
+          SliverToBoxAdapter(
+            child: HeroHeader(
+              leading: const BackButton(color: Colors.white),
+              title: L.t('pickSeat'),
+              subtitle: '${f.flightNo} · ${L.date(f.flightDate)} · ${f.origin} → ${f.destination} ${L.time(f.depTime)}',
             ),
           ),
-          SizedBox(
-            width: 120,
-            child: FilledButton(
-              onPressed: _seat == null
-                  ? null
-                  : () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => CheckoutScreen(repo: widget.repo, flight: f, seat: _seat!))),
-              child: Text(L.t('next')),
+          SliverToBoxAdapter(child: _legend()),
+          if (_taken == null)
+            const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())))
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              sliver: SliverList.list(children: [
+                _cabinFront(),
+                for (final sec in demoCabin) ..._section(sec),
+              ]),
             ),
-          ),
         ]),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(children: [
+            Expanded(
+              child: Text(
+                _seat == null ? L.t('noSeatYet') : L.t('seatAndPrice', {'seat': '${_seat!} (${_seatType(_seat!)})', 'price': L.price(f.price ?? 0)}),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy),
+              ),
+            ),
+            SizedBox(
+              width: 120,
+              child: FilledButton(
+                onPressed: _seat == null
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => CheckoutScreen(repo: widget.repo, flight: f, seat: _seat!))),
+                child: Text(L.t('next')),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -103,13 +108,46 @@ class _SeatScreenState extends State<SeatScreen> {
     );
   }
 
+  Widget _cabinFront() => Container(
+        margin: const EdgeInsets.fromLTRB(12, 16, 12, 4),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE9EFF5),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28), bottom: Radius.circular(8)),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Column(children: [
+          Text(L.t('seatFront'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.navy, letterSpacing: 1.2)),
+          const SizedBox(height: 6),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text('🪟 ${L.t('seatWindow')}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.blue)),
+            Text(L.t('seatAisle'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black45)),
+            Text('${L.t('seatWindow')} 🪟', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.blue)),
+          ]),
+        ]),
+      );
+
+  static String _seatType(String seat) {
+    final m = RegExp(r'^(\d+)([A-Z])$').firstMatch(seat);
+    if (m == null) return L.t('seatMiddle');
+    final row = int.parse(m.group(1)!), letter = m.group(2)!;
+    for (final sec in demoCabin) {
+      if (row >= sec.firstRow && row <= sec.lastRow) {
+        if (letter == sec.blocks.first.first || letter == sec.blocks.last.last) return L.t('seatWindow');
+        if (sec.blocks.any((b) => b.first == letter || b.last == letter)) return L.t('seatAisle');
+        return L.t('seatMiddle');
+      }
+    }
+    return L.t('seatMiddle');
+  }
+
   /// 구역 하나: 이름 + 좌석 문자 줄 + 열마다 좌석 (통로는 빈 칸)
   List<Widget> _section(CabinSection sec) {
     const rowLabel = SeatGeometry.rowLabel, aisle = SeatGeometry.aisle, gap = SeatGeometry.gap;
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-        child: Text(L.en ? (sec.name == '비즈니스' ? 'Business' : 'Economy') : sec.name,
+        child: Text(L.cabin(sec.name),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.blue)),
       ),
       LayoutBuilder(builder: (context, c) {
@@ -125,14 +163,14 @@ class _SeatScreenState extends State<SeatScreen> {
         return Column(children: [
           rowOf((l) => SizedBox(width: size, child: Text(l, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black45, fontWeight: FontWeight.w700))), const SizedBox()),
           for (final r in sec.rows)
-            rowOf((l) => _seatButton('$r$l', size),
+            rowOf((l) => _seatButton('$r$l', l, size),
                 Text('$r', textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black45, fontWeight: FontWeight.w700))),
         ]);
       }),
     ];
   }
 
-  Widget _seatButton(String id, double size) {
+  Widget _seatButton(String id, String letter, double size) {
     final taken = _taken!.contains(id);
     final mine = _seat == id;
     return Semantics(
@@ -140,6 +178,7 @@ class _SeatScreenState extends State<SeatScreen> {
       label: '${L.t('seat')} $id',
       selected: mine,
       enabled: !taken,
+      excludeSemantics: true,
       child: GestureDetector(
         onTap: taken
             ? null
@@ -151,12 +190,17 @@ class _SeatScreenState extends State<SeatScreen> {
           duration: const Duration(milliseconds: 120),
           width: size,
           height: size,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: taken ? const Color(0xFFD5DCE4) : (mine ? AppColors.navy : Colors.white),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(8), bottom: Radius.circular(4)),
             border: Border.all(color: taken ? const Color(0xFFD5DCE4) : (mine ? AppColors.navy : AppColors.line), width: mine ? 2 : 1),
           ),
-          child: mine ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+          child: mine
+              ? Icon(Icons.check_rounded, size: (size * 0.55).clamp(12.0, 18.0), color: Colors.white)
+              : (!taken
+                  ? Text(letter, style: TextStyle(fontSize: (size * 0.36).clamp(8.5, 11.0), fontWeight: FontWeight.w700, color: Colors.black38))
+                  : null),
         ),
       ),
     );

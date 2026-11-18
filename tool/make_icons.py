@@ -1,11 +1,11 @@
-"""앱 아이콘 생성 — 하늘색 그라디언트 + 흰 비행기(이륙) + 활주로
+"""앱 아이콘 생성 — 승무원 앱(하늘색 + 흰 비행기·활주로) / 고객 앱(남색 + 흰 비행기 + 골드 활주로)
 
 실행: python3 tool/make_icons.py [--preview 경로]   (Pillow 필요)
 
 디자인을 코드로 그려서 배경·전경 레이어를 따로 얻는다:
 - iOS: 배경+전경 합성(RGB, 알파 없음)
-- Android: 적응형(배경/전경/테마 단색) + 레거시 + 알림용 흰 실루엣(ic_stat_crew)
-- docs/app-icon-1024.png: 합성 원본(참고용)
+- Android: 적응형(배경/전경/테마 단색) + 레거시 + 승무원 알림용 흰 실루엣(ic_stat_crew)
+- docs/app-icon-1024.png (승무원), docs/passenger-icon-1024.png (고객): 합성 원본(참고용)
 
 좌표계: 아이콘 보이는 영역을 0~1 로 본다. Android 적응형 레이어는 108dp 중
 가운데 72dp 가 이 영역이 되도록 inset 18/108 을 준다.
@@ -15,15 +15,16 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-RES = ROOT / "android/app/src/main/res"
-IOS = ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
 
-SKY_TOP = (120, 205, 245)     # 왼쪽 위: 밝은 하늘색
-SKY_BOTTOM = (22, 140, 214)   # 오른쪽 아래: 진한 하늘색
+SKY_TOP = (120, 205, 245)     # 승무원 앱 왼쪽 위: 밝은 하늘색
+SKY_BOTTOM = (22, 140, 214)   # 승무원 앱 오른쪽 아래: 진한 하늘색
+NAVY_TOP = (30, 73, 118)      # 고객 앱 왼쪽 위: #1E4976
+NAVY_BOTTOM = (16, 43, 72)    # 고객 앱 오른쪽 아래: #102B48
 WHITE = (255, 255, 255)
+GOLD = (201, 170, 115)        # 브랜드 포인트 골드: #C9AA73
 
 SS = 4  # 슈퍼샘플링 배율 (안티앨리어싱)
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
@@ -70,12 +71,18 @@ def rotate(pts, deg):
 PLANE_ANGLE = -22   # 기수를 들어 이륙 (음수 = 반시계, 화면 좌표)
 
 
+def plane_shape_polygons():
+    cx, cy, k = 0.50, 0.42, 0.62
+    return [[(cx + k * x, cy + k * y) for x, y in rotate(p, PLANE_ANGLE)] for p in plane_polygons()]
+
+
+def runway_polygon():
+    return capsule(0.20, 0.80, 0.78, 0.032)
+
+
 def shape_polygons():
     """흰색으로 채울 도형들 (아이콘 좌표 0~1): 이륙하는 비행기 + 활주로"""
-    cx, cy, k = 0.50, 0.42, 0.62
-    polys = [[(cx + k * x, cy + k * y) for x, y in rotate(p, PLANE_ANGLE)] for p in plane_polygons()]
-    polys.append(capsule(0.20, 0.80, 0.78, 0.032))                   # 활주로
-    return polys
+    return plane_shape_polygons() + [runway_polygon()]
 
 
 def to_px(u, v, size, inset, place):
@@ -91,7 +98,7 @@ NOTIFY = (1.22, -0.11, -0.12)        # 알림: 24dp 칸에 꽉 차게
 
 # ───────── 레이어 ─────────
 
-def background(size, inset=0.0):
+def background(size, inset=0.0, top=SKY_TOP, bottom=SKY_BOTTOM):
     img = Image.new("RGB", (size, size))
     px = img.load()
     span = 1 - 2 * inset
@@ -100,37 +107,42 @@ def background(size, inset=0.0):
             u = (x / size - inset) / span
             v = (y / size - inset) / span
             t = max(0.0, min(1.0, (u + v) / 2))
-            px[x, y] = tuple(round(a + (b - a) * t) for a, b in zip(SKY_TOP, SKY_BOTTOM))
+            px[x, y] = tuple(round(a + (b - a) * t) for a, b in zip(top, bottom))
     return img
 
 
-def shape_mask(size, inset=0.0, place=MAIN):
+def shape_mask(size, inset=0.0, place=MAIN, polys=None):
     big = size * SS
     m = Image.new("L", (big, big), 0)
     d = ImageDraw.Draw(m)
-    for poly in shape_polygons():
+    for poly in (shape_polygons() if polys is None else polys):
         d.polygon([to_px(u, v, big, inset, place) for u, v in poly], fill=255)
     return m.resize((size, size), Image.LANCZOS)
 
 
-def foreground(size, inset=0.0):
-    """흰 도형 + 은은한 그림자"""
-    shape = shape_mask(size, inset)
+def foreground(size, inset=0.0, runway_color=WHITE, shadow_rgb=(10, 60, 110)):
+    """비행기(흰색) + 활주로(지정 색) + 은은한 그림자"""
+    plane_m = shape_mask(size, inset, MAIN, plane_shape_polygons())
+    runway_m = shape_mask(size, inset, MAIN, [runway_polygon()])
+    shape = ImageChops.lighter(plane_m, runway_m)
     out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     shadow_a = shape.filter(ImageFilter.GaussianBlur(size * 0.012)).point(lambda a: a * 0.22)
-    shadow = Image.new("RGBA", (size, size), (10, 60, 110, 0))
+    shadow = Image.new("RGBA", (size, size), (*shadow_rgb, 0))
     shadow.putalpha(shadow_a)
     off = round(size * 0.012)
     out.alpha_composite(shadow, (off, off))
-    layer = Image.new("RGBA", (size, size), (*WHITE, 0))
-    layer.putalpha(shape)
-    out.alpha_composite(layer)
+    plane_layer = Image.new("RGBA", (size, size), (*WHITE, 0))
+    plane_layer.putalpha(plane_m)
+    out.alpha_composite(plane_layer)
+    runway_layer = Image.new("RGBA", (size, size), (*runway_color, 0))
+    runway_layer.putalpha(runway_m)
+    out.alpha_composite(runway_layer)
     return out
 
 
-def composite(size):
-    img = background(size).convert("RGBA")
-    img.alpha_composite(foreground(size))
+def composite(size, top=SKY_TOP, bottom=SKY_BOTTOM, runway_color=WHITE, shadow_rgb=(10, 60, 110)):
+    img = background(size, 0.0, top, bottom).convert("RGBA")
+    img.alpha_composite(foreground(size, 0.0, runway_color, shadow_rgb))
     return img.convert("RGB")
 
 
@@ -140,35 +152,29 @@ def notify_icon(size):
     return icon
 
 
-# ───────── 출력 ─────────
-
-def main():
-    if "--preview" in sys.argv:
-        composite(512).save(sys.argv[sys.argv.index("--preview") + 1])
-        return
-
-    master = composite(1024)
-    master.save(ROOT / "docs/app-icon-1024.png")
+def generate_app(res_dir, ios_dir, doc_path, top, bottom, runway_color, shadow_rgb, make_notify=False):
+    master = composite(1024, top, bottom, runway_color, shadow_rgb)
+    master.save(doc_path)
 
     # iOS
-    contents = json.loads((IOS / "Contents.json").read_text())
+    contents = json.loads((ios_dir / "Contents.json").read_text())
     for e in contents["images"]:
         px = round(float(e["size"].split("x")[0]) * int(e["scale"].rstrip("x")))
-        master.resize((px, px), Image.LANCZOS).save(IOS / e["filename"])
+        master.resize((px, px), Image.LANCZOS).save(ios_dir / e["filename"])
 
     # Android 적응형 + 레거시
     for name, d in DENSITIES.items():
-        folder = RES / f"mipmap-{name}"
+        folder = res_dir / f"mipmap-{name}"
         folder.mkdir(exist_ok=True)
         layer = round(108 * d)
-        background(layer, ANDROID_INSET).save(folder / "ic_launcher_background.png")
-        foreground(layer, ANDROID_INSET).save(folder / "ic_launcher_foreground.png")
+        background(layer, ANDROID_INSET, top, bottom).save(folder / "ic_launcher_background.png")
+        foreground(layer, ANDROID_INSET, runway_color, shadow_rgb).save(folder / "ic_launcher_foreground.png")
         mono = Image.new("RGBA", (layer, layer), (*WHITE, 0))
         mono.putalpha(shape_mask(layer, ANDROID_INSET))
         mono.save(folder / "ic_launcher_monochrome.png")
         master.resize((round(48 * d),) * 2, Image.LANCZOS).save(folder / "ic_launcher.png")
 
-    anydpi = RES / "mipmap-anydpi-v26"
+    anydpi = res_dir / "mipmap-anydpi-v26"
     anydpi.mkdir(exist_ok=True)
     (anydpi / "ic_launcher.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -179,12 +185,37 @@ def main():
         '</adaptive-icon>\n'
     )
 
-    # 알림 small icon
-    for name, d in DENSITIES.items():
-        folder = RES / f"drawable-{name}"
-        folder.mkdir(exist_ok=True)
-        notify_icon(round(24 * d)).save(folder / "ic_stat_crew.png")
+    if make_notify:
+        for name, d in DENSITIES.items():
+            folder = res_dir / f"drawable-{name}"
+            folder.mkdir(exist_ok=True)
+            notify_icon(round(24 * d)).save(folder / "ic_stat_crew.png")
 
+
+# ───────── 출력 ─────────
+
+def main():
+    if "--preview" in sys.argv:
+        if "--passenger" in sys.argv:
+            composite(512, NAVY_TOP, NAVY_BOTTOM, GOLD, (8, 20, 38)).save(sys.argv[sys.argv.index("--preview") + 1])
+        else:
+            composite(512).save(sys.argv[sys.argv.index("--preview") + 1])
+        return
+
+    # 승무원 앱 (하늘색 + 흰 비행기·활주로)
+    generate_app(
+        ROOT / "android/app/src/main/res",
+        ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset",
+        ROOT / "docs/app-icon-1024.png",
+        SKY_TOP, SKY_BOTTOM, WHITE, (10, 60, 110), make_notify=True,
+    )
+    # 고객 앱 (남색 + 흰 비행기 + 골드 활주로)
+    generate_app(
+        ROOT / "passenger_app/android/app/src/main/res",
+        ROOT / "passenger_app/ios/Runner/Assets.xcassets/AppIcon.appiconset",
+        ROOT / "docs/passenger-icon-1024.png",
+        NAVY_TOP, NAVY_BOTTOM, GOLD, (8, 20, 38), make_notify=False,
+    )
     print("done")
 
 
