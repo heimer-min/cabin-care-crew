@@ -1,6 +1,6 @@
 -- CABIN CARE · Supabase 스키마 (v4 — 운항편·기체 번호 + 여러 물품 + 운항 스케줄·예약 + 운영 페이지)
 -- 이미 쓰던 DB면 이 파일 대신 migrations/ 의 파일을 날짜 순서대로 실행하면 된다
---   (v2.0/v2.1 → 20261118_multi_items.sql → 20261118_schedule_bookings.sql → 20261118_crew_profiles.sql → 20261118_app_config.sql → 20261119_ops_flights.sql → 20261119_crew_assign.sql). 시연 노선은 20261119_ops_flights.sql, 운항편은 운영 페이지(admin-web)에서 만든다.
+--   (v2.0/v2.1 → 20261118_multi_items.sql → 20261118_schedule_bookings.sql → 20261118_crew_profiles.sql → 20261118_app_config.sql → 20261119_ops_flights.sql → 20261119_crew_assign.sql → 20261119_bookings_ops.sql). 시연 노선은 20261119_ops_flights.sql, 운항편은 운영 페이지(admin-web)에서 만든다.
 -- 새 프로젝트: Supabase 대시보드 → SQL Editor → New query 에 전체를 붙여넣고 Run.
 -- (여러 번 실행해도 안전하도록 작성되어 있습니다.)
 -- 이미 쓰던 프로젝트의 구조를 바꿀 때: 기존 데이터가 필요 없으면 reset.sql → 이 파일 순서로 실행.
@@ -70,7 +70,9 @@ create table if not exists public.bookings (
   price          int  not null default 0 check (price >= 0),
   status         text not null default 'confirmed' check (status in ('confirmed', 'cancelled')),
   created_at     timestamptz not null default now(),
-  cancelled_at   timestamptz
+  cancelled_at   timestamptz,
+  rebooked_from  text,          -- 결항으로 옮겨 오기 전 운항편 (v4 3단계)
+  rebooked_at    timestamptz
 );
 -- 같은 운항편의 같은 좌석은 한 번만 (취소된 예약은 제외)
 create unique index if not exists bookings_one_seat on public.bookings (flight_uid, seat) where status = 'confirmed';
@@ -156,7 +158,9 @@ create or replace function public.requests_assign_flight()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare f public.flights; b public.bookings;
 begin
-  -- 고객 앱(티켓): 내 예약인지 확인하고 운항편·기체·좌석·이름을 예약 값으로
+  -- 탑승객 이름은 받지도 복사하지도 않는다 (이름은 예약 표에만, v4 3단계)
+  new.passenger_name := null;
+  -- 고객 앱(티켓): 내 예약인지 확인하고 운항편·기체·좌석을 예약 값으로
   if new.booking_id is not null then
     select * into b from public.bookings where id = new.booking_id;
     if not found or b.user_id is distinct from auth.uid() or b.status <> 'confirmed' then
@@ -170,11 +174,9 @@ begin
     new.flight := f.flight_no;
     new.tail_no := f.tail_no;
     new.seat := b.seat;
-    new.passenger_name := b.passenger_name;
     return new;
   end if;
-  -- 좌석 QR(웹): 기체 번호로 운항 중인 운항편을 찾음. 이름은 받지 않음
-  new.passenger_name := null;
+  -- 좌석 QR(웹): 기체 번호로 운항 중인 운항편을 찾음
   if new.tail_no is null or new.tail_no = '' then
     raise exception 'NO_TAIL' using errcode = 'P0001';
   end if;
@@ -329,7 +331,7 @@ declare v_row public.bookings;
 begin
   update public.bookings b set status = 'cancelled', cancelled_at = now()
    where b.id = p_id and b.user_id = auth.uid() and b.status = 'confirmed'
-     and exists (select 1 from public.flights f where f.id = b.flight_uid and f.status = 'scheduled')
+     and exists (select 1 from public.flights f where f.id = b.flight_uid and f.status in ('scheduled', 'cancelled'))
   returning * into v_row;
   if not found then raise exception 'CANNOT_CANCEL' using errcode = 'P0001'; end if;
   return v_row;
@@ -1055,3 +1057,98 @@ create trigger audit_crew_assignments after insert or update or delete on public
 drop trigger if exists audit_crew_profiles on public.crew_profiles;
 create trigger audit_crew_profiles after update on public.crew_profiles
   for each row execute function public.audit_row();
+
+-- ===================================================================
+-- v4 3단계 예매 현황·결항 예약 변경 (migrations/20261119_bookings_ops.sql 과 같은 내용)
+-- ===================================================================
+
+-- 4) 결항 예약 → 다른 편으로 변경 -------------------------------------------------------
+--    내 확정 예약이고, 지금 편이 결항, 새 편은 같은 출발·도착의 아직 출발 전 예정 편, 빈 좌석
+create or replace function public.rebook_ticket(p_id uuid, p_flight_uid text, p_seat text)
+returns public.bookings language plpgsql security definer set search_path = public as $$
+declare b public.bookings; f_old public.flights; f_new public.flights; v_row public.bookings;
+begin
+  if auth.uid() is null then raise exception 'LOGIN_REQUIRED' using errcode = 'P0001'; end if;
+  select * into b from public.bookings where id = p_id and user_id = auth.uid() and status = 'confirmed';
+  if not found then raise exception 'NOT_REBOOKABLE' using errcode = 'P0001'; end if;
+  select * into f_old from public.flights where id = b.flight_uid;
+  if f_old.status <> 'cancelled' then raise exception 'NOT_REBOOKABLE' using errcode = 'P0001'; end if;
+  select * into f_new from public.flights where id = p_flight_uid;
+  if not found or f_new.status <> 'scheduled' or f_new.id = f_old.id
+     or f_new.origin is distinct from f_old.origin or f_new.destination is distinct from f_old.destination
+     or (f_new.dep_time is not null and f_new.dep_time <= now()) then
+    raise exception 'BAD_REBOOK_FLIGHT' using errcode = 'P0001';
+  end if;
+  p_seat := upper(regexp_replace(coalesce(p_seat, ''), '\s', '', 'g'));
+  if not public.valid_seat(p_seat) then raise exception 'BAD_SEAT' using errcode = 'P0001'; end if;
+  begin
+    update public.bookings
+       set flight_uid = f_new.id, seat = p_seat, rebooked_from = f_old.id, rebooked_at = now()
+     where id = b.id
+    returning * into v_row;
+  exception when unique_violation then
+    raise exception 'SEAT_TAKEN' using errcode = 'P0001';
+  end;
+  return v_row;
+end $$;
+revoke execute on function public.rebook_ticket(uuid, text, text) from public, anon;
+grant execute on function public.rebook_ticket(uuid, text, text) to authenticated;
+
+-- 5) 운영 페이지: 예매 현황 -------------------------------------------------------------
+-- 편 하나의 요약 (이름 없음 → 열람 기록 남기지 않음)
+create or replace function public.admin_booking_summary(p_flight_uid text)
+returns table (confirmed int, cancelled int, revenue bigint, pending int, rebooked_in int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.ops_require_admin();
+  return query
+    select count(*) filter (where b.status = 'confirmed')::int,
+           count(*) filter (where b.status = 'cancelled')::int,
+           coalesce(sum(b.price) filter (where b.status = 'confirmed'), 0)::bigint,
+           (count(*) filter (where b.status = 'confirmed' and f.status = 'cancelled'))::int,
+           count(*) filter (where b.status = 'confirmed' and b.rebooked_from is not null)::int
+      from public.flights f left join public.bookings b on b.flight_uid = f.id
+     where f.id = p_flight_uid;
+end $$;
+
+-- 결항편에 남은 확정 예약 (처리 대기)
+create or replace function public.admin_cancelled_pending()
+returns table (flight_uid text, flight_no text, flight_date date, pending int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.ops_require_admin();
+  return query
+    select f.id, f.flight_no, f.flight_date, count(*)::int
+      from public.flights f join public.bookings b on b.flight_uid = f.id and b.status = 'confirmed'
+     where f.status = 'cancelled'
+     group by f.id, f.flight_no, f.flight_date
+     order by f.flight_date, f.flight_no;
+end $$;
+
+-- 탑승객 명단 (개인정보) — 부를 때마다 변경 기록에 남긴다. 이 편에서 다른 편으로 옮겨 간 예약도 함께(상태 '변경됨')
+create or replace function public.admin_passenger_list(p_flight_uid text)
+returns table (seat text, passenger_name text, pnr text, status text, created_at timestamptz,
+               cancelled_at timestamptz, rebooked_from text, rebooked_to text, price int)
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.ops_require_admin();
+  if not exists (select 1 from public.flights where id = p_flight_uid) then
+    raise exception 'NO_FLIGHT' using errcode = 'P0001';
+  end if;
+  insert into public.audit_log (actor, actor_label, action, target, detail)
+  values (auth.uid(), public.actor_label(), 'bookings.view', p_flight_uid, null);
+  return query
+    select b.seat, b.passenger_name, b.pnr, b.status, b.created_at, b.cancelled_at, b.rebooked_from, null::text, b.price
+      from public.bookings b where b.flight_uid = p_flight_uid
+    union all
+    select b.seat, b.passenger_name, b.pnr, 'rebooked', b.created_at, null, null, b.flight_uid, b.price
+      from public.bookings b where b.rebooked_from = p_flight_uid and b.flight_uid <> p_flight_uid
+    order by 1;
+end $$;
+
+revoke execute on function public.admin_booking_summary(text) from public, anon;
+revoke execute on function public.admin_cancelled_pending() from public, anon;
+revoke execute on function public.admin_passenger_list(text) from public, anon;
+grant execute on function public.admin_booking_summary(text) to authenticated;
+grant execute on function public.admin_cancelled_pending() to authenticated;
+grant execute on function public.admin_passenger_list(text) to authenticated;
