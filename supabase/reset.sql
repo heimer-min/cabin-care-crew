@@ -5,6 +5,7 @@
 
 drop table if exists public.requests cascade;
 drop table if exists public.bookings cascade;
+drop table if exists public.crew_profiles cascade;
 drop table if exists public.flights  cascade;
 drop table if exists public.aircraft cascade;
 
@@ -18,3 +19,4 @@ drop function if exists public.book_ticket(text, text, text);
 drop function if exists public.cancel_ticket(uuid);
 drop function if exists public.taken_seats(text);
 drop function if exists public.valid_seat(text);
+drop function if exists public.is_crew();

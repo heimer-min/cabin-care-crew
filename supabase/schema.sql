@@ -1,6 +1,6 @@
 -- CABIN CARE · Supabase 스키마 (v3.0 — 운항편·기체 번호 + 여러 물품 + 운항 스케줄·예약)
 -- 이미 쓰던 DB면 이 파일 대신 migrations/ 의 파일을 날짜 순서대로 실행하면 된다
---   (v2.0/v2.1 → 20261118_multi_items.sql → 20261118_schedule_bookings.sql). 시연 스케줄은 seed_schedule.sql.
+--   (v2.0/v2.1 → 20261118_multi_items.sql → 20261118_schedule_bookings.sql → 20261118_crew_profiles.sql). 시연 스케줄은 seed_schedule.sql.
 -- 새 프로젝트: Supabase 대시보드 → SQL Editor → New query 에 전체를 붙여넣고 Run.
 -- (여러 번 실행해도 안전하도록 작성되어 있습니다.)
 -- 이미 쓰던 프로젝트의 구조를 바꿀 때: 기존 데이터가 필요 없으면 reset.sql → 이 파일 순서로 실행.
@@ -73,6 +73,20 @@ create table if not exists public.bookings (
 create unique index if not exists bookings_one_seat on public.bookings (flight_uid, seat) where status = 'confirmed';
 create index if not exists bookings_user_idx on public.bookings (user_id, created_at desc);
 
+
+-- 2-2) 승무원 명단 (v3.2 승무원 로그인) — 여기 있는 계정만 승무원 앱에 로그인. 시연 계정 넣기는 migrations/20261118_crew_profiles.sql
+create table if not exists public.crew_profiles (
+  user_id      uuid primary key references auth.users(id) on delete cascade,
+  crew_id      text not null unique check (crew_id ~ '^[a-z0-9_-]{2,20}$'),   -- 로그인 아이디 (crew01)
+  display_name text not null check (char_length(display_name) between 1 and 30),  -- 담당자로 표시되는 이름
+  created_at   timestamptz not null default now()
+);
+
+alter table public.crew_profiles enable row level security;
+drop policy if exists "own select" on public.crew_profiles;
+create policy "own select" on public.crew_profiles for select to authenticated using (user_id = auth.uid());
+revoke all on public.crew_profiles from anon, authenticated;
+grant select on public.crew_profiles to authenticated;   -- 명단 추가·이름 변경은 대시보드에서만
 
 -- 3) 요청 ----------------------------------------------------------------
 -- 품목 목록(items) 검사: 1~10개, 각 {category, category_label, item, quantity 1~10, meal}
