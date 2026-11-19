@@ -88,7 +88,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   row(L.t('route'), '${f.origin} ${airportCity(f.origin, lang: L.lang.value)} ${L.time(f.depTime)}  →  ${f.destination} ${airportCity(f.destination, lang: L.lang.value)} ${L.time(f.arrTime)}'),
                   row(L.t('seat'), widget.seat),
                   const Divider(height: 20),
-                  row(L.t('amount'), L.price(f.price ?? 0), strong: true),
+                  row(L.t('amount'), L.price(f.priceFor(widget.seat)), strong: true),
                 ]),
               ),
               const SizedBox(height: 18),

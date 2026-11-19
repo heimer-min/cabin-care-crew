@@ -251,7 +251,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (upcoming.isNotEmpty) ...[kicker(L.t('upcoming')), ...upcoming.map(removable)],
-      if (past.isNotEmpty) ...[const SizedBox(height: 8), kicker(L.t('past')), ...past.map(removable)],
+      if (past.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        // 밀어서 삭제할 수 있다는 안내 (v4.8)
+        Row(children: [
+          Expanded(child: kicker(L.t('past'))),
+          if (past.any(TicketState.canHide))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4, right: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.swipe_left_rounded, size: 16, color: Colors.black38),
+                const SizedBox(width: 4),
+                Text(L.t('swipeHint'), style: const TextStyle(fontSize: 12, color: Colors.black45, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+        ]),
+        ...past.map(removable),
+      ],
     ]);
   }
 }

@@ -113,7 +113,7 @@ class _HoloTicketState extends State<HoloTicket> with SingleTickerProviderStateM
               borderRadius: BorderRadius.circular(22),
               child: Stack(children: [
                 BoardingPass(booking: widget.booking, shadow: false),
-                Positioned.fill(child: IgnorePointer(child: _HoloLayers(tilt: t, live: live))),
+                Positioned.fill(child: IgnorePointer(child: _HoloLayers(tilt: t, live: live, gold: cabinOf(widget.booking.seat) == CabinClass.business))),
               ]),
             ),
           ),
@@ -127,9 +127,20 @@ class _HoloTicketState extends State<HoloTicket> with SingleTickerProviderStateM
 
 /// 빛 층: 무지개 막(color+screen) · 호일 결(가는 사선) · 빛 반사(들린 쪽, screen)
 class _HoloLayers extends StatelessWidget {
-  const _HoloLayers({required this.tilt, required this.live});
+  const _HoloLayers({required this.tilt, required this.live, this.gold = false});
   final Offset tilt;
   final bool live;
+  final bool gold; // 비즈니스석: 금박 (v4.9)
+
+  // 비즈니스석: 샴페인·금·연금 띠
+  static const _gold = [
+    Color(0xFFFFF3D1),
+    Color(0xFFE9C46A),
+    Color(0xFFFFE7A8),
+    Color(0xFFC99A3E),
+    Color(0xFFFFF0C2),
+    Color(0xFFFFF3D1),
+  ];
 
   static const _rainbow = [
     Color(0xFFFF8FD8), // 분홍
@@ -156,7 +167,7 @@ class _HoloLayers extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment(-1.2 - shift.dx, -1.0 - shift.dy),
                 end: Alignment(0.6 - shift.dx, 0.8 - shift.dy),
-                colors: [for (final c in _rainbow) c.withValues(alpha: 0.42)],
+                colors: [for (final c in gold ? _gold : _rainbow) c.withValues(alpha: gold ? 0.12 : 0.42)],
                 tileMode: TileMode.mirror,
               ),
             ),
@@ -170,7 +181,7 @@ class _HoloLayers extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment(-1.2 - shift.dx, -1.0 - shift.dy),
                 end: Alignment(0.6 - shift.dx, 0.8 - shift.dy),
-                colors: [for (final c in _rainbow) c.withValues(alpha: 0.16)],
+                colors: [for (final c in gold ? _gold : _rainbow) c.withValues(alpha: gold ? 0.09 : 0.16)],
                 tileMode: TileMode.mirror,
               ),
             ),
@@ -199,7 +210,8 @@ class _HoloLayers extends StatelessWidget {
                 gradient: RadialGradient(
                   center: Alignment(-t.dx * 1.1, -t.dy * 1.1),
                   radius: 0.9,
-                  colors: const [Color(0x66FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)],
+                  // 비즈니스: 흰 빛 대신 옅은 금빛 (검은 가죽이 들뜨지 않게)
+                  colors: gold ? const [Color(0x38FFE3A0), Color(0x0CFFE3A0), Color(0x00FFE3A0)] : const [Color(0x66FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)],
                   stops: const [0, 0.45, 1],
                 ),
               ),

@@ -1,3 +1,5 @@
+import 'cabin_layout.dart';
+
 /// 운항편 상태: 예정(티켓 판매 중) → 운항 중(승무원이 비행 시작) → 종료, 또는 결항(운영 페이지, v4)
 enum FlightStatus {
   scheduled('scheduled', '예정'),
@@ -30,6 +32,7 @@ class Flight {
     this.price,
     this.startedAt,
     this.schedDepTime,
+    this.businessPrice,
   });
 
   final String id;
@@ -43,7 +46,11 @@ class Flight {
   final String? destination;
   final DateTime? depTime;
   final DateTime? arrTime;
-  final int? price; // 시연용 가격(원)
+  final int? price; // 시연용 가격(원) — 일반석
+  final int? businessPrice; // 비즈니스석 (v4.9, 없으면 일반석의 3배 — 서버 book_ticket과 같음)
+
+  /// 이 좌석을 살 때 가격
+  int priceFor(String seat) => cabinOf(seat) == CabinClass.business ? (businessPrice ?? (price ?? 0) * 3) : (price ?? 0);
   final DateTime? startedAt;
 
   /// 처음 정한 출발 시각 — 운영 페이지에서 출발을 늦추면 그대로 남고 depTime만 바뀐다 (v4.7)
@@ -79,6 +86,7 @@ class Flight {
         price: (j['price'] as num?)?.toInt(),
         startedAt: _time(j['started_at']),
         schedDepTime: _time(j['sched_dep_time']),
+        businessPrice: (j['business_price'] as num?)?.toInt(),
       );
 
   static DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();

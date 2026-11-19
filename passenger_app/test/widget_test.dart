@@ -282,7 +282,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('좌석 2A'));
     await tester.pumpAndSettle();
-    expect(find.text('좌석 2A (창가) · 280,000원'), findsOneWidget);
+    expect(find.text('좌석 2A (창가) · 840,000원'), findsOneWidget);
   });
 
   testWidgets('티켓 상세 내 요청은 최근 1건만 보이고 더 보기·완료된 요청 정리가 동작한다', (tester) async {

@@ -113,7 +113,7 @@ class _SeatScreenState extends State<SeatScreen> {
                     ? L.t('noSeatYet')
                     : widget.rebook != null
                         ? L.t('seatRebook', {'seat': '${_seat!} (${_seatType(_seat!)})'})
-                        : L.t('seatAndPrice', {'seat': '${_seat!} (${_seatType(_seat!)})', 'price': L.price(f.price ?? 0)}),
+                        : L.t('seatAndPrice', {'seat': '${_seat!} (${_seatType(_seat!)})', 'price': L.price(f.priceFor(_seat!))}),
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy),
               ),
             ),
@@ -215,7 +215,9 @@ class _SeatScreenState extends State<SeatScreen> {
   }
 
   Widget _seatButton(String id, String letter, double size) {
-    final taken = _taken!.contains(id);
+    // 예약 변경은 같은 좌석 등급끼리만 (v4.9, 서버 rebook_ticket과 같음)
+    final otherCabin = widget.rebook != null && cabinOf(id) != cabinOf(widget.rebook!.seat);
+    final taken = _taken!.contains(id) || otherCabin;
     final mine = _seat == id;
     return Semantics(
       button: true,

@@ -41,3 +41,11 @@ const demoCabin = [
     ['H', 'J', 'K'],
   ]),
 ];
+
+/// 좌석 등급 (가격·탑승권 디자인, v4.9) — DB public.seat_cabin 과 같은 규칙: 비즈니스 1–6열, 나머지 일반석
+enum CabinClass { business, economy }
+
+CabinClass cabinOf(String seat) {
+  final row = int.tryParse(RegExp(r'^\d+').stringMatch(seat) ?? '') ?? 99;
+  return row <= demoCabin.first.lastRow ? CabinClass.business : CabinClass.economy;
+}

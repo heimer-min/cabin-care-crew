@@ -44,10 +44,12 @@ void main() {
     expect(TicketState.canChange(_b(dep: now.subtract(const Duration(hours: 5)))), isFalse);
   });
 
-  test('삭제(숨기기)는 취소·결항·지난 티켓만', () {
+  test('삭제(숨기기)는 취소·지난 티켓만 (결항은 처리한 뒤)', () {
     expect(TicketState.canHide(_b(dep: now.add(const Duration(days: 1)))), isFalse);
     expect(TicketState.canHide(_b(dep: now.add(const Duration(days: 1)), cancelled: true)), isTrue);
-    expect(TicketState.canHide(_b(dep: now.add(const Duration(days: 1)), status: FlightStatus.cancelled)), isTrue);
+    expect(TicketState.canHide(_b(dep: now.add(const Duration(days: 1)), status: FlightStatus.cancelled)), isFalse); // 결항: 변경·취소 먼저
+    expect(TicketState.canHide(_b(dep: now.subtract(const Duration(days: 2)), status: FlightStatus.cancelled)), isFalse);
+    expect(TicketState.canHide(_b(dep: now.add(const Duration(days: 1)), status: FlightStatus.cancelled, cancelled: true)), isTrue);
     expect(TicketState.canHide(_b(dep: now.subtract(const Duration(days: 2)), status: FlightStatus.closed)), isTrue);
     expect(TicketState.canHide(_b(dep: now, status: FlightStatus.active)), isFalse);
   });
@@ -63,5 +65,15 @@ void main() {
     final at = midnight.subtract(const Duration(minutes: 10)); // 23:50
     expect(TicketState.departsSoon(_b(dep: midnight.add(const Duration(minutes: 30))), at), const Duration(minutes: 40));
     expect(TicketState.departsSoon(_b(dep: midnight.add(const Duration(minutes: 111))), at), isNull); // 2시간 1분 뒤
+  });
+
+  test('좌석 등급별 가격 (v4.9): 1~6열 비즈니스, 가격이 없으면 일반석의 3배', () {
+    expect(cabinOf('6K'), CabinClass.business);
+    expect(cabinOf('10A'), CabinClass.economy);
+    final f = Flight(id: 'X-1', flightNo: 'KE901', flightDate: DateTime(2026, 11, 21), tailNo: 'HL8250', status: FlightStatus.scheduled, price: 280000);
+    expect(f.priceFor('30A'), 280000);
+    expect(f.priceFor('2A'), 840000);
+    final g = Flight(id: 'X-1', flightNo: 'KE901', flightDate: DateTime(2026, 11, 21), tailNo: 'HL8250', status: FlightStatus.scheduled, price: 280000, businessPrice: 990000);
+    expect(g.priceFor('1C'), 990000);
   });
 }

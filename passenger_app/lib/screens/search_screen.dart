@@ -180,7 +180,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 ]),
               ),
               ok
-                  ? Text(L.price(f.price ?? 0), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy))
+                  // 일반석 가격 + 아래 비즈니스석 가격 (v4.9)
+                  ? Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(L.price(f.priceFor('30A')), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                      const SizedBox(height: 2),
+                      Text('${L.cabin('비즈니스')} ${L.price(f.priceFor('1A'))}',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF8A6116))),
+                    ])
                   : Text(L.t(f.cancelled ? 'sFlightCancelled' : 'soldOut'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.black54)),
               if (ok) const Icon(Icons.chevron_right_rounded, color: Colors.black38),
             ]),

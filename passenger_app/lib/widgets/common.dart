@@ -312,8 +312,9 @@ enum TicketState {
     return of(b) == scheduled && f != null && (f.depTime == null || f.depTime!.isAfter(DateTime.now()));
   }
 
-  /// 내 티켓에서 삭제(숨기기): 취소 · 결항 · 지난 여행만 (서버 hide_ticket과 같은 규칙, v4.7)
-  static bool canHide(Booking b) => const {cancelled, flightCancelled, closed}.contains(of(b));
+  /// 내 티켓에서 삭제(숨기기): 취소한 예약 · 지난 여행만 (서버 hide_ticket과 같은 규칙).
+  /// 결항 티켓은 다른 편으로 변경하거나 예약을 취소하기 전에는 지울 수 없음 (v4.8 — 처리 안 한 결항을 지워 버리던 문제)
+  static bool canHide(Booking b) => const {cancelled, closed}.contains(of(b));
 
   /// 2시간 안에 출발하는 예정 편이면 남은 시간, 아니면 null (v4.7)
   static Duration? departsSoon(Booking b, [DateTime? now]) {
@@ -457,8 +458,23 @@ class TicketCard extends StatelessWidget {
               const SizedBox(height: 10),
               if (f != null) RouteLine(flight: f),
               const SizedBox(height: 10),
-              Text('${L.t('seat')} ${b.seat} · ${L.t('pnr')} ${b.pnr}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+              Row(children: [
+                Text('${L.t('seat')} ${b.seat} · ${L.t('pnr')} ${b.pnr}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                if (cabinOf(b.seat) == CabinClass.business) ...[
+                  const SizedBox(width: 8),
+                  // 비즈니스석 표시 (v4.9)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFF2A2116), Color(0xFF4A3920)]),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(L.cabin('비즈니스').toUpperCase(),
+                        style: const TextStyle(color: Color(0xFFE9D3A0), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                  ),
+                ],
+              ]),
             ]),
           ),
         ),
