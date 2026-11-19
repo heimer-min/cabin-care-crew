@@ -1,6 +1,6 @@
 import cabin from '../shared/cabin.json';
 
-// 예매 현황 좌석 배치도 — 고객 앱과 같은 배치(공용 패키지에서 내보낸 cabin.json). 판매 좌석은 navy
+// 예매 현황 좌석 배치도 — 고객 앱과 같은 배치(공용 패키지에서 내보낸 cabin.json). 예약된 좌석은 navy
 
 export function SeatMap({ taken, names }: { taken: Set<string>; names?: Record<string, string> }) {
   return (
@@ -22,7 +22,7 @@ export function SeatMap({ taken, names }: { taken: Set<string>; names?: Record<s
                       const sold = taken.has(seat);
                       const who = names?.[seat];
                       return (
-                        <span key={c} title={who ? `${seat} · ${who}` : seat} aria-label={`${seat} ${sold ? '판매됨' : '빈 좌석'}`}
+                        <span key={c} title={who ? `${seat} · ${who}` : seat} aria-label={`${seat} ${sold ? '예약됨' : '빈 좌석'}`}
                           className={`flex h-6 w-6 items-center justify-center rounded-t-lg rounded-b-sm border text-[9px] font-bold ${sold ? 'border-navy bg-navy text-white' : 'border-line bg-white text-muted'}`}>
                           {c}
                         </span>

@@ -1,65 +1,69 @@
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../lib/auth';
-import { Button, useToast } from './ui';
+import { flightLabel } from '../lib/time';
+import { Button } from './ui';
 
-// UI_SPEC 6.1 왼쪽 메뉴 + 위쪽 막대
-const MENU = [
-  { to: '/dashboard', label: '대시보드' },
-  { to: '/flights', label: '운항편' },
-  { to: '/bookings', label: '예매 현황' },
-  { to: '/crew/schedule', label: '승무원 배치' },
-  { to: '/crew', label: '승무원' },
-  { to: '/menu', label: '메뉴·서비스' },
-  { to: '/routes', label: '노선·정기 스케줄' },
-  { to: '/aircraft', label: '기체' },
-  { to: '/audit', label: '변경 기록' },
+// UI_SPEC 6.1 왼쪽 메뉴(사이드바, 업무 묶음) + 위쪽 막대(제목·설명·경로)
+const MENU: { group: string | null; items: { to: string; label: string; desc: string }[] }[] = [
+  { group: null, items: [{ to: '/dashboard', label: '대시보드', desc: '오늘 운항과 기내 서비스 현황을 한눈에 봅니다.' }] },
+  {
+    group: '운항 관리',
+    items: [
+      { to: '/flights', label: '운항편', desc: '편별 상태·예약·승무원을 관리합니다.' },
+      { to: '/schedules', label: '정기 스케줄', desc: '편명별 운항 시각·요일·기간을 정합니다. 운항편은 여기서 만듭니다.' },
+      { to: '/aircraft', label: '기체', desc: '기체 번호·기종·정비 상태와 좌석 QR을 관리합니다.' },
+    ],
+  },
+  { group: '승무원', items: [{ to: '/crew', label: '승무원 스케줄', desc: '승무원별 비행 일정과 편성을 봅니다. 막대를 누르면 그 편의 편성을 바꿉니다.' }] },
+  { group: '기내 서비스', items: [{ to: '/service-items', label: '서비스 품목 현황', desc: '기내에서 제공하는 음료·편의용품·기내식의 제공 여부(품절·제공 중단)를 관리합니다.' }] },
+  { group: '시스템', items: [{ to: '/audit', label: '변경 기록', desc: '누가 언제 무엇을 바꿨는지 최근 200건을 봅니다.' }] },
 ];
-const LATER: string[] = [];
-const TITLES: Record<string, string> = {
-  '/dashboard': '대시보드', '/flights': '운항편', '/bookings': '예매 현황', '/crew/schedule': '승무원 배치', '/crew': '승무원', '/menu': '메뉴·서비스', '/routes': '노선·정기 스케줄', '/aircraft': '기체', '/audit': '변경 기록',
-};
+const ITEMS = MENU.flatMap((g) => g.items);
 
 export function Layout() {
   const { profile, signOut } = useAuth();
-  const toast = useToast();
   const { pathname } = useLocation();
+  const detail = pathname.match(/^\/flights\/([^/]+)$/);
+  const page = ITEMS.find((m) => pathname === m.to || pathname.startsWith(`${m.to}/`));
+  const title = detail ? flightLabel(decodeURIComponent(detail[1])) : page?.label ?? '';
   return (
     <div className="flex min-h-full flex-col md:flex-row">
       <aside className="shrink-0 bg-gradient-to-br from-navy-dark to-[#305F83] text-white md:w-[232px]">
-        <div className="px-5 pt-6 pb-5 text-[13px] font-extrabold tracking-[0.15em]">
+        <div className="px-5 pt-6 pb-4 text-[13px] font-extrabold tracking-[0.15em]">
           CABIN CARE <span className="text-gold">✦</span>
           <div className="mt-1 text-[11px] font-bold tracking-[0.2em] text-white/60">OPERATIONS</div>
         </div>
-        <nav className="flex flex-wrap gap-1 px-2 pb-3 md:flex-col md:flex-nowrap md:pb-0">
-          {MENU.map((m) => (
-            <NavLink
-              key={m.to}
-              to={m.to}
-              end
-              className={({ isActive }) =>
-                `relative rounded-lg px-4 py-2.5 text-sm font-bold transition ${isActive ? 'bg-white/12 text-white before:absolute before:top-2 before:bottom-2 before:left-0 before:w-[3px] before:rounded before:bg-gold' : 'text-white/70 hover:bg-white/8 hover:text-white'}`
-              }
-            >
-              {m.label}
-            </NavLink>
-          ))}
-          {LATER.length > 0 && <div className="mt-4 hidden px-4 pb-1 text-[11px] font-extrabold tracking-[0.15em] text-white/40 md:block">다음 단계</div>}
-          {LATER.map((l) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => toast('다음 단계에서 열립니다.')}
-              className="rounded-lg px-4 py-2.5 text-left text-sm font-bold text-white/35 hover:bg-white/5"
-            >
-              {l}
-            </button>
+        <nav className="flex flex-wrap gap-1 px-2 pb-3 md:flex-col md:flex-nowrap md:pb-6">
+          {MENU.map((g) => (
+            <div key={g.group ?? 'top'} className="contents md:block">
+              {g.group && <div className="mt-4 hidden px-4 pb-1.5 text-[11px] font-extrabold tracking-[0.15em] text-white/45 md:block">{g.group}</div>}
+              {g.items.map((m) => (
+                <NavLink
+                  key={m.to}
+                  to={m.to}
+                  className={({ isActive }) =>
+                    `relative block rounded-lg px-4 py-2.5 text-sm font-bold transition ${isActive ? 'bg-white/12 text-white before:absolute before:top-2 before:bottom-2 before:left-0 before:w-[3px] before:rounded before:bg-gold' : 'text-white/70 hover:bg-white/8 hover:text-white'}`
+                  }
+                >
+                  {m.label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-line bg-white px-6 py-3.5">
-          <h1 className="text-[21px] font-extrabold text-navy">{TITLES[pathname] ?? ''}</h1>
-          <div className="flex items-center gap-3 text-sm">
+        <header className="flex items-center justify-between gap-4 border-b border-line bg-white px-6 py-3">
+          <div className="min-w-0">
+            {detail && (
+              <div className="mb-0.5 text-xs font-bold text-muted">
+                <Link to="/flights" className="hover:text-navy hover:underline">운항편</Link> › {title}
+              </div>
+            )}
+            <h1 className="text-[21px] leading-tight font-extrabold text-navy">{title}</h1>
+            {!detail && page && <p className="mt-0.5 truncate text-[13px] text-muted">{page.desc}</p>}
+          </div>
+          <div className="flex shrink-0 items-center gap-3 text-sm">
             <span className="font-bold text-ink">👤 {profile?.display_name} · <span className="text-muted">{profile?.admin_id}</span></span>
             <Button onClick={() => signOut()}>로그아웃</Button>
           </div>

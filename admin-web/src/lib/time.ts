@@ -89,3 +89,30 @@ export function mondayOf(ymd: string): string {
 
 /** 두 시각 사이 분 */
 export const minutesBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60000);
+
+/** 운항편 id 'KE901-20261119' → 'KE901 11/19 (목)' */
+export function flightLabel(id: string): string {
+  const m = id.match(/^(.+)-(\d{4})(\d{2})(\d{2})$/);
+  return m ? `${m[1]} ${dateLabel(`${m[2]}-${m[3]}-${m[4]}`)}` : id;
+}
+
+/** 운항편 id → 운항 날짜 'YYYY-MM-DD' */
+export function flightDateOf(id: string): string | null {
+  const m = id.match(/-(\d{4})(\d{2})(\d{2})$/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+/** 시간대의 UTC 차이 '+09:00' (그 날짜 기준) */
+function tzOffset(tz: string, ymd: string): string {
+  const s = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(new Date(`${ymd}T12:00:00Z`))
+    .find((p) => p.type === 'timeZoneName')?.value ?? 'GMT';
+  return s === 'GMT' ? '+00:00' : s.replace('GMT', '');
+}
+
+/** 출발 공항 현지 날짜·시각 + 소요 → 도착 공항 현지 'HH:MM' (다음 날이면 ' (+1)') */
+export function arrivalLocal(ymd: string, dep: string, durationMin: number, depTz: string, arrTz: string): string {
+  const t = Date.parse(`${ymd}T${dep.slice(0, 5)}:00${tzOffset(depTz, ymd)}`) + durationMin * 60000;
+  const iso = new Date(t).toISOString();
+  const d = daysBetween(ymd, localDate(iso, arrTz));
+  return `${localTime(iso, arrTz)}${d > 0 ? ` (+${d})` : ''}`;
+}

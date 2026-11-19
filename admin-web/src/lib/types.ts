@@ -18,6 +18,7 @@ export interface Flight {
 }
 
 export interface Route {
+  id: string; // v4.5: 같은 편명이 기간(시즌)별로 여러 줄
   flight_no: string;
   origin: string;
   destination: string;

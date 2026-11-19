@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import type { RequestRow } from './dashboard';
 import type { Aircraft, Airport, Assignment, AuditRow, BookingSummary, CatalogStatus, CrewProfile, CrewWarning, Flight, PassengerRow, PendingFlight, Route } from './types';
@@ -30,12 +30,13 @@ export const useAircraft = () =>
 export const useRoutes = () =>
   useQuery({
     queryKey: ['routes'],
-    queryFn: () => must<Route[]>(supabase.from('routes').select('*').order('flight_no', { ascending: true })),
+    queryFn: () => must<Route[]>(supabase.from('routes').select('*').order('flight_no', { ascending: true }).order('valid_from', { ascending: true })),
   });
 
 export const useFlights = (from: string, to: string) =>
   useQuery({
     queryKey: ['flights', from, to],
+    placeholderData: keepPreviousData, // 기간을 바꿀 때 화면이 비지 않게
     queryFn: () =>
       must<Flight[]>(
         supabase.from('flights').select('*').gte('flight_date', from).lte('flight_date', to)
@@ -46,6 +47,7 @@ export const useFlights = (from: string, to: string) =>
 export const useFlightStats = (from: string, to: string) =>
   useQuery({
     queryKey: ['flight-stats', from, to],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const rows = await must<{ flight_uid: string; booked: number }[]>(supabase.rpc('admin_flight_stats', { p_from: from, p_to: to }));
       return Object.fromEntries(rows.map((r) => [r.flight_uid, r.booked])) as Record<string, number>;
@@ -68,6 +70,7 @@ export const useCrew = () =>
 export const useAssignments = (from: string, to: string) =>
   useQuery({
     queryKey: ['assignments', from, to],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       must<Assignment[]>(
         supabase.from('crew_assignments').select('id, flight_uid, user_id, is_purser, zone_from, zone_to, flight:flights!inner(*)')
@@ -101,13 +104,11 @@ export const useTakenSeats = (flightUid: string | null) =>
 export const usePending = () =>
   useQuery({ queryKey: ['pending'], queryFn: () => must<PendingFlight[]>(supabase.rpc('admin_cancelled_pending')) });
 
-/** 탑승객 명단 — 부를 때마다 서버가 변경 기록에 '명단 열람'을 남김. 사람이 [보기]를 누를 때만 (enabled) */
-export const usePassengerList = (flightUid: string | null, enabled: boolean) =>
+/** 탑승객 명단 (v4.5부터 열람 기록 없음, 상세 화면에서 바로 보임) */
+export const usePassengerList = (flightUid: string | null) =>
   useQuery({
     queryKey: ['passengers', flightUid],
-    enabled: !!flightUid && enabled,
-    staleTime: Infinity, // 다시 그릴 때마다 열람 기록이 쌓이지 않게
-    refetchOnWindowFocus: false,
+    enabled: !!flightUid,
     queryFn: () => must<PassengerRow[]>(supabase.rpc('admin_passenger_list', { p_flight_uid: flightUid })),
   });
 
@@ -129,7 +130,7 @@ export const useRequests = (fromIso: string) =>
 /** 운영 함수 호출 + 관련 목록 새로고침 */
 export function useOps() {
   const qc = useQueryClient();
-  const refresh = () => Promise.all(['flights', 'flight-stats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all(['flights', 'flight-stats', 'passengers', 'taken-seats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const rpc = <T,>(fn: string, args: Record<string, unknown>) => must<T>(supabase.rpc(fn, args));
   const m = <A, R>(f: (a: A) => Promise<R>) => useMutation<R, Error, A>({ mutationFn: f, onSuccess: refresh });
   const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>) => {
@@ -152,6 +153,9 @@ export function useOps() {
     setZone: m((a: { id: string; zoneFrom: number | null; zoneTo: number | null }) =>
       one(supabase.from('crew_assignments').update({ zone_from: a.zoneFrom, zone_to: a.zoneTo }).eq('id', a.id).select())),
     removeAssignment: m((id: string) => one(supabase.from('crew_assignments').delete().eq('id', id).select())),
+    /** 편성 전체를 한 번에 저장 (UI_SPEC 6.9) — 목록에 없는 배치는 빠짐 */
+    saveFlightCrew: m((a: { flightUid: string; crew: { user_id: string; is_purser: boolean; zone_from: number | null; zone_to: number | null }[] }) =>
+      rpc<number>('admin_save_flight_crew', { p_flight_uid: a.flightUid, p_crew: a.crew })),
     setPurser: m((a: { flightUid: string; userId: string }) => rpc('admin_set_purser', { p_flight_uid: a.flightUid, p_user_id: a.userId })),
     saveCrew: m((c: Omit<CrewProfile, 'crew_id'>) =>
       one(supabase.from('crew_profiles').update({ display_name: c.display_name, rank: c.rank, status: c.status, qualified_models: c.qualified_models }).eq('user_id', c.user_id).select())),
@@ -171,15 +175,15 @@ export function useOps() {
     cancelFlight: m((id: string) => rpc('admin_cancel_flight', { p_id: id })),
     restoreFlight: m((id: string) => rpc('admin_restore_flight', { p_id: id })),
     deleteFlight: m((id: string) => rpc('admin_delete_flight', { p_id: id })),
-    saveRoute: m(async (a: { route: Omit<Route, 'updated_at'>; isNew: boolean }) => {
-      const q = a.isNew
+    saveRoute: m(async (a: { route: Omit<Route, 'updated_at' | 'id'>; id: string | null }) => {
+      const q = a.id == null
         ? supabase.from('routes').insert(a.route).select()
-        : supabase.from('routes').update(a.route).eq('flight_no', a.route.flight_no).select();
+        : supabase.from('routes').update(a.route).eq('id', a.id).select();
       const rows = await must<Route[]>(q);
       if (rows.length === 0) throw new Error('ADMIN_ONLY'); // RLS가 막으면 0행
     }),
-    deleteRoute: m(async (flightNo: string) => {
-      const rows = await must<Route[]>(supabase.from('routes').delete().eq('flight_no', flightNo).select());
+    deleteRoute: m(async (id: string) => {
+      const rows = await must<Route[]>(supabase.from('routes').delete().eq('id', id).select());
       if (rows.length === 0) throw new Error('ADMIN_ONLY');
     }),
     saveAircraft: m(async (a: { tail_no: string; model: string | null; in_service: boolean; isNew: boolean }) => {

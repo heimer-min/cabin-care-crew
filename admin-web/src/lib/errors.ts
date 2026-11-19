@@ -6,8 +6,10 @@ const MESSAGES: Record<string, string> = {
   NOT_CANCELLED: '결항 상태인 운항편이 아닙니다.',
   HAS_BOOKINGS: '예약이 있는 운항편은 삭제할 수 없습니다. 결항 처리를 사용하세요.',
   BAD_RANGE: '기간을 다시 확인해 주세요(최대 31일).',
-  FLIGHT_EXISTS: '같은 편명·날짜의 운항편이 이미 있습니다.',
-  BAD_FLIGHT_NO: '편명을 확인해 주세요(영문 대문자·숫자 2~10자).',
+  FLIGHT_EXISTS: '같은 날 같은 편명의 운항편이 이미 있습니다. 다른 편명(KE901D · KE9901)을 쓰세요.',
+  BAD_FLIGHT_NO: '편명은 항공사 코드 2자리 + 숫자 1~4자리(+ 영문 1자)입니다. 예: KE901',
+  ONE_PURSER: '사무장은 한 편에 한 명입니다.',
+  BAD_CREW: '편성 내용을 확인해 주세요.',
   BAD_TAIL_NO: '기체 번호를 확인해 주세요.',
   BAD_AIRPORT: '출발·도착 공항을 확인해 주세요.',
   BAD_DURATION: '소요 시간을 확인해 주세요(10분~20시간).',
@@ -38,7 +40,10 @@ export function errorText(e: unknown): string {
   if (busy) return `이 기체는 지금 ${busy[1]} 운항 중입니다. 그 비행을 먼저 종료하세요.`;
   const noTail = code.match(/^NO_DEFAULT_TAIL:(\S+)/);
   if (noTail) return `${noTail[1]} 노선에 기본 기체가 없습니다. 노선에서 기본 기체를 정해 주세요.`;
+  const period = code.match(/^ROUTE_PERIOD_OVERLAP:(\S+) (\S+)/);
+  if (period) return `${period[1]}의 다른 기간(${period[2]})과 겹칩니다.`;
   if (MESSAGES[code]) return MESSAGES[code];
+  if (/flights_flight_no_check|routes_flight_no_check/.test(raw)) return MESSAGES.BAD_FLIGHT_NO;
   if (/duplicate key/.test(raw)) return '이미 있는 값입니다.';
   if (/row-level security|permission denied/.test(raw)) return MESSAGES.ADMIN_ONLY;
   return '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';

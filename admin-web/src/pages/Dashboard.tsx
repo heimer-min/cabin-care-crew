@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAirports, useAssignments, useCrew, useFlightStats, useFlights, usePending, useRequests, useWarnings } from '../lib/api';
 import { warningText } from '../lib/crew';
@@ -16,6 +16,7 @@ const notTest = (flightUid: string) => !flightUid.startsWith('ZZ');
 
 export function DashboardPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [refreshedAt, setRefreshedAt] = useState(() => new Date());
   const [range, setRange] = useState<7 | 30>(7);
   useEffect(() => {
@@ -73,11 +74,11 @@ export function DashboardPage() {
       const none = soonFlights.filter((f) => !crewByFlight[f.id]);
       if (!none.length) return [];
       const names = none.slice(0, 3).map((f) => `${f.flight_no} ${dateLabel(f.flight_date)}`).join(', ');
-      return [{ text: `승무원 배치 없음 ${none.length}편 — ${names}${none.length > 3 ? ` 외 ${none.length - 3}편` : ''}`, to: '/crew/schedule' }];
+      return [{ text: `승무원 미편성 ${none.length}편 — ${names}${none.length > 3 ? ` 외 ${none.length - 3}편` : ''}`, to: '/crew' }];
     })(),
-    ...(warnings.data ?? []).filter((w) => !w.flight_uid || notTest(w.flight_uid)).map((w) => ({ text: warningText(w), to: '/crew/schedule' })),
-    ...((pending.data ?? []).length ? [{ text: `결항편 처리 대기 ${(pending.data ?? []).reduce((n, p) => n + p.pending, 0)}건`, to: '/bookings' }] : []),
-    ...late.map((r) => ({ text: `${r.seat} ${requestTitle(r)} — 접수 후 ${Math.round((Date.now() - Date.parse(r.created_at)) / 60000)}분`, to: '/flights' })),
+    ...(warnings.data ?? []).filter((w) => !w.flight_uid || notTest(w.flight_uid)).map((w) => ({ text: warningText(w), to: '/crew' })),
+    ...((pending.data ?? []).length ? [{ text: `결항편 처리 대기 ${(pending.data ?? []).reduce((n, p) => n + p.pending, 0)}건`, to: '/flights' }] : []),
+    ...late.map((r) => ({ text: `${r.seat} ${requestTitle(r)} — 접수 후 ${Math.round((Date.now() - Date.parse(r.created_at)) / 60000)}분`, to: r.flight_uid ? `/flights/${r.flight_uid}` : '/flights' })),
   ];
 
   const daily = dailyCounts(all, statsFrom, today);
@@ -125,7 +126,7 @@ export function DashboardPage() {
         <table className="mt-2 w-full min-w-[860px] text-sm [&_td]:whitespace-nowrap">
           <thead>
             <tr className="bg-panel text-left text-xs font-extrabold text-muted">
-              {['출발', '편명', '구간', '기체', '상태', '판매', '승무원', '요청'].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}
+              {['출발', '편명', '구간', '기체', '상태', '예약', '승무원', '요청'].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -133,14 +134,14 @@ export function DashboardPage() {
               const c = crewByFlight[f.id];
               const q = reqByFlight[f.id];
               return (
-                <tr key={f.id} className="h-11 border-t border-line">
+                <tr key={f.id} onClick={() => navigate(`/flights/${f.id}`)} className="h-11 cursor-pointer border-t border-line hover:bg-panel">
                   <td className="num px-4">{dep(f.dep_time, f.origin)}</td>
                   <td className="px-4 font-extrabold text-navy">{f.flight_no}</td>
                   <td className="px-4">{f.origin ? `${f.origin}→${f.destination}` : '-'}</td>
                   <td className="num px-4">{f.tail_no}</td>
                   <td className="px-4"><StatusBadge f={f} /></td>
                   <td className="num px-4">{stats.data?.[f.id] ?? 0} / {TOTAL_SEATS}</td>
-                  <td className="px-4">{c ? `${c.n}명${c.purser ? ` · ★ ${c.purser}` : ''}` : f.status === 'scheduled' || f.status === 'active' ? <Badge tone="orange">배치 없음</Badge> : '-'}</td>
+                  <td className="px-4">{c ? `${c.n}명${c.purser ? ` · ★ ${c.purser}` : ''}` : f.status === 'scheduled' || f.status === 'active' ? <Badge tone="orange">미편성</Badge> : '-'}</td>
                   <td className="num px-4 text-xs">{f.status === 'active' || f.status === 'closed' ? `접수 ${q?.pending ?? 0} · 준비 ${q?.in_progress ?? 0} · 완료 ${q?.done ?? 0}` : '-'}</td>
                 </tr>
               );

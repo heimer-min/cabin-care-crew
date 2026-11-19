@@ -8,9 +8,9 @@ const ACTION: Record<string, string> = {
   'flights.insert': '운항편 추가',
   'flights.update': '운항편 수정',
   'flights.delete': '운항편 삭제',
-  'routes.insert': '노선 추가',
-  'routes.update': '노선 수정',
-  'routes.delete': '노선 삭제',
+  'routes.insert': '정기 스케줄 추가',
+  'routes.update': '정기 스케줄 수정',
+  'routes.delete': '정기 스케줄 삭제',
   'aircraft.insert': '기체 추가',
   'aircraft.update': '기체 수정',
   'aircraft.delete': '기체 삭제',
@@ -18,6 +18,7 @@ const ACTION: Record<string, string> = {
   'catalog_status.update': '품절 메모 수정',
   'catalog_status.delete': '다시 제공',
   'bookings.view': '탑승객 명단 열람',
+  'crew_assignments.save': '승무원 편성 저장',
   'crew_assignments.insert': '승무원 배치',
   'crew_assignments.update': '배치 수정',
   'crew_assignments.delete': '배치 빼기',
@@ -52,6 +53,10 @@ const show = (k: string, v: unknown): string => {
 export function detailText(r: Pick<AuditRow, 'action' | 'detail'>): string {
   const d = r.detail ?? {};
   if (r.action === 'flights.generate') return `${d.count ?? 0}편`;
+  if (r.action === 'crew_assignments.save') {
+    const after = (d.after as { crew: string; purser: boolean; from: number | null; to: number | null }[] | undefined) ?? [];
+    return after.length ? after.map((c) => `${c.crew} ${c.purser ? '★' : ''}${c.from == null ? '전체 좌석' : `${c.from}–${c.to}열`}`).join(', ') : '편성 없음';
+  }
   if (r.action.endsWith('.insert') || r.action.endsWith('.delete')) return '';
   return Object.entries(d)
     .filter(([k]) => FIELD[k])

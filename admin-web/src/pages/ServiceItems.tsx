@@ -6,21 +6,30 @@ import { stampKst } from '../lib/time';
 import type { CatalogStatus } from '../lib/types';
 import { Badge, Button, Card, inputClass, useToast } from '../components/ui';
 
-// UI_SPEC 6.12 메뉴·서비스 — 품절·제공 중단만 DB(catalog_status), 목록·번역은 코드(공용 패키지)
+// UI_SPEC 6.12 서비스 품목 현황 — 품절·제공 중단만 DB(catalog_status), 목록·번역은 코드(공용 패키지)
 
 type Key = { kind: 'item' | 'meal'; category: string; name: string };
 
-export function MenuPage() {
+export function ServiceItemsPage() {
   const status = useCatalogStatus();
   const find = (k: Key) => status.data?.find((s) => s.kind === k.kind && s.category === k.category && s.name === k.name);
+  const rows = status.data ?? [];
+  const nItems = catalog.services.reduce((n, s) => n + s.items.length, 0) + catalog.meals.length;
+  const soldOut = rows.filter((r) => r.kind === 'item').length;
+  const notServed = rows.filter((r) => r.kind === 'meal').length;
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2 text-sm font-bold">
+        <Badge tone="green">제공 중 {nItems - soldOut - notServed}</Badge>
+        <Badge tone={soldOut ? 'orange' : 'gray'}>품절 {soldOut}</Badge>
+        <Badge tone={notServed ? 'orange' : 'gray'}>제공 안 함 {notServed}</Badge>
+      </div>
       <p className="text-sm text-muted">
         품절·제공 중단을 켜면 고객 앱과 승객 웹에서 바로 고를 수 없게 됩니다. 항목을 새로 추가하거나 이름·번역을 바꾸려면 코드(<code className="rounded bg-white px-1.5 py-0.5">packages/cabin_core</code>) 수정이 필요합니다.
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="px-4 py-3">
-          <div className="mb-2 text-sm font-extrabold text-navy">서비스 품목</div>
+          <div className="mb-2 text-sm font-extrabold text-navy">음료·편의용품</div>
           {catalog.services.map((s) => (
             <div key={s.id} className="mb-3">
               <div className="mb-1 text-xs font-extrabold text-muted">{s.emoji} {s.label}</div>
