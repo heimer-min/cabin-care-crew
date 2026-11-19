@@ -1,5 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import config from '../shared/supabase.json';
+import { staffEmail, type Staff, type StaffKind } from './staff';
 import type { RequestRow } from './dashboard';
 import type { Aircraft, Airport, Assignment, AuditRow, BookingSummary, CatalogStatus, CrewProfile, CrewWarning, Flight, PassengerRow, PendingFlight, Route } from './types';
 
@@ -112,6 +115,10 @@ export const usePassengerList = (flightUid: string | null) =>
     queryFn: () => must<PassengerRow[]>(supabase.rpc('admin_passenger_list', { p_flight_uid: flightUid })),
   });
 
+/** 직원 목록 (승무원 + 운영 관리자, 계정 잠김·최근 로그인 포함) */
+export const useStaff = () =>
+  useQuery({ queryKey: ['staff'], queryFn: () => must<Staff[]>(supabase.rpc('admin_staff_list')) });
+
 /** 지금 제공하지 않는 항목 (품절·제공 중단) */
 export const useCatalogStatus = () =>
   useQuery({ queryKey: ['catalog-status'], queryFn: () => must<CatalogStatus[]>(supabase.from('catalog_status').select('*')) });
@@ -130,7 +137,7 @@ export const useRequests = (fromIso: string) =>
 /** 운영 함수 호출 + 관련 목록 새로고침 */
 export function useOps() {
   const qc = useQueryClient();
-  const refresh = () => Promise.all(['flights', 'flight-stats', 'passengers', 'taken-seats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all(['staff', 'flights', 'flight-stats', 'passengers', 'taken-seats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const rpc = <T,>(fn: string, args: Record<string, unknown>) => must<T>(supabase.rpc(fn, args));
   const m = <A, R>(f: (a: A) => Promise<R>) => useMutation<R, Error, A>({ mutationFn: f, onSuccess: refresh });
   const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>) => {
@@ -156,6 +163,20 @@ export function useOps() {
     /** 편성 전체를 한 번에 저장 (UI_SPEC 6.9) — 목록에 없는 배치는 빠짐 */
     saveFlightCrew: m((a: { flightUid: string; crew: { user_id: string; is_purser: boolean; zone_from: number | null; zone_to: number | null }[] }) =>
       rpc<number>('admin_save_flight_crew', { p_flight_uid: a.flightUid, p_crew: a.crew })),
+    /** 직원 추가: 별도 연결로 가입 → 운영 관리자 함수가 명단에 넣음 (내 로그인은 그대로) */
+    createStaff: m(async (a: { kind: StaffKind; loginId: string; name: string; rank: 'purser' | 'crew'; models: string[]; password: string }) => {
+      const temp = createClient(config.url, config.key, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'cabin-care-staff-signup' } });
+      const { data, error } = await temp.auth.signUp({ email: staffEmail(a.kind, a.loginId), password: a.password, options: { data: { name: a.name } } });
+      if (error) throw new Error(/already registered|already exists/i.test(error.message) ? 'LOGIN_ID_TAKEN' : /password/i.test(error.message) ? 'WEAK_PASSWORD' : error.message);
+      if (!data.user) throw new Error('NOT_STAFF');
+      await temp.auth.signOut().catch(() => {});
+      await rpc('admin_register_staff', { p_user_id: data.user.id, p_kind: a.kind, p_login_id: a.loginId, p_name: a.name, p_rank: a.rank, p_models: a.models });
+    }),
+    updateStaff: m((a: { userId: string; name: string; rank?: string | null; status?: string | null; models?: string[] | null }) =>
+      rpc('admin_update_staff', { p_user_id: a.userId, p_name: a.name, p_rank: a.rank ?? null, p_status: a.status ?? null, p_models: a.models ?? null })),
+    setStaffPassword: m((a: { userId: string; password: string }) => rpc('admin_set_staff_password', { p_user_id: a.userId, p_password: a.password })),
+    setStaffLocked: m((a: { userId: string; locked: boolean }) => rpc('admin_set_staff_locked', { p_user_id: a.userId, p_locked: a.locked })),
+    deleteStaff: m((userId: string) => rpc('admin_delete_staff', { p_user_id: userId })),
     setPurser: m((a: { flightUid: string; userId: string }) => rpc('admin_set_purser', { p_flight_uid: a.flightUid, p_user_id: a.userId })),
     saveCrew: m((c: Omit<CrewProfile, 'crew_id'>) =>
       one(supabase.from('crew_profiles').update({ display_name: c.display_name, rank: c.rank, status: c.status, qualified_models: c.qualified_models }).eq('user_id', c.user_id).select())),

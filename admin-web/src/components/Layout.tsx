@@ -16,7 +16,13 @@ const MENU: { group: string | null; items: { to: string; label: string; desc: st
   },
   { group: '승무원', items: [{ to: '/crew', label: '승무원 스케줄', desc: '승무원별 비행 일정과 편성을 봅니다. 막대를 누르면 그 편의 편성을 바꿉니다.' }] },
   { group: '기내 서비스', items: [{ to: '/service-items', label: '서비스 품목 현황', desc: '기내에서 제공하는 음료·편의용품·기내식의 제공 여부(품절·제공 중단)를 관리합니다.' }] },
-  { group: '시스템', items: [{ to: '/audit', label: '변경 기록', desc: '누가 언제 무엇을 바꿨는지 최근 200건을 봅니다.' }] },
+  {
+    group: '관리',
+    items: [
+      { to: '/staff', label: '직원 목록', desc: '승무원·운영 관리자 계정과 인사 정보를 관리합니다. 비행 일정은 승무원 스케줄에서 봅니다.' },
+      { to: '/audit', label: '변경 기록', desc: '누가 언제 무엇을 바꿨는지 최근 200건을 봅니다.' },
+    ],
+  },
 ];
 const ITEMS = MENU.flatMap((g) => g.items);
 

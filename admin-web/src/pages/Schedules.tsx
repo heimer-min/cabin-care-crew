@@ -5,7 +5,7 @@ import { cleanFlightNo, FLIGHT_NO_HINT, returnFlightNo, validFlightNo } from '..
 import { airportLabel } from '../lib/shared';
 import { DAY_NAMES, addDays, arrivalLocal, daysLabel, durationLabel, todayKst, won } from '../lib/time';
 import type { Route } from '../lib/types';
-import { Badge, Button, Card, Dialog, Empty, Field, inputClass, useConfirm, useToast } from '../components/ui';
+import { Badge, Button, Card, Dialog, Empty, Field, inputClass, MenuButton, MenuItem, NumberInput, TimeInput, useConfirm, useToast } from '../components/ui';
 import { AirportSelect, DurationInput } from './Flights';
 
 // UI_SPEC 6.4 정기 스케줄 — 구간(공항 쌍)별 묶음, 같은 편명의 기간(시즌)은 여러 줄
@@ -141,14 +141,15 @@ export function SchedulesPage() {
                     <td className="px-4 text-right">
                       <span className="inline-flex items-center gap-1">
                         <Button onClick={() => setEditing({ id: r.id, lockNo: true, title: `${r.flight_no} 정기편 수정`, draft: strip(r) })}>수정</Button>
-                        <details className="relative">
-                          <summary className="cursor-pointer list-none rounded-lg px-2 py-1 text-lg leading-none text-muted hover:bg-panel" aria-label="메뉴">⋯</summary>
-                          <div className="absolute right-0 z-10 mt-1 flex w-32 flex-col rounded-xl border border-line bg-white p-1 text-left text-sm shadow-lg">
-                            <MenuItem onClick={() => addPeriod(r)}>기간 추가</MenuItem>
-                            {returnFlightNo(r.flight_no) && <MenuItem onClick={() => addReturn(r)}>복편 추가</MenuItem>}
-                            <MenuItem danger onClick={() => remove(r)}>삭제</MenuItem>
-                          </div>
-                        </details>
+                        <MenuButton width={128}>
+                          {(close) => (
+                            <>
+                              <MenuItem close={close} onClick={() => addPeriod(r)}>기간 추가</MenuItem>
+                              {returnFlightNo(r.flight_no) && <MenuItem close={close} onClick={() => addReturn(r)}>복편 추가</MenuItem>}
+                              <MenuItem close={close} danger onClick={() => remove(r)}>삭제</MenuItem>
+                            </>
+                          )}
+                        </MenuButton>
                       </span>
                     </td>
                   </tr>
@@ -163,16 +164,6 @@ export function SchedulesPage() {
       {editing && <RouteDialog editing={editing} onClose={() => setEditing(null)} />}
       {confirmNode}
     </div>
-  );
-}
-
-function MenuItem({ children, onClick, danger }: { children: string; onClick: () => void; danger?: boolean }) {
-  return (
-    <button type="button"
-      onClick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); onClick(); }}
-      className={`rounded-lg px-3 py-2 text-left font-bold hover:bg-panel ${danger ? 'text-danger' : 'text-ink'}`}>
-      {children}
-    </button>
   );
 }
 
@@ -223,7 +214,7 @@ function RouteDialog({ editing, onClose }: { editing: Editing; onClose: () => vo
         <AirportSelect label="출발 공항" value={v.origin} onChange={(origin) => set({ origin })} />
         <AirportSelect label="도착 공항" value={v.destination} onChange={(destination) => set({ destination })} />
         <Field label="출발 시각 (현지)" hint={`도착 ${arrivalLocal(v.valid_from, v.dep, v.h * 60 + v.m, tz[v.origin] ?? 'Asia/Seoul', tz[v.destination] ?? 'Asia/Seoul')} (도착 공항 현지)`}>
-          <input type="time" className={inputClass} value={v.dep} onChange={(e) => set({ dep: e.target.value })} />
+          <TimeInput value={v.dep} onChange={(dep) => set({ dep })} aria-label="출발 시각" />
         </Field>
         <DurationInput h={v.h} m={v.m} onChange={(h, m) => set({ h, m })} />
         <div className="col-span-2">
@@ -246,7 +237,7 @@ function RouteDialog({ editing, onClose }: { editing: Editing; onClose: () => vo
             {aircraft.map((a) => <option key={a.tail_no} value={a.tail_no}>{a.tail_no}{a.model ? ` · ${a.model}` : ''}{a.in_service ? '' : ' (정비 중)'}</option>)}
           </select>
         </Field>
-        <Field label="기본 가격 (원)"><input type="number" min={0} step={1000} className={inputClass} value={v.price} onChange={(e) => set({ price: Number(e.target.value) })} /></Field>
+        <Field label="기본 가격 (원)"><NumberInput comma value={v.price} onChange={(price) => set({ price })} aria-label="기본 가격" /></Field>
       </div>
       <p className="mt-4 text-xs text-muted">같은 편명의 다른 기간과 겹치면 저장되지 않습니다. 이미 만든 운항편은 바뀌지 않습니다.</p>
     </Dialog>

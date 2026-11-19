@@ -10,6 +10,13 @@ const MESSAGES: Record<string, string> = {
   BAD_FLIGHT_NO: '편명은 항공사 코드 2자리 + 숫자 1~4자리(+ 영문 1자)입니다. 예: KE901',
   ONE_PURSER: '사무장은 한 편에 한 명입니다.',
   BAD_CREW: '편성 내용을 확인해 주세요.',
+  LOGIN_ID_TAKEN: '이미 있는 아이디입니다.',
+  BAD_LOGIN_ID: '아이디는 영문 소문자·숫자·-·_ 2~20자입니다.',
+  WEAK_PASSWORD: '비밀번호는 8자 이상이어야 합니다.',
+  NOT_STAFF: '직원 계정이 아닙니다.',
+  SELF: '내 계정은 잠그거나 삭제할 수 없습니다.',
+  LAST_ADMIN: '마지막 운영 관리자는 잠그거나 삭제할 수 없습니다.',
+  HAS_HISTORY: '비행 기록이 있는 직원은 삭제할 수 없습니다. 계정 잠금을 쓰세요.',
   BAD_TAIL_NO: '기체 번호를 확인해 주세요.',
   BAD_AIRPORT: '출발·도착 공항을 확인해 주세요.',
   BAD_DURATION: '소요 시간을 확인해 주세요(10분~20시간).',
@@ -40,6 +47,8 @@ export function errorText(e: unknown): string {
   if (busy) return `이 기체는 지금 ${busy[1]} 운항 중입니다. 그 비행을 먼저 종료하세요.`;
   const noTail = code.match(/^NO_DEFAULT_TAIL:(\S+)/);
   if (noTail) return `${noTail[1]} 노선에 기본 기체가 없습니다. 노선에서 기본 기체를 정해 주세요.`;
+  const assigned = code.match(/^HAS_ASSIGNMENTS:(\d+)(?::(.+))?/);
+  if (assigned) return `아직 남은 배치가 ${assigned[1]}편 있습니다${assigned[2] ? ` (${assigned[2]})` : ''}. 승무원 스케줄에서 먼저 빼 주세요.`;
   const period = code.match(/^ROUTE_PERIOD_OVERLAP:(\S+) (\S+)/);
   if (period) return `${period[1]}의 다른 기간(${period[2]})과 겹칩니다.`;
   if (MESSAGES[code]) return MESSAGES[code];

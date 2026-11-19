@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useAircraft, useAirports, useAssignments, useCrew, useFlights, useOps, useWarnings } from '../lib/api';
+import { useNavigate } from 'react-router';
+import { useAirports, useAssignments, useCrew, useFlights, useWarnings } from '../lib/api';
 import { STATUS_LABEL, STATUS_TONE, warningText } from '../lib/crew';
-import { errorText } from '../lib/errors';
 import { barLabel, barPos, nowPos, tickHours } from '../lib/gantt';
 import { addDays, dateLabel, durationLabel, localTime, minutesBetween, todayKst } from '../lib/time';
-import type { Assignment, CrewProfile, CrewRank, CrewStatus, Flight } from '../lib/types';
+import type { Assignment, CrewProfile, CrewRank, Flight } from '../lib/types';
 import { zoneLabel } from '../lib/zones';
-import { Badge, Button, Card, Dialog, Empty, Field, inputClass, useToast } from '../components/ui';
+import { Badge, Button, Card, Dialog, Empty, inputClass } from '../components/ui';
 import { FlightCrewDialog } from '../components/FlightCrewDialog';
 
 // UI_SPEC 6.8 승무원 스케줄 — 업계 로스터 화면처럼 승무원 = 줄, 시간 = 가로(한국 시각), 편 = 막대
@@ -180,7 +180,8 @@ export function CrewRosterPage() {
           {/* 머리글 (위에 고정) */}
           <div className="sticky top-0 z-20 flex border-b border-line bg-panel">
             <div className="sticky left-0 z-30 shrink-0 border-r border-line bg-panel px-3 py-2 text-xs font-extrabold text-muted" style={{ width: LEFT }}>
-              승무원 <span className="font-bold">· 이번 달 비행</span>
+              <div>승무원 <span className="font-bold">· 이번 달 비행</span></div>
+              <div className="text-[10px] font-bold text-muted/80">이름을 누르면 정보</div>
             </div>
             <div ref={tlRef} className="relative flex flex-1">
               {dayList.map((d) => (
@@ -206,15 +207,16 @@ export function CrewRosterPage() {
                 const min = minutes[c.user_id] ?? 0;
                 return (
                   <div key={c.user_id} className={`flex h-11 border-b border-line ${c.status !== 'active' ? 'opacity-55' : ''}`}>
-                    <button type="button" onClick={() => setPerson(c)}
-                      className="sticky left-0 z-10 flex shrink-0 items-center gap-2 border-r border-line bg-white px-3 text-left hover:bg-panel" style={{ width: LEFT }}>
+                    <button type="button" onClick={() => setPerson(c)} title="승무원 정보 보기" aria-label={`${c.display_name} 승무원 정보 보기`}
+                      className="group sticky left-0 z-10 flex shrink-0 cursor-pointer items-center gap-2 border-r border-line bg-white px-3 text-left hover:bg-panel" style={{ width: LEFT }}>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-extrabold text-navy">{c.display_name}
+                        <span className="block truncate text-sm font-extrabold text-navy underline-offset-2 group-hover:underline">{c.display_name}
                           {c.status !== 'active' && <> <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge></>}
                         </span>
                         <span className="block text-[11px] text-muted">{c.crew_id}{c.rank === 'purser' ? ' · 사무장' : ''}</span>
                       </span>
                       <span className={`num text-xs ${min > MONTH_LIMIT ? 'font-extrabold text-warn' : 'text-muted'}`} title={`이번 달 비행 ${min ? durationLabel(min) : '없음'}`}>{min ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}` : '-'}</span>
+                      <span aria-hidden className="text-base leading-none font-bold text-line transition group-hover:translate-x-0.5 group-hover:text-navy">›</span>
                     </button>
                     <div className="relative flex-1">
                       {/* 날짜·눈금 선 */}
@@ -266,35 +268,20 @@ export function CrewRosterPage() {
   );
 }
 
-/** 승무원 정보 대화상자 (이름 누르기): 요약 + 수정 + 다가오는 비행 */
+/** 승무원 정보 (이름 누르기, v4.6부터 보기 전용) — 수정은 직원 목록 한 곳에서 */
 function CrewDialog({ crew: c, minutes, onClose }: { crew: CrewProfile; minutes: number; onClose: () => void }) {
-  const [v, setV] = useState({ display_name: c.display_name, rank: c.rank, status: c.status, qualified_models: c.qualified_models });
-  const models = [...new Set((useAircraft().data ?? []).map((a) => a.model).filter((m): m is string => !!m))].sort();
+  const navigate = useNavigate();
   const today = todayKst();
   const upcoming = useAssignments(today, addDays(today, 14));
   const tz = useAirports().data ?? {};
-  const ops = useOps();
-  const toast = useToast();
-  const ok = v.display_name.trim().length >= 1 && v.display_name.trim().length <= 30;
-  const toggle = (m: string) => setV((x) => ({ ...x, qualified_models: x.qualified_models.includes(m) ? x.qualified_models.filter((y) => y !== m) : [...x.qualified_models, m].sort() }));
   const mine = (upcoming.data ?? [])
     .filter((a) => a.user_id === c.user_id && ['scheduled', 'active'].includes(a.flight.status) && (a.flight.arr_time ?? '') > new Date().toISOString())
     .sort((a, b) => (a.flight.dep_time ?? '').localeCompare(b.flight.dep_time ?? ''));
   const dep = (f: Flight) => (f.dep_time && f.origin ? localTime(f.dep_time, tz[f.origin] ?? 'Asia/Seoul') : '');
 
-  async function save() {
-    try {
-      await ops.saveCrew.mutateAsync({ user_id: c.user_id, ...v, display_name: v.display_name.trim() });
-      toast('저장했습니다.');
-      onClose();
-    } catch (e) {
-      toast(errorText(e), false);
-    }
-  }
-
   return (
-    <Dialog open title={`${c.display_name} (${c.crew_id})`} onClose={onClose} width={540}
-      footer={<><Button onClick={onClose}>취소</Button><Button variant="primary" disabled={!ok || ops.saveCrew.isPending} onClick={save}>저장</Button></>}>
+    <Dialog open title={`${c.display_name} (${c.crew_id})`} onClose={onClose} width={520}
+      footer={<><Button onClick={() => navigate(`/staff?edit=${c.crew_id}`)}>직원 목록에서 수정</Button><Button variant="primary" onClick={onClose}>닫기</Button></>}>
       <div className="mb-4 grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-panel px-3 py-2">
           <div className="text-xs font-extrabold text-muted">이번 달 비행</div>
@@ -305,46 +292,23 @@ function CrewDialog({ crew: c, minutes, onClose }: { crew: CrewProfile; minutes:
           <div className="num font-extrabold text-navy">{mine[0] ? `${mine[0].flight.flight_no} ${dateLabel(mine[0].flight.flight_date)} ${dep(mine[0].flight)}` : '없음'}</div>
         </div>
       </div>
-      <div className="flex flex-col gap-3">
-        <Field label="이름 (요청 담당자로 표시)"><input className={inputClass} value={v.display_name} maxLength={30} onChange={(e) => setV({ ...v, display_name: e.target.value })} /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="직급">
-            <select className={inputClass} value={v.rank} onChange={(e) => setV({ ...v, rank: e.target.value as CrewRank })}>
-              <option value="purser">사무장</option>
-              <option value="crew">승무원</option>
-            </select>
-          </Field>
-          <Field label="상태">
-            <select className={inputClass} value={v.status} onChange={(e) => setV({ ...v, status: e.target.value as CrewStatus })}>
-              {(Object.keys(STATUS_LABEL) as CrewStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-            </select>
-          </Field>
-        </div>
-        <Field label="자격 기종 (아무것도 고르지 않으면 모든 기종)">
-          <div className="flex flex-wrap gap-2">
-            {models.map((m) => {
-              const on = v.qualified_models.includes(m);
-              return <button key={m} type="button" onClick={() => toggle(m)}
-                className={`rounded-full border px-3 py-1 text-sm font-bold ${on ? 'border-blue bg-[#EAF3FA] text-navy' : 'border-line text-muted'}`}>{on ? '✓ ' : ''}{m}</button>;
-            })}
-            {models.length === 0 && <span className="text-sm text-muted">기체 화면에서 기종을 먼저 입력하세요.</span>}
-          </div>
-        </Field>
-        {v.status !== 'active' && <p className="text-xs text-muted">휴가·병가로 바꿔도 이미 한 편성은 남고, 경고에 뜹니다.</p>}
-        <div>
-          <div className="mb-1 text-xs font-extrabold text-muted">다가오는 비행 (14일)</div>
-          {mine.length === 0 ? <p className="text-sm text-muted">없음</p> : (
-            <ul className="flex flex-col gap-1 text-sm">
-              {mine.map((a) => (
-                <li key={a.id} className="num">
-                  {dateLabel(a.flight.flight_date)} <b className="text-navy">{a.flight.flight_no}</b> {dep(a.flight)} {a.flight.origin}→{a.flight.destination}
-                  <span className="text-muted"> · {a.is_purser ? '★ · ' : ''}{zoneLabel(a.zone_from, a.zone_to)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <p className="text-xs text-muted">계정은 프로젝트 폴더에서 <code className="rounded bg-panel px-1">dart run tool/create_crew_accounts.dart</code>로 만듭니다.</p>
+      <dl className="grid grid-cols-[88px_1fr] gap-y-2 text-sm">
+        <dt className="font-bold text-muted">직급</dt><dd>{c.rank === 'purser' ? <Badge tone="gold">사무장</Badge> : '승무원'}</dd>
+        <dt className="font-bold text-muted">근무 상태</dt><dd><Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge></dd>
+        <dt className="font-bold text-muted">자격 기종</dt><dd>{c.qualified_models.length ? c.qualified_models.join(', ') : '모든 기종'}</dd>
+      </dl>
+      <div className="mt-4">
+        <div className="mb-1 text-xs font-extrabold text-muted">다가오는 비행 (14일)</div>
+        {mine.length === 0 ? <p className="text-sm text-muted">없음</p> : (
+          <ul className="flex flex-col gap-1 text-sm">
+            {mine.map((a) => (
+              <li key={a.id} className="num">
+                {dateLabel(a.flight.flight_date)} <b className="text-navy">{a.flight.flight_no}</b> {dep(a.flight)} {a.flight.origin}→{a.flight.destination}
+                <span className="text-muted"> · {a.is_purser ? '★ · ' : ''}{zoneLabel(a.zone_from, a.zone_to)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </Dialog>
   );

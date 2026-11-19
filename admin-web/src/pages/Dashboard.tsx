@@ -77,7 +77,10 @@ export function DashboardPage() {
       return [{ text: `승무원 미편성 ${none.length}편 — ${names}${none.length > 3 ? ` 외 ${none.length - 3}편` : ''}`, to: '/crew' }];
     })(),
     ...(warnings.data ?? []).filter((w) => !w.flight_uid || notTest(w.flight_uid)).map((w) => ({ text: warningText(w), to: '/crew' })),
-    ...((pending.data ?? []).length ? [{ text: `결항편 처리 대기 ${(pending.data ?? []).reduce((n, p) => n + p.pending, 0)}건`, to: '/flights' }] : []),
+    // 결항편 처리 대기: 편마다 한 줄, 누르면 그 운항편 상세 (v4.7)
+    ...(pending.data ?? []).filter((p) => p.pending > 0 && notTest(p.flight_no)).map((p) => ({
+      text: `결항 처리 대기 ${p.pending}건 — ${p.flight_no} ${dateLabel(p.flight_date)}`, to: `/flights/${p.flight_uid}`,
+    })),
     ...late.map((r) => ({ text: `${r.seat} ${requestTitle(r)} — 접수 후 ${Math.round((Date.now() - Date.parse(r.created_at)) / 60000)}분`, to: r.flight_uid ? `/flights/${r.flight_uid}` : '/flights' })),
   ];
 
@@ -109,11 +112,15 @@ export function DashboardPage() {
         {todo.length === 0 ? (
           <p className="text-sm font-bold text-[#21653F]">✓ 확인할 것이 없습니다</p>
         ) : (
-          <ul className="flex flex-col gap-1.5 text-sm">
+          <ul className="-mx-2 flex flex-col text-sm">
+            {/* 줄 전체가 링크: 문구 바로 옆 '바로가기 ›'로 누를 수 있음을 알림 (v4.7) */}
             {todo.slice(0, 12).map((t, i) => (
-              <li key={i} className="flex items-center gap-2">
-                <span aria-hidden>⚠️</span><span className="text-[#A35F00]">{t.text}</span>
-                <Link to={t.to} className="ml-auto text-xs font-bold text-blue hover:underline">바로가기</Link>
+              <li key={i}>
+                <Link to={t.to} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[#FFF8EC]">
+                  <span aria-hidden>⚠️</span>
+                  <span className="text-[#A35F00] group-hover:underline">{t.text}</span>
+                  <span className="shrink-0 text-xs font-bold text-blue">바로가기 ›</span>
+                </Link>
               </li>
             ))}
             {todo.length > 12 && <li className="text-xs text-muted">그 밖 {todo.length - 12}건</li>}

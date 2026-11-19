@@ -15,6 +15,7 @@ import { FlightDetailPage } from './pages/FlightDetail';
 import { DashboardPage } from './pages/Dashboard';
 import { ServiceItemsPage } from './pages/ServiceItems';
 import { CrewRosterPage } from './pages/CrewRoster';
+import { StaffPage } from './pages/Staff';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: 1 } } });
 
@@ -48,6 +49,7 @@ container._root.render(
                 <Route path="/flights/:id" element={<FlightDetailPage />} />
                 <Route path="/crew" element={<CrewRosterPage />} />
                 <Route path="/service-items" element={<ServiceItemsPage />} />
+                <Route path="/staff" element={<StaffPage />} />
                 <Route path="/schedules" element={<SchedulesPage />} />
                 {/* 예전 주소 (v4.5) */}
                 <Route path="/bookings" element={<OldBookings />} />

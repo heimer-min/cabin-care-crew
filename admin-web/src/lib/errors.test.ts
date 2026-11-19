@@ -10,4 +10,8 @@ describe('errorText', () => {
     expect(errorText({ message: 'new row for relation "flights" violates check constraint "flights_flight_no_check"' })).toContain('항공사 코드 2자리');
     expect(errorText(new Error('something odd'))).toBe('저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
   });
+  it('잠금 거절에 남은 편 목록 (v4.7)', () => {
+    expect(errorText({ message: 'HAS_ASSIGNMENTS:2:KE903 11/21, KE904 11/21' })).toBe('아직 남은 배치가 2편 있습니다 (KE903 11/21, KE904 11/21). 승무원 스케줄에서 먼저 빼 주세요.');
+    expect(errorText({ message: 'HAS_ASSIGNMENTS:1' })).toBe('아직 남은 배치가 1편 있습니다. 승무원 스케줄에서 먼저 빼 주세요.');
+  });
 });

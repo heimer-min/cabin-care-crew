@@ -18,7 +18,14 @@ const ACTION: Record<string, string> = {
   'catalog_status.update': '품절 메모 수정',
   'catalog_status.delete': '다시 제공',
   'bookings.view': '탑승객 명단 열람',
+  'bookings.purge': '취소된 예약 기록 정리 (운항편 삭제)',
   'crew_assignments.save': '승무원 편성 저장',
+  'staff.create': '직원 추가',
+  'staff.update': '직원 정보 수정',
+  'staff.password': '비밀번호 초기화',
+  'staff.lock': '계정 잠금',
+  'staff.unlock': '잠금 해제',
+  'staff.delete': '직원 삭제',
   'crew_assignments.insert': '승무원 배치',
   'crew_assignments.update': '배치 수정',
   'crew_assignments.delete': '배치 빼기',
@@ -53,6 +60,8 @@ const show = (k: string, v: unknown): string => {
 export function detailText(r: Pick<AuditRow, 'action' | 'detail'>): string {
   const d = r.detail ?? {};
   if (r.action === 'flights.generate') return `${d.count ?? 0}편`;
+  if (r.action === 'bookings.purge') return `취소된 예약 ${d.cancelled_bookings ?? 0}건`;
+  if (r.action === 'staff.create') return `${d.kind === 'admin' ? '운영 관리자' : '승무원'} ${String(d.display_name ?? '')}${d.rank === 'purser' ? ' · 사무장' : ''}`;
   if (r.action === 'crew_assignments.save') {
     const after = (d.after as { crew: string; purser: boolean; from: number | null; to: number | null }[] | undefined) ?? [];
     return after.length ? after.map((c) => `${c.crew} ${c.purser ? '★' : ''}${c.from == null ? '전체 좌석' : `${c.from}–${c.to}열`}`).join(', ') : '편성 없음';

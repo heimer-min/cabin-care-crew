@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useAircraft, useAirports, useAssignments, useBookingSummary, useCrew, useFlights, useOps, usePassengerList, useTakenSeats } from '../lib/api';
 import { errorText } from '../lib/errors';
 import { TOTAL_SEATS, airportLabel } from '../lib/shared';
-import { dateLabel, flightDateOf, flightLabel, localTime, stampKst, won } from '../lib/time';
+import { dateLabel, delayMinutes, durationLabel, flightDateOf, flightLabel, localTime, stampKst, won } from '../lib/time';
 import { zoneLabel } from '../lib/zones';
 import { Badge, Button, Card, Empty, inputClass, useConfirm, useToast } from '../components/ui';
 import { SeatMap } from '../components/SeatMap';
@@ -53,14 +53,20 @@ export function FlightDetailPage() {
   const booked = summary?.confirmed ?? 0;
   const pct = Math.min(100, (booked / TOTAL_SEATS) * 100);
 
-  async function act(kind: 'start' | 'end') {
+  const late = f.status === 'scheduled' ? delayMinutes(f.dep_time, f.sched_dep_time) : 0;
+
+  async function act(kind: 'start' | 'end' | 'cancel' | 'restore') {
     const name = `${f!.flight_no} ${dateLabel(f!.flight_date)}`;
+    if (kind === 'cancel' && !(await confirm('결항 처리', `${name} 운항편을 결항 처리할까요?\n예약 ${booked}건은 그대로 남고, 승객은 고객 앱에서 다른 편으로 변경하거나 취소할 수 있습니다.`, '결항 처리', true))) return;
+    if (kind === 'restore' && !(await confirm('결항 취소', `${name} 결항을 취소하고 다시 예정으로 돌릴까요?`, '결항 취소'))) return;
     if (kind === 'start' && !(await confirm('비행 시작', `${name} 비행을 시작할까요?\n승객이 기내 서비스를 요청할 수 있게 됩니다.`, '비행 시작'))) return;
     if (kind === 'end' && !(await confirm('비행 종료', `${name} 비행을 종료할까요?\n승객이 더 이상 요청을 보낼 수 없습니다.`, '비행 종료', true))) return;
     try {
       if (kind === 'start') await ops.startFlight.mutateAsync(f!);
-      else await ops.endFlight.mutateAsync(f!.id);
-      toast(kind === 'start' ? '비행을 시작했습니다.' : '비행을 종료했습니다.');
+      if (kind === 'end') await ops.endFlight.mutateAsync(f!.id);
+      if (kind === 'cancel') await ops.cancelFlight.mutateAsync(f!.id);
+      if (kind === 'restore') await ops.restoreFlight.mutateAsync(f!.id);
+      toast({ start: '비행을 시작했습니다.', end: '비행을 종료했습니다.', cancel: '결항 처리했습니다.', restore: '결항을 취소했습니다.' }[kind]);
     } catch (e) {
       toast(errorText(e), false);
     }
@@ -77,16 +83,32 @@ export function FlightDetailPage() {
         </div>
         <div className="text-sm">
           <div className="font-bold">{f.origin ? `${airportLabel(f.origin)} → ${airportLabel(f.destination)}` : '스케줄 없음'}</div>
-          <div className="num text-muted">
-            {dateLabel(f.flight_date)}{f.dep_time ? ` · ${localTime(f.dep_time, zDep)}` : ''}{f.arr_time ? ` → ${localTime(f.arr_time, zArr)}` : ''} (현지)
-          </div>
+          <div className="num text-muted">{dateLabel(f.flight_date)}</div>
         </div>
+        {f.dep_time && (
+          <div className="num text-sm">
+            <div className="text-xs font-extrabold text-muted">출발 → 도착 (현지)</div>
+            {late > 0 && f.sched_dep_time ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <s className="text-muted" title="처음 정한 출발">{localTime(f.sched_dep_time, zDep)}</s>
+                <span className="text-muted">→</span>
+                <b className="text-[#A35F00]">{localTime(f.dep_time, zDep)}</b>
+                {f.arr_time && <span>→ {localTime(f.arr_time, zArr)}</span>}
+                <Badge tone="orange">지연 {durationLabel(late)}</Badge>
+              </span>
+            ) : (
+              <span className="font-bold">{localTime(f.dep_time, zDep)}{f.arr_time ? ` → ${localTime(f.arr_time, zArr)}` : ''}</span>
+            )}
+          </div>
+        )}
         <div className="num text-sm"><div className="text-xs font-extrabold text-muted">기체</div>{f.tail_no}{model ? ` · ${model}` : ''}</div>
         <div className="ml-auto flex flex-wrap gap-2">
           {f.status !== 'cancelled' && <Button onClick={() => setCrewOpen(true)}>승무원 편성</Button>}
           {f.status === 'scheduled' && <Button onClick={() => setEditing(true)}>수정</Button>}
           {f.status === 'scheduled' && <Button variant="primary" onClick={() => act('start')}>비행 시작</Button>}
           {f.status === 'active' && <Button variant="danger" onClick={() => act('end')}>비행 종료</Button>}
+          {f.status === 'scheduled' && <Button variant="danger" onClick={() => act('cancel')}>결항 처리</Button>}
+          {f.status === 'cancelled' && <Button onClick={() => act('restore')}>결항 취소</Button>}
         </div>
       </Card>
 
