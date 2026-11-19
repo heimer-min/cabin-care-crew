@@ -129,13 +129,19 @@ Future<void> main() async {
     created.add(single['id']);
     check('한 가지: 예전 모양 그대로', single['category'] == 'comfort' && single['item'] == '베개' && single['quantity'] == 3, single);
 
-    // 6) 긴 요약은 '… 외 N개'
+    // 6) 긴 요약은 '… 외 N개' — 운영 페이지에서 품절로 해 둔 항목은 빼고 8개를 고름 (테스트 중인 품절 상태에 흔들리지 않게)
+    final soldOut = {for (final r in await db.from('catalog_status').select('kind, category, name')) '${r['category']}|${r['name']}'};
+    const comfort = {'담요', '베개', '안대', '귀마개'};
+    final eight = ['생수', '탄산음료', '주스', '커피', '차', '기타 음료', '담요', '베개', '안대', '귀마개']
+        .where((i) => !soldOut.contains('${comfort.contains(i) ? 'comfort' : 'drink'}|$i'))
+        .take(8)
+        .toList();
     final long = await db.from('requests').insert({
       'tail_no': tail, 'seat': '3D', 'category': 'drink', 'category_label': 'x', 'item': 'x', 'quantity': 1, 'note': '[테스트]',
-      'items': [for (final i in ['생수', '탄산음료', '주스', '커피', '차', '기타 음료', '담요', '베개']) {'category': i == '담요' || i == '베개' ? 'comfort' : 'drink', 'category_label': '음료', 'item': i, 'quantity': 2}],
+      'items': [for (final i in eight) {'category': comfort.contains(i) ? 'comfort' : 'drink', 'category_label': '음료', 'item': i, 'quantity': 2}],
     }).select().single();
     created.add(long['id']);
-    check('긴 요약은 "… 외 N개"', long['item'] == '생수 ×2 외 7개', long['item']);
+    check('긴 요약은 "… 외 N개"', long['item'] == '${eight.first} ×2 외 7개', long['item']);
 
     // 7) 잘못된 품목은 거절
     Future<bool> rejected(Object items) async {
@@ -426,22 +432,29 @@ Future<void> main() async {
         final s1 = freeSeat2(taken1), s2 = freeSeat2(taken2);
         final bk = await pax.rpc('book_ticket', params: {'p_flight_uid': f1, 'p_seat': s1, 'p_name': '스모크 결항'});
         bookingId = bk['id'] as String;
-        check('결항 전에는 변경 불가 (NOT_REBOOKABLE)',
-            (await err(() => pax.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': f2, 'p_seat': s2}))).contains('NOT_REBOOKABLE'));
+        // v4.7: 출발 전 예정 편끼리 승객이 직접 변경(이유 change) → 다시 원래 편으로 / v4.9: 다른 좌석 등급으로는 불가
+        final ch = await pax.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': f2, 'p_seat': s2});
+        check('출발 전 예정 편끼리 변경 (승객 변경, v4.7)', ch['flight_uid'] == f2 && ch['rebook_kind'] == 'change' && ch['pnr'] == bk['pnr'], ch);
+        await pax.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': f1, 'p_seat': s1});
+        check('다른 좌석 등급으로는 변경 불가 (CABIN_MISMATCH, v4.9)',
+            (await err(() => pax.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': f2, 'p_seat': '1A'}))).contains('CABIN_MISMATCH'));
         await ops.rpc('admin_cancel_flight', params: {'p_id': f1});
+        check('처리 안 한 결항 티켓은 숨길 수 없음 (CANNOT_HIDE, v4.8)',
+            (await err(() => pax.rpc('hide_ticket', params: {'p_id': bookingId}))).contains('CANNOT_HIDE'));
         final pending = await ops.rpc('admin_cancelled_pending') as List;
         check('결항편 처리 대기에 보임', pending.any((e) => e['flight_uid'] == f1 && (e['pending'] as int) >= 1), pending);
         final moved = await pax.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': f2, 'p_seat': s2});
-        check('결항 예약 → 다음 날 같은 노선으로 변경 (예약번호 그대로)',
-            moved['flight_uid'] == f2 && moved['seat'] == s2 && moved['rebooked_from'] == f1 && moved['pnr'] == bk['pnr'], moved);
+        check('결항 예약 → 다음 날 같은 노선으로 변경 (예약번호 그대로, 이유 cancel)',
+            moved['flight_uid'] == f2 && moved['seat'] == s2 && moved['rebooked_from'] == f1 && moved['pnr'] == bk['pnr'] && moved['rebook_kind'] == 'cancel', moved);
         final sum = (await ops.rpc('admin_booking_summary', params: {'p_flight_uid': f2}) as List).first;
         check('예매 현황 요약: 변경해 온 예약 수', (sum['rebooked_in'] as int) >= 1, sum);
         check('고객 회원은 탑승객 명단 못 봄',
             (await err(() => pax.rpc('admin_passenger_list', params: {'p_flight_uid': f1}))).contains('ADMIN_ONLY'));
+        final viewsBefore = (await ops.from('audit_log').select('id').eq('target', f1).eq('action', 'bookings.view')).length;
         final list = await ops.rpc('admin_passenger_list', params: {'p_flight_uid': f1}) as List;
         check('결항편 명단에 "변경됨 → 새 편"', list.any((e) => e['status'] == 'rebooked' && e['rebooked_to'] == f2), list);
-        final views = await ops.from('audit_log').select('action').eq('target', f1).eq('action', 'bookings.view');
-        check('명단 열람이 변경 기록에 남음', views.isNotEmpty);
+        final viewsAfter = (await ops.from('audit_log').select('id').eq('target', f1).eq('action', 'bookings.view')).length;
+        check('명단 열람은 기록하지 않음 (v4.5)', viewsAfter == viewsBefore, '$viewsBefore → $viewsAfter');
         await pax.rpc('cancel_ticket', params: {'p_id': bookingId});
         bookingId = null;
       } catch (e) {
@@ -472,6 +485,8 @@ Future<void> main() async {
             'tail_no': tail, 'seat': '3F', 'category': 'drink', 'category_label': '음료 및 다과', 'item': '기타 음료', 'quantity': 1, 'note': '[테스트]',
             'items': [{'category': 'drink', 'category_label': '음료 및 다과', 'item': '기타 음료', 'quantity': 1}],
           };
+      // 사용자가 이미 품절로 해 둔 상태였으면 점검 뒤 그대로 되돌림
+      final wasSoldOut = (await db.from('catalog_status').select().eq('kind', 'item').eq('category', 'drink').eq('name', '기타 음료')).isNotEmpty;
       try {
         await ops.auth.signInWithPassword(email: 'admin01@ops.cabincare.test', password: apw);
         final anonErr = await err(() => db.from('catalog_status').insert({'kind': 'item', 'category': 'drink', 'name': '기타 음료'}).select());
@@ -490,6 +505,7 @@ Future<void> main() async {
         check('품절 점검 중 오류', false, e);
       } finally {
         await err(() => ops.from('catalog_status').delete().eq('kind', 'item').eq('category', 'drink').eq('name', '기타 음료'));
+        if (wasSoldOut) await err(() => ops.from('catalog_status').insert({'kind': 'item', 'category': 'drink', 'name': '기타 음료'}));
         await ops.dispose();
       }
     }
