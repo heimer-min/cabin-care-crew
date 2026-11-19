@@ -5,13 +5,47 @@ import 'package:supabase/supabase.dart';
 
 /// 승무원 명단(crew_profiles)의 한 줄 — 로그인한 승무원
 class CrewProfile {
-  const CrewProfile({required this.crewId, required this.displayName});
+  const CrewProfile({
+    required this.crewId,
+    required this.displayName,
+    this.rank = 'crew',
+    this.status = 'active',
+    this.qualifiedModels = const [],
+    this.employeeNo,
+    this.photoPath,
+  });
   final String crewId; // crew01
   final String displayName; // 김하늘
+  final String rank; // purser(사무장) · crew(승무원) — 사원증 (v4.10)
+  final String status; // active(근무) · leave(휴가) · sick(병가)
+  final List<String> qualifiedModels; // 비었으면 모든 기종
+  final String? employeeNo; // 사번 (운영 페이지가 부여, v4.11) — 없으면 아이디로 대신
+  final String? photoPath; // 증명사진 (Storage crew-photos 안 경로)
 
-  Map<String, String> toJson() => {'crew_id': crewId, 'display_name': displayName};
-  factory CrewProfile.fromJson(Map<String, dynamic> j) =>
-      CrewProfile(crewId: j['crew_id'] as String, displayName: j['display_name'] as String);
+  /// 사원증·QR에 쓰는 사번
+  String get badgeNo => employeeNo ?? crewId.toUpperCase();
+
+  bool get isPurser => rank == 'purser';
+
+  Map<String, Object> toJson() =>
+      {
+        'crew_id': crewId,
+        'display_name': displayName,
+        'rank': rank,
+        'status': status,
+        'qualified_models': qualifiedModels,
+        'employee_no': ?employeeNo,
+        'photo_path': ?photoPath,
+      };
+  factory CrewProfile.fromJson(Map<String, dynamic> j) => CrewProfile(
+        crewId: j['crew_id'] as String,
+        displayName: j['display_name'] as String,
+        rank: j['rank'] as String? ?? 'crew',
+        status: j['status'] as String? ?? 'active',
+        qualifiedModels: [for (final m in (j['qualified_models'] as List?) ?? const []) m.toString()],
+        employeeNo: j['employee_no'] as String?,
+        photoPath: j['photo_path'] as String?,
+      );
 }
 
 enum CrewLoginError implements Exception { empty, wrong, notCrew, network }
@@ -90,7 +124,8 @@ class CrewAuth {
         await signOut();
         return true;
       }
-      final changed = p.displayName != profile!.displayName;
+      final changed = p.displayName != profile!.displayName || p.rank != profile!.rank || p.status != profile!.status ||
+          p.employeeNo != profile!.employeeNo || p.photoPath != profile!.photoPath || p.qualifiedModels.join() != profile!.qualifiedModels.join();
       profile = p;
       return changed;
     } catch (_) {
@@ -110,7 +145,7 @@ class CrewAuth {
   Future<CrewProfile?> _loadProfile() async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return null;
-    final rows = await _db.from('crew_profiles').select('crew_id, display_name').eq('user_id', uid).limit(1);
+    final rows = await _db.from('crew_profiles').select('crew_id, display_name, rank, status, qualified_models, employee_no, photo_path').eq('user_id', uid).limit(1);
     if (rows.isEmpty) return null;
     final p = CrewProfile.fromJson(rows.first);
     await _prefs.setString(_profileKey, jsonEncode(p.toJson()));

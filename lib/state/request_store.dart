@@ -156,6 +156,20 @@ class RequestStore extends ChangeNotifier {
   /// 운영 페이지에서 이 편에 배치한 승무원 전부 (앱을 켰는지와 상관없이)
   List<RosterMember> roster = const [];
 
+  /// 증명사진 주소 — 경로별로 50분 동안 기억 (사원증·팀원, v4.11)
+  final Map<String, (DateTime, Future<String?>)> _photoUrls = {};
+  Future<String?> photoUrl(String? path) {
+    if (path == null) return Future.value(null);
+    final hit = _photoUrls[path];
+    if (hit != null && DateTime.now().difference(hit.$1) < const Duration(minutes: 50)) return hit.$2;
+    final f = _repo.photoUrl(path);
+    _photoUrls[path] = (DateTime.now(), f);
+    return f;
+  }
+
+  /// 다른 편의 편성 명단 (내 비행 일정의 팀원, v4.10)
+  Future<List<RosterMember>> rosterOf(String flightUid) => _repo.flightRoster(flightUid);
+
   Future<void> refreshRoster() async {
     if (!assignedMode || !loggedIn || unassigned) {
       roster = const [];

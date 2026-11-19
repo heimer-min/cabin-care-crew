@@ -55,6 +55,15 @@ class RequestRepository {
   }
 
   /// 운영 페이지에서 정한 내 배치 (어제~7일 뒤, 로그인한 승무원만)
+  /// 증명사진 보기용 주소 (비공개 보관함 → 1시간 서명 주소, v4.11). 못 받으면 null
+  Future<String?> photoUrl(String path) async {
+    try {
+      return await _db.storage.from('crew-photos').createSignedUrl(path, 3600);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 이 편에 배치된 승무원 전부 (운영 페이지 편성, v4.8)
   Future<List<RosterMember>> flightRoster(String flightUid) async {
     final rows = await _db.rpc('flight_crew_roster', params: {'p_flight_uid': flightUid}) as List;
@@ -203,13 +212,15 @@ class CrewMember {
 
 /// 운영 페이지가 이 편에 배치한 승무원 한 명 (flight_crew_roster)
 class RosterMember {
-  const RosterMember({required this.userId, required this.crewId, required this.name, required this.isPurser, this.zoneFrom, this.zoneTo});
+  const RosterMember({required this.userId, required this.crewId, required this.name, required this.isPurser, this.zoneFrom, this.zoneTo, this.employeeNo, this.photoPath});
   final String userId;
   final String crewId;
   final String name;
   final bool isPurser;
   final int? zoneFrom;
   final int? zoneTo;
+  final String? employeeNo; // v4.11
+  final String? photoPath;
 
   factory RosterMember.fromJson(Map<String, dynamic> j) => RosterMember(
         userId: j['user_id'] as String,
@@ -218,5 +229,7 @@ class RosterMember {
         isPurser: j['is_purser'] as bool? ?? false,
         zoneFrom: (j['zone_from'] as num?)?.toInt(),
         zoneTo: (j['zone_to'] as num?)?.toInt(),
+        employeeNo: j['employee_no'] as String?,
+        photoPath: j['photo_path'] as String?,
       );
 }
