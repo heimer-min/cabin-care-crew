@@ -98,13 +98,13 @@ class _TicketScreenState extends State<TicketScreen> {
     }
   }
 
-  /// '결항된 KE901 11/19 (목)에서 변경된 예약입니다.'
-  Widget _rebookedNote(String fromId) {
+  /// '결항된 KE901 11/19 (목)에서 변경된 예약입니다.' / 승객이 바꿨으면 'KE901 11/19 (목)에서 변경한 예약입니다.'
+  Widget _rebookedNote(String fromId, {bool voluntary = false}) {
     final m = RegExp(r'^(.+)-(\d{4})(\d{2})(\d{2})$').firstMatch(fromId);
     final label = m == null ? fromId : '${m.group(1)} ${L.date(DateTime(int.parse(m.group(2)!), int.parse(m.group(3)!), int.parse(m.group(4)!)))}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Text(L.t('rebookedNote', {'flight': label}), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Colors.black54)),
+      child: Text(L.t(voluntary ? 'changedNote' : 'rebookedNote', {'flight': label}), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Colors.black54)),
     );
   }
 
@@ -113,6 +113,33 @@ class _TicketScreenState extends State<TicketScreen> {
     if (done == null || !mounted) return;
     toast(context, done);
     await _load();
+  }
+
+  /// 지난·취소·결항 티켓을 내 티켓에서 삭제 (서버에는 남음, v4.7)
+  Future<void> _hide() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(L.t('hideTicket')),
+        content: Text(L.t('hideAsk')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L.t('close'))),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: Text(L.t('hideDo'), style: const TextStyle(color: kCancelRed))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.repo.hide(_b!.id);
+      if (!mounted) return;
+      toast(context, L.t('hidden'));
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) toast(context, L.t('eHide'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _cancelRequest(CabinRequest r) async {
@@ -196,7 +223,9 @@ class _TicketScreenState extends State<TicketScreen> {
               ? Center(child: _failed ? Text(L.t('loadFail')) : const CircularProgressIndicator())
               : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
                   if (widget.justIssued) _issuedBanner(b),
-                  if (b.rebookedFrom != null) _rebookedNote(b.rebookedFrom!),
+                  if (b.rebookedFrom != null) _rebookedNote(b.rebookedFrom!, voluntary: b.rebookKind == 'change'),
+                  if (b.flight != null && b.flight!.delayed && TicketState.of(b) == TicketState.scheduled) _delayBanner(b.flight!),
+                  if (TicketState.departsSoon(b) case final left?) _soonBanner(left),
                   // 탑승권 카드: 스위치가 켜져 있으면 기울이면 빛나는 홀로 티켓으로 교체 (UI_SPEC 4.6.4)
                   Hero(
                     tag: ticketHeroTag(b.id),
@@ -206,12 +235,39 @@ class _TicketScreenState extends State<TicketScreen> {
                   ),
                   const SizedBox(height: 18),
                   _service(b),
-                  if (TicketState.of(b) == TicketState.scheduled || TicketState.of(b) == TicketState.flightCancelled) ...[
+                  // 출발 전 예정 티켓: 같은 구간 다른 편으로 변경 (v4.7) — 결항은 위 서비스 자리에 [다른 편으로 변경]
+                  if (TicketState.canChange(b)) ...[
                     const SizedBox(height: 18),
+                    Builder(
+                      builder: (c) => OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _openRebook(c),
+                        icon: const Icon(Icons.swap_horiz_rounded, size: 20),
+                        label: Text(L.t('changeBooking')),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          foregroundColor: AppColors.navy,
+                          side: const BorderSide(color: AppColors.line),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (TicketState.of(b) == TicketState.scheduled || TicketState.of(b) == TicketState.flightCancelled) ...[
+                    const SizedBox(height: 10),
                     Center(
                       child: TextButton(
                         onPressed: _busy ? null : _cancel,
                         child: Text(L.t('cancelBooking'), style: const TextStyle(color: Color(0xFFD32F2F), decoration: TextDecoration.underline)),
+                      ),
+                    ),
+                  ],
+                  if (TicketState.canHide(b)) ...[
+                    const SizedBox(height: 6),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : _hide,
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.black45),
+                        label: Text(L.t('hideTicket'), style: const TextStyle(color: Colors.black54)),
                       ),
                     ),
                   ],
@@ -220,6 +276,28 @@ class _TicketScreenState extends State<TicketScreen> {
       ),
     );
   }
+
+  /// 지연 안내: '출발이 09:00에서 09:30(으)로 늦어졌습니다.' (v4.7)
+  Widget _delayBanner(Flight f) => _note(
+        Icons.schedule_rounded,
+        '${L.t('delayed', {'m': L.duration(f.delay)})} · ${L.t('delayNote', {'from': L.time(f.schedDepTime), 'to': L.time(f.depTime)})}',
+        kDelayOrange,
+        const Color(0xFFFFF4E3),
+      );
+
+  /// 2시간 안 출발 (v4.7)
+  Widget _soonBanner(Duration left) => _note(Icons.flight_takeoff_rounded, L.t('soon', {'t': L.duration(left)}), kSoonBlue, const Color(0xFFEAF3FA));
+
+  Widget _note(IconData icon, String text, Color fg, Color bg) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: fg.withValues(alpha: 0.35))),
+        child: Row(children: [
+          Icon(icon, size: 20, color: fg),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: TextStyle(color: fg, fontWeight: FontWeight.w800, height: 1.4))),
+        ]),
+      );
 
   Widget _issuedBanner(Booking b) => Container(
         margin: const EdgeInsets.only(bottom: 14),

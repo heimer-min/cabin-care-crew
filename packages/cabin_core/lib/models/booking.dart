@@ -13,6 +13,7 @@ class Booking {
     required this.createdAt,
     this.flight,
     this.rebookedFrom,
+    this.rebookKind,
   });
 
   final String id;
@@ -27,6 +28,9 @@ class Booking {
   /// 결항으로 옮겨 오기 전 운항편 id (예: KE901-20261119, v4 3단계)
   final String? rebookedFrom;
 
+  /// 옮긴 이유: 'cancel' 결항으로 변경, 'change' 승객이 스스로 변경 (v4.7, 예전 행은 null = 결항)
+  final String? rebookKind;
+
   /// 함께 불러온 운항편 (select '*, flight:flights(*)')
   final Flight? flight;
 
@@ -40,6 +44,7 @@ class Booking {
         cancelled: j['status'] == 'cancelled',
         createdAt: DateTime.parse(j['created_at'] as String).toLocal(),
         rebookedFrom: j['rebooked_from'] as String?,
+        rebookKind: j['rebook_kind'] as String?,
         flight: j['flight'] is Map ? Flight.fromJson(Map<String, dynamic>.from(j['flight'] as Map)) : null,
       );
 }

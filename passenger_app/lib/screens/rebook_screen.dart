@@ -7,7 +7,8 @@ import '../widgets/common.dart';
 import '../widgets/expand_route.dart';
 import 'seat_screen.dart';
 
-/// 결항 티켓 → 다른 편으로 변경: 같은 노선의 앞으로 14일 안 예정 편 (UI_SPEC 4.6.3, v4 3단계)
+/// 예약 변경: 같은 출발·도착 공항의 앞으로 14일 안 예정 편 — 편명이 달라도 됨 (UI_SPEC 4.6.3)
+/// 결항 티켓(v4 3단계)과 출발 전 예정 티켓(v4.7 승객이 직접 변경) 모두 이 화면
 /// 좌석까지 고르고 변경하면 안내 문구(String)를 돌려주며 닫힌다
 class RebookScreen extends StatefulWidget {
   const RebookScreen({super.key, required this.repo, required this.booking});
@@ -40,6 +41,9 @@ class _RebookScreenState extends State<RebookScreen> {
   @override
   Widget build(BuildContext context) {
     final old = widget.booking.flight!;
+    final cancelled = old.cancelled;
+    final route = '${old.origin} → ${old.destination}';
+    final flight = '${old.flightNo} ${L.date(old.flightDate)}';
     return ValueListenableBuilder<String>(
       valueListenable: L.lang,
       builder: (context, _, _) => Scaffold(
@@ -48,7 +52,7 @@ class _RebookScreenState extends State<RebookScreen> {
           HeroHeader(
             leading: const BackButton(color: Colors.white),
             title: L.t('rebookTitle'),
-            subtitle: L.t('rebookSub', {'route': '${old.origin} → ${old.destination}', 'flight': '${old.flightNo} ${L.date(old.flightDate)}'}),
+            subtitle: L.t(cancelled ? 'rebookSub' : 'changeSub', {'route': route, 'flight': cancelled ? flight : '$flight ${L.time(old.depTime)}'}),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
@@ -66,10 +70,14 @@ class _RebookScreenState extends State<RebookScreen> {
     if (list.isEmpty) {
       return Padding(
         padding: const EdgeInsets.only(top: 30),
-        child: Text(L.t('rebookNone'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, height: 1.6)),
+        child: Text(L.t(widget.booking.flight!.cancelled ? 'rebookNone' : 'changeNone'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, height: 1.6)),
       );
     }
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 12),
+        child: Text(L.t('changeHint'), style: const TextStyle(fontSize: 12.5, color: Colors.black54, height: 1.5)),
+      ),
       for (final f in list)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),

@@ -6,12 +6,13 @@ plugins {
 
 android {
     namespace = "com.cabincare.cabin_care_passenger"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // flutter_local_notifications·androidx.core 1.19 요구사항 (결항 알림, v4.7)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true // flutter_local_notifications (결항 알림, v4.7)
     }
 
     defaultConfig {
@@ -46,4 +47,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

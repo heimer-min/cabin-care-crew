@@ -2,6 +2,7 @@ import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n.dart';
+import '../services/notices.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
 import '../widgets/expand_route.dart';
@@ -21,12 +22,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Booking>? _bookings;
   bool _failed = false;
   final Map<String, void Function()> _flightWatchers = {};
+  AppLifecycleState _life = AppLifecycleState.resumed;
+  bool _alerting = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.repo.bookingsChanged.addListener(_load);
+    Notices.init(); // 결항 알림 권한 (기다리지 않음 — 화면이 먼저 뜨게)
     _load();
   }
 
@@ -40,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _life = state;
     if (state == AppLifecycleState.resumed) _load();
   }
 
@@ -69,9 +74,73 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _failed = false;
         });
         _syncFlightWatchers(list);
+        _alertCancellations(list);
       }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  /// 새로 결항된 티켓 알림 (v4.7): 앱이 뒤에 있으면 휴대폰 알림, 앞에 있으면 안내창. 티켓마다 한 번
+  Future<void> _alertCancellations(List<Booking> list) async {
+    if (_alerting) return;
+    _alerting = true;
+    try {
+      final fresh = await Notices.unseenCancellations(list, TicketState.showsUpcoming);
+      if (fresh.isEmpty || !mounted) return;
+      await Notices.markSeen(fresh);
+      if (_life != AppLifecycleState.resumed) {
+        for (final b in fresh) {
+          await Notices.show(b);
+        }
+        return;
+      }
+      for (final b in fresh) {
+        if (!mounted) return;
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (d) => AlertDialog(
+            icon: const Icon(Icons.warning_amber_rounded, color: kCancelRed, size: 32),
+            title: Text(Notices.title(b)),
+            content: Text(Notices.body(b), style: const TextStyle(height: 1.5)),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L.t('close'))),
+              FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(L.t('viewTicket'))),
+            ],
+          ),
+        );
+        if (open == true && mounted) {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TicketScreen(repo: widget.repo, bookingId: b.id, initial: b)));
+          _load();
+          return;
+        }
+      }
+    } finally {
+      _alerting = false;
+    }
+  }
+
+  /// 지난·취소 티켓을 밀어서 삭제 (확인창 뒤 서버에서 숨김, v4.7)
+  Future<bool> _confirmHide(Booking b) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(L.t('hideTicket')),
+        content: Text(L.t('hideAsk')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L.t('close'))),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: Text(L.t('hideDo'), style: const TextStyle(color: kCancelRed))),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+    try {
+      await widget.repo.hide(b.id);
+      if (mounted) toast(context, L.t('hidden'));
+      return true;
+    } catch (_) {
+      if (mounted) toast(context, L.t('eHide'));
+      return false;
     }
   }
 
@@ -159,9 +228,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         );
+    // 지난·취소 티켓은 왼쪽으로 밀면 삭제 (UI_SPEC 4.6.3, v4.7)
+    Widget removable(Booking b) => !TicketState.canHide(b)
+        ? card(b)
+        : Dismissible(
+            key: ValueKey('hide-${b.id}'),
+            direction: DismissDirection.endToStart,
+            confirmDismiss: (_) => _confirmHide(b),
+            onDismissed: (_) => setState(() => _bookings = _bookings?.where((x) => x.id != b.id).toList()),
+            background: Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(right: 22),
+              alignment: Alignment.centerRight,
+              decoration: BoxDecoration(color: kCancelRed, borderRadius: BorderRadius.circular(18)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                const SizedBox(width: 6),
+                Text(L.t('hideDo'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+            child: card(b),
+          );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (upcoming.isNotEmpty) ...[kicker(L.t('upcoming')), ...upcoming.map(card)],
-      if (past.isNotEmpty) ...[const SizedBox(height: 8), kicker(L.t('past')), ...past.map(card)],
+      if (upcoming.isNotEmpty) ...[kicker(L.t('upcoming')), ...upcoming.map(removable)],
+      if (past.isNotEmpty) ...[const SizedBox(height: 8), kicker(L.t('past')), ...past.map(removable)],
     ]);
   }
 }

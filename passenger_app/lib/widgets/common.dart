@@ -305,6 +305,43 @@ enum TicketState {
   }
 
   bool get upcoming => this == scheduled || this == active;
+
+  /// 승객이 직접 예약 변경: 예정이고 아직 출발 전 (v4.7)
+  static bool canChange(Booking b) {
+    final f = b.flight;
+    return of(b) == scheduled && f != null && (f.depTime == null || f.depTime!.isAfter(DateTime.now()));
+  }
+
+  /// 내 티켓에서 삭제(숨기기): 취소 · 결항 · 지난 여행만 (서버 hide_ticket과 같은 규칙, v4.7)
+  static bool canHide(Booking b) => const {cancelled, flightCancelled, closed}.contains(of(b));
+
+  /// 2시간 안에 출발하는 예정 편이면 남은 시간, 아니면 null (v4.7)
+  static Duration? departsSoon(Booking b, [DateTime? now]) {
+    final f = b.flight;
+    if (of(b) != scheduled || f?.depTime == null) return null;
+    final left = f!.depTime!.difference(now ?? DateTime.now());
+    return left.isNegative || left > const Duration(hours: 2) ? null : left;
+  }
+}
+
+/// 강조 테두리 색 (v4.7): 결항 = 빨강, 2시간 안 출발 = 파랑 (주황은 지연이 씀)
+const kCancelRed = Color(0xFFC62828);
+const kSoonBlue = Color(0xFF2F6FB0);
+const kDelayOrange = Color(0xFFB26A00);
+
+/// '지연 30분' 알약 (어두운 탑승권 위에서는 밝은 주황)
+class DelayPill extends StatelessWidget {
+  const DelayPill(this.flight, {super.key, this.onDark = false});
+  final Flight flight;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: onDark ? const Color(0x33FFB547) : const Color(0xFFFFF1DC), borderRadius: BorderRadius.circular(20)),
+        child: Text(L.t('delayed', {'m': L.duration(flight.delay)}),
+            style: TextStyle(color: onDark ? const Color(0xFFFFC46B) : kDelayOrange, fontSize: 12, fontWeight: FontWeight.w800)),
+      );
 }
 
 class StateBadge extends StatelessWidget {
@@ -330,15 +367,27 @@ class RouteLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final main = onDark ? Colors.white : AppColors.navy;
     final sub = onDark ? const Color(0xFFC9D8E6) : Colors.black54;
-    Widget end(String? code, DateTime? t, CrossAxisAlignment a) => Column(crossAxisAlignment: a, children: [
+    final late = flight.delayed;
+    final lateColor = onDark ? const Color(0xFFFFC46B) : kDelayOrange;
+    Widget end(String? code, DateTime? t, CrossAxisAlignment a, {bool dep = false}) => Column(crossAxisAlignment: a, children: [
           Text(code ?? '---', style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: main, letterSpacing: 0.5)),
           Text(airportCity(code, lang: L.lang.value), style: TextStyle(fontSize: 12, color: sub)),
           const SizedBox(height: 2),
-          Text(L.time(t), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: main)),
+          if (dep && late)
+            // 지연: 바뀐 출발(주황) 옆에 처음 정한 출발(취소선)
+            Text.rich(TextSpan(children: [
+              TextSpan(text: L.time(t), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: lateColor)),
+              TextSpan(
+                text: '  ${L.time(flight.schedDepTime)}',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: sub, decoration: TextDecoration.lineThrough, decorationColor: sub),
+              ),
+            ]))
+          else
+            Text(L.time(t), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: late && !dep ? lateColor : main)),
         ]);
     final dur = flight.depTime != null && flight.arrTime != null ? L.duration(flight.arrTime!.difference(flight.depTime!)) : '';
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      end(flight.origin, flight.depTime, CrossAxisAlignment.start),
+      end(flight.origin, flight.depTime, CrossAxisAlignment.start, dep: true),
       Expanded(
         child: Padding(
           padding: EdgeInsets.only(top: size * 0.45, left: 10, right: 10),
@@ -366,8 +415,15 @@ class TicketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = booking, f = b.flight, st = TicketState.of(b);
+    // 결항(빨강)·2시간 안 출발(주황)은 테두리를 굵게 칠해 목록에서 바로 보이게 (UI_SPEC 4.6.3, v4.7)
+    final soon = TicketState.departsSoon(b);
+    final alert = st == TicketState.flightCancelled && TicketState.showsUpcoming(b)
+        ? kCancelRed
+        : soon != null
+            ? kSoonBlue
+            : null;
     return Opacity(
-      opacity: st.upcoming ? 1 : 0.6,
+      opacity: st.upcoming || alert != null ? 1 : 0.6,
       child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -376,15 +432,28 @@ class TicketCard extends StatelessWidget {
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: alert ?? AppColors.line, width: alert != null ? 2 : 1),
+              boxShadow: alert != null ? [BoxShadow(color: alert.withValues(alpha: 0.16), blurRadius: 14, offset: const Offset(0, 4))] : null,
+            ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(
                   child: Text('${f?.flightNo ?? b.flightUid} · ${f == null ? '' : L.date(f.flightDate)}',
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.black54)),
                 ),
+                if (f != null && f.delayed) ...[DelayPill(f), const SizedBox(width: 6)],
                 StateBadge(st),
               ]),
+              if (soon != null) ...[
+                const SizedBox(height: 6),
+                Row(children: [
+                  const Icon(Icons.schedule_rounded, size: 15, color: kSoonBlue),
+                  const SizedBox(width: 4),
+                  Text(L.t('soon', {'t': L.duration(soon)}), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: kSoonBlue)),
+                ]),
+              ],
               const SizedBox(height: 10),
               if (f != null) RouteLine(flight: f),
               const SizedBox(height: 10),

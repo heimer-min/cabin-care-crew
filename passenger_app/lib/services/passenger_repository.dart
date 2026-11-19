@@ -34,17 +34,13 @@ class PassengerRepository {
 
   // ---------- 운항 스케줄 ----------
   /// 오늘부터 판매 중인 운항편 (스케줄이 있는 것만)
-  Future<List<Flight>> upcomingFlights() async {
+  Future<List<Flight>> upcomingFlights({bool testOnly = false}) async {
     final today = DateTime.now();
     final from = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
-    final rows = await _db
-        .from('flights')
-        .select()
-        .gte('flight_date', from)
-        .not('origin', 'is', null)
-        .not('flight_no', 'like', 'ZZ%') // 점검용 편명(ZZ…)은 고객에게 보이지 않게
-        .order('dep_time', ascending: true)
-        .limit(500);
+    var q = _db.from('flights').select().gte('flight_date', from).not('origin', 'is', null);
+    // 점검용 편명(ZZ…)은 고객에게 보이지 않게. 점검용 티켓을 바꿀 때만 점검용 편끼리
+    q = testOnly ? q.like('flight_no', 'ZZ%') : q.not('flight_no', 'like', 'ZZ%');
+    final rows = await q.order('dep_time', ascending: true).limit(500);
     return rows.map(Flight.fromJson).toList();
   }
 
@@ -55,10 +51,23 @@ class PassengerRepository {
   }
 
   // ---------- 예약 ----------
-  /// 내 예약 (운항편 포함), 최근 산 것부터
+  /// 내 예약 (운항편 포함), 최근 산 것부터. 승객이 목록에서 지운 것(hidden_at)은 빼고
   Future<List<Booking>> myBookings() async {
-    final rows = await _db.from('bookings').select('*, flight:flights(*)').order('created_at', ascending: false);
-    return rows.map(Booking.fromJson).toList();
+    try {
+      final rows = await _db.from('bookings').select('*, flight:flights(*)').isFilter('hidden_at', null).order('created_at', ascending: false);
+      return rows.map(Booking.fromJson).toList();
+    } on PostgrestException catch (e) {
+      // DB에 숨기기 칸이 아직 없으면(v4.7 SQL 실행 전) 전부 보여 줌
+      if (!e.message.contains('hidden_at')) rethrow;
+      final rows = await _db.from('bookings').select('*, flight:flights(*)').order('created_at', ascending: false);
+      return rows.map(Booking.fromJson).toList();
+    }
+  }
+
+  /// 지난·취소·결항 티켓을 내 티켓 목록에서 지움 (예약 기록은 서버에 남음, v4.7)
+  Future<void> hide(String bookingId) async {
+    await _db.rpc('hide_ticket', params: {'p_id': bookingId});
+    bookingsChanged.value++;
   }
 
   Future<Booking> bookingById(String id) async =>
@@ -75,7 +84,7 @@ class PassengerRepository {
     }
   }
 
-  /// 결항편 예약을 같은 노선의 다른 편·좌석으로 변경 (예약번호 그대로). 실패하면 BookingError
+  /// 예약을 같은 구간(출발·도착 공항)의 다른 편·좌석으로 변경 (예약번호 그대로). 결항편이거나 출발 전 예정 편 (v4.7). 실패하면 BookingError
   Future<Booking> rebook(String bookingId, String flightUid, String seat) async {
     try {
       await _db.rpc('rebook_ticket', params: {'p_id': bookingId, 'p_flight_uid': flightUid, 'p_seat': seat});
@@ -86,12 +95,12 @@ class PassengerRepository {
     }
   }
 
-  /// 결항 티켓을 바꿀 수 있는 편: 같은 출발·도착, 앞으로 14일 안, 아직 출발 전 예정 편
+  /// 바꿀 수 있는 편: 같은 출발·도착 공항(편명은 달라도 됨), 앞으로 14일 안, 아직 출발 전 예정 편
   Future<List<Flight>> rebookOptions(Booking b) async {
     final old = b.flight;
     if (old == null) return [];
     final now = DateTime.now(), until = now.add(const Duration(days: 14));
-    return (await upcomingFlights())
+    return (await upcomingFlights(testOnly: old.flightNo.startsWith('ZZ')))
         .where((f) =>
             f.id != old.id &&
             f.origin == old.origin &&

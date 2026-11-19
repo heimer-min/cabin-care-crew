@@ -29,6 +29,7 @@ class Flight {
     this.arrTime,
     this.price,
     this.startedAt,
+    this.schedDepTime,
   });
 
   final String id;
@@ -44,6 +45,18 @@ class Flight {
   final DateTime? arrTime;
   final int? price; // 시연용 가격(원)
   final DateTime? startedAt;
+
+  /// 처음 정한 출발 시각 — 운영 페이지에서 출발을 늦추면 그대로 남고 depTime만 바뀐다 (v4.7)
+  final DateTime? schedDepTime;
+
+  /// 지연: 예정 편이 처음 정한 출발보다 늦게 뜨면 그 시간, 아니면 0
+  Duration get delay {
+    final s = schedDepTime, d = depTime;
+    if (status != FlightStatus.scheduled || s == null || d == null || !d.isAfter(s)) return Duration.zero;
+    return d.difference(s);
+  }
+
+  bool get delayed => delay.inMinutes > 0;
 
   bool get active => status == FlightStatus.active;
   bool get scheduled => status == FlightStatus.scheduled;
@@ -65,6 +78,7 @@ class Flight {
         arrTime: _time(j['arr_time']),
         price: (j['price'] as num?)?.toInt(),
         startedAt: _time(j['started_at']),
+        schedDepTime: _time(j['sched_dep_time']),
       );
 
   static DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();

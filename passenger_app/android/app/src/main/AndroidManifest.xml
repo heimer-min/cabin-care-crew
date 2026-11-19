@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 서버(Supabase) 접속 — 배포용 빌드에도 필요 -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 결항 알림 (Android 13+는 처음 한 번 허용을 묻는다, v4.7) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="CABIN CARE"
         android:name="${applicationName}"

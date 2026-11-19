@@ -18,11 +18,11 @@ class BoardingPass extends StatelessWidget {
     final b = booking, f = b.flight!;
     final st = TicketState.of(b);
 
-    Widget field(String k, String v, {TextStyle? valueStyle, CrossAxisAlignment align = CrossAxisAlignment.start}) => Column(
+    Widget field(String k, String v, {TextStyle? valueStyle, TextStyle? labelStyle, CrossAxisAlignment align = CrossAxisAlignment.start}) => Column(
           crossAxisAlignment: align,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(k.toUpperCase(), style: _label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(k.toUpperCase(), style: labelStyle ?? _label, maxLines: 1, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -57,6 +57,7 @@ class BoardingPass extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
+          if (f.delayed) ...[DelayPill(f, onDark: true), const SizedBox(width: 6)],
           StateBadge(st),
         ]),
         const SizedBox(height: 18),
@@ -76,22 +77,20 @@ class BoardingPass extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             flex: 14,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 7, 14, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(L.t('seat').toUpperCase(), style: _label.copyWith(color: AppColors.gold)),
+              const SizedBox(height: 4),
+              // 상자 왼쪽 끝을 위 '날짜' 글자와 같은 세로줄에, 높이는 옆 이름 글자와 같게
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: AppColors.gold.withValues(alpha: 0.7)),
                 ),
-                child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(L.t('seat').toUpperCase(), style: _label.copyWith(color: AppColors.gold)),
-                  const SizedBox(width: 10),
-                  Text(b.seat, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, height: 1.0)),
-                ]),
+                child: Text(b.seat, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
               ),
-            ),
+            ]),
           ),
         ]),
         const SizedBox(height: 16),
@@ -107,13 +106,15 @@ class BoardingPass extends StatelessWidget {
   }
 }
 
-/// 티켓 절취선 (점선)
+/// 티켓 절취선 (둥근 점선, v4.7)
+/// 예전 가로 대시(5px)는 홀로 티켓의 가는 사선 결과 겹치면 선 전체가 기울어 보였다(쵤너 착시).
+/// 점은 방향이 없어 사선과 겹쳐도 기울어 보이지 않는다.
 class _Perforation extends StatelessWidget {
   const _Perforation();
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 1,
+        height: 3,
         width: double.infinity,
         child: CustomPaint(painter: _DashPainter()),
       );
@@ -122,12 +123,12 @@ class _Perforation extends StatelessWidget {
 class _DashPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
-      ..strokeWidth = 1;
-    const dash = 5.0, gap = 4.0;
-    for (double x = 0; x < size.width; x += dash + gap) {
-      canvas.drawLine(Offset(x, 0.5), Offset((x + dash).clamp(0, size.width), 0.5), p);
+    final p = Paint()..color = Colors.white.withValues(alpha: 0.38);
+    const r = 1.3, step = 7.0;
+    final n = (size.width / step).floor();
+    final start = (size.width - (n - 1) * step) / 2; // 양 끝 여백을 같게
+    for (var i = 0; i < n; i++) {
+      canvas.drawCircle(Offset(start + i * step, size.height / 2), r, p);
     }
   }
 
