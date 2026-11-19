@@ -4,7 +4,7 @@ import { useAircraft, useOps, useStaff } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { STATUS_LABEL, STATUS_TONE } from '../lib/crew';
 import { errorText } from '../lib/errors';
-import { KIND_LABEL, LOGIN_ID_RE, newPassword, nextLoginId, type Staff, type StaffKind } from '../lib/staff';
+import { cleanEmployeeNo, EMPLOYEE_NO_RE, KIND_LABEL, LOGIN_ID_RE, newPassword, nextLoginId, type Staff, type StaffKind } from '../lib/staff';
 import { stampKst } from '../lib/time';
 import type { CrewStatus } from '../lib/types';
 import { Badge, Button, Card, Dialog, Empty, Field, inputClass, useToast } from '../components/ui';
@@ -63,7 +63,7 @@ export function StaffPage() {
         <table className="w-full min-w-[1000px] text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
           <thead>
             <tr className="bg-panel text-left text-xs font-extrabold text-muted">
-              {['아이디', '이름', '역할', '직급', '근무 상태', '자격 기종', '계정', '최근 로그인', ''].map((h) => <th key={h} className="px-4 py-2.5">{h}</th>)}
+              {['아이디', '사번', '이름', '역할', '직급', '근무 상태', '자격 기종', '계정', '최근 로그인', ''].map((h) => <th key={h} className="px-4 py-2.5">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -72,6 +72,7 @@ export function StaffPage() {
               return (
                 <tr key={s.user_id} onClick={() => navigate(`/staff/${s.user_id}`)} className={`h-11 cursor-pointer border-t border-line hover:bg-panel ${s.locked ? 'text-muted opacity-60' : ''}`}>
                   <td className="num px-4 text-muted">{s.login_id}</td>
+                  <td className="num px-4">{s.employee_no ?? <span className="text-muted">-</span>}</td>
                   <td className="px-4 font-extrabold text-navy">{s.display_name}{mine && <> <Badge tone="blue">나</Badge></>}</td>
                   <td className="px-4">{s.kind === 'admin' ? <span className="inline-flex rounded-full bg-navy px-2.5 py-0.5 text-xs font-extrabold text-white">운영 관리자</span> : <Badge tone="blue">승무원</Badge>}</td>
                   <td className="px-4">{s.kind === 'crew' ? (s.rank === 'purser' ? <Badge tone="gold">사무장</Badge> : '승무원') : <span className="text-muted">-</span>}</td>
@@ -172,16 +173,18 @@ function AddDialog({ taken, onClose, onDone }: { taken: string[]; onClose: () =>
 }
 
 export function EditDialog({ staff: s, onClose }: { staff: Staff; onClose: () => void }) {
-  const [v, setV] = useState({ name: s.display_name, rank: s.rank ?? 'crew', status: (s.status ?? 'active') as CrewStatus, models: s.qualified_models });
+  const [v, setV] = useState({ name: s.display_name, rank: s.rank ?? 'crew', status: (s.status ?? 'active') as CrewStatus, models: s.qualified_models, no: s.employee_no ?? '' });
   const ops = useOps();
   const toast = useToast();
-  const ok = v.name.trim().length >= 1 && v.name.trim().length <= 30;
+  const noOk = s.kind !== 'crew' || EMPLOYEE_NO_RE.test(v.no);
+  const ok = v.name.trim().length >= 1 && v.name.trim().length <= 30 && noOk;
 
   async function save() {
     try {
       await ops.updateStaff.mutateAsync(s.kind === 'crew'
         ? { userId: s.user_id, name: v.name.trim(), rank: v.rank, status: v.status, models: v.models }
         : { userId: s.user_id, name: v.name.trim() });
+      if (s.kind === 'crew' && v.no !== (s.employee_no ?? '')) await ops.setEmployeeNo.mutateAsync({ userId: s.user_id, no: v.no });
       toast('저장했습니다.');
       onClose();
     } catch (e) {
@@ -201,6 +204,9 @@ export function EditDialog({ staff: s, onClose }: { staff: Staff; onClose: () =>
         <Field label={s.kind === 'crew' ? '이름 (요청 담당자로 표시)' : '이름'}><input className={inputClass} value={v.name} maxLength={30} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         {s.kind === 'crew' && (
           <>
+            <Field label="사번 (사원증·QR에 표시, 로그인 아이디와 따로)" hint={v.no && !noOk ? '영문 대문자·숫자·- 3~20자 (예: CC-2611-0005)' : '처음엔 CC-입사연월-번호로 자동 부여됩니다. 회사 규칙에 맞게 바꿀 수 있습니다.'}>
+              <input className={`${inputClass} num w-56 ${v.no && !noOk ? 'border-danger' : ''}`} value={v.no} maxLength={20} onChange={(e) => setV({ ...v, no: cleanEmployeeNo(e.target.value) })} placeholder="CC-2611-0005" />
+            </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="직급">
                 <select className={inputClass} value={v.rank} onChange={(e) => setV({ ...v, rank: e.target.value as 'purser' | 'crew' })}>

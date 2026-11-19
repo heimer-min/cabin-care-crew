@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { useAirports, useOps, useStaffDetail } from '../lib/api';
+import { useAirports, useOps, usePhotoUrl, useStaffDetail } from '../lib/api';
 import { actionLabel } from '../lib/audit';
 import { useAuth } from '../lib/auth';
 import { STATUS_LABEL, STATUS_TONE } from '../lib/crew';
@@ -84,14 +84,14 @@ export function StaffDetailPage() {
     <div className="flex flex-col gap-4">
       <Card className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
         <div className="flex items-center gap-3">
-          <span className={`flex h-12 w-12 items-center justify-center rounded-full text-lg font-extrabold ${s.kind === 'admin' ? 'bg-navy text-white' : s.rank === 'purser' ? 'bg-[#F6EEDC] text-[#8A6116]' : 'bg-[#EAF3FA] text-navy'}`}>
-            {s.display_name.slice(0, 1)}
-          </span>
+          {s.kind === 'crew' ? <StaffPhoto staff={s} /> : (
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-navy text-lg font-extrabold text-white">{s.display_name.slice(0, 1)}</span>
+          )}
           <div>
             <div className="flex items-center gap-2 text-[22px] leading-tight font-extrabold text-navy">
               {s.display_name}{mine && <Badge tone="blue">나</Badge>}
             </div>
-            <div className="num text-sm text-muted">{s.login_id}</div>
+            <div className="num text-sm text-muted">{s.login_id}{s.employee_no && <> · <span className="font-bold text-navy">사번 {s.employee_no}</span></>}</div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -115,6 +115,36 @@ export function StaffDetailPage() {
       {editing && <EditDialog staff={s} onClose={() => setEditing(false)} />}
       {result && <ResultDialog {...result} onClose={() => setResult(null)} />}
       {confirmNode}
+    </div>
+  );
+}
+
+/** 증명사진 (승무원, v4.11): 사진 또는 이니셜 + 올리기·바꾸기·지우기. 승무원 앱 사원증·팀원 목록에 그대로 쓰임 */
+function StaffPhoto({ staff: s }: { staff: { user_id: string; display_name: string; rank: string | null; photo_path: string | null } }) {
+  const url = usePhotoUrl(s.photo_path).data;
+  const ops = useOps();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const busy = ops.setStaffPhoto.isPending;
+  async function pick(file: File | null) {
+    try {
+      await ops.setStaffPhoto.mutateAsync({ userId: s.user_id, file, old: s.photo_path });
+      toast(file ? '사진을 올렸습니다. 승무원 앱은 다시 열면 바뀝니다.' : '사진을 지웠습니다.');
+    } catch (e) {
+      toast(errorText(e), false);
+    }
+  }
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div className={`flex h-[72px] w-[60px] items-center justify-center overflow-hidden rounded-xl text-xl font-extrabold ${s.rank === 'purser' ? 'bg-[#F6EEDC] text-[#8A6116] ring-2 ring-gold' : 'bg-[#EAF3FA] text-navy'}`}>
+        {url ? <img src={url} alt={`${s.display_name} 사진`} className="h-full w-full object-cover" /> : s.display_name.slice(0, 1)}
+      </div>
+      <div className="flex gap-1.5 text-[11px] font-bold">
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="text-blue hover:underline disabled:opacity-40">{busy ? '올리는 중…' : s.photo_path ? '사진 바꾸기' : '사진 올리기'}</button>
+        {s.photo_path && <button type="button" disabled={busy} onClick={() => pick(null)} className="text-muted hover:underline">지우기</button>}
+      </div>
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
     </div>
   );
 }

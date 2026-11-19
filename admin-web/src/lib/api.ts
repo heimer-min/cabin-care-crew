@@ -130,6 +130,30 @@ export const useMembers = () =>
 export const useMemberDetail = (userId: string) =>
   useQuery({ queryKey: ['member', userId], queryFn: () => must<MemberDetail>(supabase.rpc('admin_member_detail', { p_user_id: userId })) });
 
+/** 직원 증명사진 보기용 주소 (비공개 보관함 → 1시간짜리 서명 주소, v4.11) */
+export const usePhotoUrl = (path: string | null | undefined) =>
+  useQuery({
+    queryKey: ['photo-url', path],
+    enabled: !!path,
+    staleTime: 50 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from('crew-photos').createSignedUrl(path!, 3600);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  });
+
+/** 고른 사진을 긴 변 600px JPEG로 줄임 (올리는 용량·시간을 줄이려고) */
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('BAD_PHOTO'))), 'image/jpeg', 0.88));
+}
+
 /** 직원 상세 (v4.9) */
 export const useStaffDetail = (userId: string) =>
   useQuery({ queryKey: ['staff-detail', userId], queryFn: () => must<StaffDetail>(supabase.rpc('admin_staff_detail', { p_user_id: userId })) });
@@ -155,7 +179,7 @@ export const useRequests = (fromIso: string) =>
 /** 운영 함수 호출 + 관련 목록 새로고침 */
 export function useOps() {
   const qc = useQueryClient();
-  const refresh = () => Promise.all(['sales', 'sales-total', 'staff-detail', 'staff', 'members', 'member', 'flights', 'flight-stats', 'passengers', 'taken-seats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all(['photo-url', 'sales', 'sales-total', 'staff-detail', 'staff', 'members', 'member', 'flights', 'flight-stats', 'passengers', 'taken-seats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const rpc = <T,>(fn: string, args: Record<string, unknown>) => must<T>(supabase.rpc(fn, args));
   const m = <A, R>(f: (a: A) => Promise<R>) => useMutation<R, Error, A>({ mutationFn: f, onSuccess: refresh });
   const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>) => {
@@ -206,6 +230,20 @@ export function useOps() {
     }),
     setMemberPassword: m((a: { userId: string; password: string }) => rpc('admin_set_member_password', { p_user_id: a.userId, p_password: a.password })),
     deleteMember: m((userId: string) => rpc('admin_delete_member', { p_user_id: userId })),
+    setEmployeeNo: m((a: { userId: string; no: string }) => rpc<string>('admin_set_employee_no', { p_user_id: a.userId, p_no: a.no })),
+    /** 사진 올리기: 줄여서 보관함에 올리고 → 경로 지정 → 예전 사진 지움. file이 null이면 지우기만 */
+    setStaffPhoto: m(async (a: { userId: string; file: File | null; old: string | null }) => {
+      let path: string | null = null;
+      if (a.file) {
+        if (!/^image\/(jpeg|png|webp)$/.test(a.file.type) || a.file.size > 10 * 1024 * 1024) throw new Error('BAD_PHOTO');
+        const blob = await shrinkPhoto(a.file);
+        path = `${a.userId}/${Date.now()}.jpg`;
+        const up = await supabase.storage.from('crew-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+        if (up.error) throw up.error;
+      }
+      await rpc('admin_set_staff_photo', { p_user_id: a.userId, p_path: path });
+      if (a.old) await supabase.storage.from('crew-photos').remove([a.old]);
+    }),
     setPurser: m((a: { flightUid: string; userId: string }) => rpc('admin_set_purser', { p_flight_uid: a.flightUid, p_user_id: a.userId })),
     saveCrew: m((c: Omit<CrewProfile, 'crew_id'>) =>
       one(supabase.from('crew_profiles').update({ display_name: c.display_name, rank: c.rank, status: c.status, qualified_models: c.qualified_models }).eq('user_id', c.user_id).select())),

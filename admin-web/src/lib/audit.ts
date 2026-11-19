@@ -38,7 +38,7 @@ const STATUS_LABEL: Record<string, string> = { scheduled: '예정', active: '운
 const FIELD: Record<string, string> = {
   tail_no: '기체', dep_time: '출발', arr_time: '도착', price: '가격', status: '상태', model: '기종', in_service: '운항 가능',
   dep_local: '출발(현지)', duration_min: '소요(분)', days: '요일', valid_from: '기간 시작', valid_to: '기간 끝', default_tail: '기본 기체',
-  active: '사용', note: '메모', is_purser: '사무장', zone_from: '구역 시작', zone_to: '구역 끝', display_name: '이름', rank: '직급', started_at: '시작 시각', ended_at: '종료 시각', cancelled_at: '결항 시각', sched_dep_time: '원래 출발',
+  active: '사용', note: '메모', is_purser: '사무장', zone_from: '구역 시작', zone_to: '구역 끝', display_name: '이름', rank: '직급', started_at: '시작 시각', ended_at: '종료 시각', cancelled_at: '결항 시각', sched_dep_time: '원래 출발', employee_no: '사번', photo_path: '사진',
 };
 
 /** 'flights.status' 는 바뀐 상태로 구체적인 이름 */
