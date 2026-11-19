@@ -15,6 +15,8 @@ const MESSAGES: Record<string, string> = {
   WEAK_PASSWORD: '비밀번호는 8자 이상이어야 합니다.',
   NOT_STAFF: '직원 계정이 아닙니다.',
   SELF: '내 계정은 잠그거나 삭제할 수 없습니다.',
+  NOT_MEMBER: '승객 회원 계정이 아닙니다.',
+  EMAIL_TAKEN: '이미 가입된 이메일입니다.',
   LAST_ADMIN: '마지막 운영 관리자는 잠그거나 삭제할 수 없습니다.',
   HAS_HISTORY: '비행 기록이 있는 직원은 삭제할 수 없습니다. 계정 잠금을 쓰세요.',
   BAD_TAIL_NO: '기체 번호를 확인해 주세요.',

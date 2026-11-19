@@ -5,7 +5,9 @@ import { dateLabel } from '../lib/time';
 // 대시보드 막대그래프 (UI_SPEC 6.11) — 한 색, 막대 폭 최대 24px, 데이터 쪽 끝 4px 둥글게, 축선은 옅은 회색 1px
 
 /** 날짜별 세로 막대 + 마우스를 올리면 값 + 표로 보기 */
-export function DailyColumns({ data }: { data: { date: string; count: number }[] }) {
+export function DailyColumns({ data, fmt = (n) => `${n}건`, axis = (n) => String(n), color = 'bg-chart' }: {
+  data: { date: string; count: number }[]; fmt?: (n: number) => string; axis?: (n: number) => string; color?: string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const [asTable, setAsTable] = useState(false);
   const max = Math.max(1, ...data.map((d) => d.count));
@@ -14,17 +16,17 @@ export function DailyColumns({ data }: { data: { date: string; count: number }[]
   return (
     <div>
       <div className="relative flex h-44 items-end gap-0.5 border-b border-line pl-8">
-        <span className="num absolute top-0 left-0 text-[11px] text-muted">{top}</span>
+        <span className="num absolute top-0 left-0 text-[11px] text-muted">{axis(top)}</span>
         <span className="num absolute bottom-0 left-0 text-[11px] text-muted">0</span>
         <div className="pointer-events-none absolute top-1.5 right-0 left-8 border-t border-line" />
         {data.map((d, i) => (
-          <button key={d.date} type="button" aria-label={`${dateLabel(d.date)} ${d.count}건`}
+          <button key={d.date} type="button" aria-label={`${dateLabel(d.date)} ${fmt(d.count)}`}
             onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
             className="relative flex h-full flex-1 items-end justify-center">
-            <span className={`w-full max-w-6 rounded-t ${hover === i ? 'bg-navy' : 'bg-chart'}`} style={{ height: `${(d.count / top) * 100}%`, minHeight: d.count ? 2 : 0 }} />
+            <span className={`w-full max-w-6 rounded-t ${hover === i ? 'bg-navy' : color}`} style={{ height: `${(d.count / top) * 100}%`, minHeight: d.count ? 2 : 0 }} />
             {hover === i && (
               <span className="num absolute bottom-full z-10 mb-1 rounded-lg bg-ink px-2 py-1 text-xs font-bold whitespace-nowrap text-white shadow">
-                {dateLabel(d.date)} · {d.count}건
+                {dateLabel(d.date)} · {fmt(d.count)}
               </span>
             )}
           </button>
@@ -42,7 +44,7 @@ export function DailyColumns({ data }: { data: { date: string; count: number }[]
         <table className="mt-1 text-xs">
           <tbody>
             {data.map((d) => (
-              <tr key={d.date}><td className="pr-4 text-muted">{dateLabel(d.date)}</td><td className="num text-right font-bold">{d.count}건</td></tr>
+              <tr key={d.date}><td className="pr-4 text-muted">{dateLabel(d.date)}</td><td className="num text-right font-bold">{fmt(d.count)}</td></tr>
             ))}
           </tbody>
         </table>

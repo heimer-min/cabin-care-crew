@@ -24,8 +24,9 @@ const LEFT = 220;
 
 export function CrewRosterPage() {
   const today = todayKst();
+  const navigate = useNavigate();
   const [start, setStart] = useState(today);
-  const [days, setDays] = useState<1 | 3 | 7>(7);
+  const [days, setDays] = useState<1 | 3 | 7>(1); // 처음엔 오늘 하루 (v4.8)
   const [search, setSearch] = useState('');
   const [rank, setRank] = useState<'all' | CrewRank>('all');
   const [status, setStatus] = useState<'all' | 'active' | 'off'>('all');
@@ -233,7 +234,7 @@ export function CrewRosterPage() {
                         if (!p) return null;
                         const px = (p.width / 100) * tlWidth;
                         return (
-                          <button key={a.id} type="button" onClick={() => setOpenFlight(f)}
+                          <button key={a.id} type="button" onClick={() => navigate(`/flights/${f.id}`)} // 막대 → 운항편 상세 (v4.8)
                             onMouseMove={(e) => setTip({ x: e.clientX, y: e.clientY, text: tipText(a) })} onMouseLeave={() => setTip(null)}
                             aria-label={tipText(a)}
                             className={`absolute top-[9px] z-[6] h-[26px] overflow-hidden rounded-md border px-1.5 text-left text-[11px] leading-[24px] font-bold whitespace-nowrap hover:brightness-95 ${BAR[f.status]} ${warnFlights.has(a.flight_uid) ? 'outline-2 outline-warn' : ''}`}

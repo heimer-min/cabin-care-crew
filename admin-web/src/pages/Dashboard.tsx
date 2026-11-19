@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAirports, useAssignments, useCrew, useFlightStats, useFlights, usePending, useRequests, useWarnings } from '../lib/api';
+import { useAirports, useAssignments, useCrew, useFlightStats, useFlights, usePending, useRequests, useSales, useSalesTotal, useWarnings } from '../lib/api';
 import { warningText } from '../lib/crew';
 import { avgMinutes, crewStats, dailyCounts, minutesLabel, overdue, requestTitle, topItems } from '../lib/dashboard';
 import { TOTAL_SEATS } from '../lib/shared';
-import { addDays, dateLabel, localTime, todayKst } from '../lib/time';
+import { addDays, dateLabel, localTime, todayKst, won } from '../lib/time';
 import { Badge, Card, Empty } from '../components/ui';
 import { DailyColumns, HBars } from '../components/Charts';
 import { StatusBadge } from './Flights';
@@ -37,6 +37,8 @@ export function DashboardPage() {
   const crew = useCrew();
   const tz = useAirports().data ?? {};
   // 기간 통계용 요청 (한국 날짜 시작 = 전날 15:00Z)
+  const sales = useSales(statsFrom, today);
+  const salesTotal = useSalesTotal().data;
   const requests = useRequests(new Date(`${statsFrom}T00:00:00+09:00`).toISOString());
 
   const all = (requests.data ?? []).filter((r) => notTest(r.flight_uid));
@@ -158,6 +160,8 @@ export function DashboardPage() {
         {!flights.isLoading && todayFlights.length === 0 && <Empty>오늘 운항편이 없습니다.</Empty>}
       </Card>
 
+      <SalesSection rows={sales.data ?? []} total={salesTotal} from={statsFrom} today={today} range={range} setRange={setRange} />
+
       <div className="flex items-center gap-2">
         <span className="text-sm font-extrabold text-navy">기내 서비스 통계</span>
         {([7, 30] as const).map((n) => (
@@ -191,6 +195,55 @@ export function DashboardPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// 매출 (UI_SPEC 6.11, v4.9): 확정 예약 금액 — 구매한 날(한국) 기준, 점검용 편 제외
+function SalesSection({ rows, total, from, today, range, setRange }: {
+  rows: { day: string; cabin: 'business' | 'economy'; tickets: number; revenue: number }[];
+  total?: { tickets: number; revenue: number; business: number; economy: number; cancelled: number };
+  from: string; today: string; range: 7 | 30; setRange: (n: 7 | 30) => void;
+}) {
+  const sum = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).reduce((n, r) => n + Number(r.revenue), 0);
+  const cnt = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).reduce((n, r) => n + r.tickets, 0);
+  const todayRev = sum((r) => r.day === today);
+  const periodRev = sum(() => true);
+  const daily: { date: string; count: number }[] = [];
+  for (let d = from; d <= today; d = addDays(d, 1)) daily.push({ date: d, count: sum((r) => r.day === d) });
+  const biz = Number(total?.business ?? 0), eco = Number(total?.economy ?? 0);
+  const bizPct = biz + eco > 0 ? Math.round((biz / (biz + eco)) * 100) : 0;
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-extrabold text-navy">매출</span>
+        {([7, 30] as const).map((n) => (
+          <button key={n} type="button" onClick={() => setRange(n)}
+            className={`rounded-full border px-3 py-1 text-xs font-bold ${range === n ? 'border-blue bg-[#EAF3FA] text-navy' : 'border-line text-muted'}`}>
+            최근 {n}일
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-muted">확정 예약 금액 · 구매한 날 기준 · 점검용 편 제외 (시연 결제)</span>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <Tile label="총 매출 (누적)" value={won(Number(total?.revenue ?? 0))} sub={`확정 ${total?.tickets ?? 0}장 · 취소 ${total?.cancelled ?? 0}장`} />
+        <Tile label="오늘 판매" value={won(todayRev)} sub={`${cnt((r) => r.day === today)}장`} />
+        <Tile label={`최근 ${range}일 판매`} value={won(periodRev)} sub={`${cnt(() => true)}장 · 하루 평균 ${won(Math.round(periodRev / range))}`} />
+        <Card className="px-4 py-3">
+          <div className="text-xs font-extrabold text-muted">좌석 등급별 (누적)</div>
+          <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-line" aria-hidden>
+            <div className="bg-gold" style={{ width: `${bizPct}%` }} />
+            <div className="bg-chart" style={{ width: `${100 - bizPct}%` }} />
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1 text-xs">
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-gold" />비즈니스 <b className="num">{won(biz)}</b> <span className="text-muted">{bizPct}%</span></span>
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-chart" />일반석 <b className="num">{won(eco)}</b> <span className="text-muted">{100 - bizPct}%</span></span>
+          </div>
+        </Card>
+      </div>
+      <Section title={`날짜별 판매 금액 (최근 ${range}일)`}>
+        <DailyColumns data={daily} fmt={won} axis={(n) => (n >= 10000 ? `${Math.round(n / 10000)}만` : String(n))} />
+      </Section>
+    </>
   );
 }
 

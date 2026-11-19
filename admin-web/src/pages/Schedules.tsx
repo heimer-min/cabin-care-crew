@@ -83,7 +83,7 @@ export function SchedulesPage() {
       draft: { ...strip(r), flight_no: returnFlightNo(r.flight_no) ?? '', origin: r.destination, destination: r.origin, dep_local: `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00` },
     });
   };
-  const blank: Draft = { flight_no: '', origin: 'ICN', destination: 'NRT', dep_local: '09:00:00', duration_min: 120, days: [1, 2, 3, 4, 5, 6, 7], valid_from: today, valid_to: '2026-12-31', default_tail: null, price: 0, active: true };
+  const blank: Draft = { flight_no: '', origin: 'ICN', destination: 'NRT', dep_local: '09:00:00', duration_min: 120, days: [1, 2, 3, 4, 5, 6, 7], valid_from: today, valid_to: '2026-12-31', default_tail: null, price: 0, business_price: null, active: true };
 
   return (
     <div className="flex flex-col gap-4">
@@ -114,7 +114,7 @@ export function SchedulesPage() {
           <table className="w-full min-w-[1000px] text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
             <thead>
               <tr className="bg-panel text-left text-xs font-extrabold text-muted">
-                {['편명', '방향', '출발(현지)', '소요', '도착(현지)', '운항 요일', '기간', '기본 기체', '기본 가격', '사용', ''].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}
+                {['편명', '방향', '출발(현지)', '소요', '도착(현지)', '운항 요일', '기간', '기본 기체', '가격 (일반 / 비즈니스)', '사용', ''].map((h) => <th key={h} className="px-4 py-2">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -131,7 +131,7 @@ export function SchedulesPage() {
                     <td className="px-4">{daysLabel(r.days)}</td>
                     <td className="num px-4">{md(r.valid_from)} ~ {md(r.valid_to)}{past && <> <Badge tone="gray">지난 기간</Badge></>}</td>
                     <td className="num px-4">{r.default_tail ?? <Badge tone="orange">없음</Badge>}</td>
-                    <td className="num px-4">{won(r.price)}</td>
+                    <td className="num px-4">{won(r.price)} <span className="text-muted">/</span> <span className="font-bold text-[#8A6116]">{won(r.business_price ?? r.price * 3)}</span></td>
                     <td className="px-4">
                       <button type="button" role="switch" aria-checked={r.active} aria-label={`${r.flight_no} 사용`} onClick={() => toggle(r)}
                         className={`relative h-6 w-11 rounded-full transition ${r.active ? 'bg-navy' : 'bg-line'}`}>
@@ -175,6 +175,7 @@ function RouteDialog({ editing, onClose }: { editing: Editing; onClose: () => vo
     h: Math.floor(d.duration_min / 60),
     m: d.duration_min % 60,
     default_tail: d.default_tail ?? '',
+    business_price: d.business_price ?? d.price * 3,
   }));
   const aircraft = useAircraft().data ?? [];
   const tz = useAirports().data ?? {};
@@ -192,7 +193,7 @@ function RouteDialog({ editing, onClose }: { editing: Editing; onClose: () => vo
         route: {
           flight_no: v.flight_no, origin: v.origin, destination: v.destination, dep_local: `${v.dep}:00`,
           duration_min: v.h * 60 + v.m, days: v.days, valid_from: v.valid_from, valid_to: v.valid_to,
-          default_tail: v.default_tail || null, price: v.price, active: v.active,
+          default_tail: v.default_tail || null, price: v.price, business_price: v.business_price, active: v.active,
         },
       });
       toast(editing.id ? '저장했습니다.' : `${v.flight_no} 정기편을 추가했습니다.`);
@@ -237,7 +238,10 @@ function RouteDialog({ editing, onClose }: { editing: Editing; onClose: () => vo
             {aircraft.map((a) => <option key={a.tail_no} value={a.tail_no}>{a.tail_no}{a.model ? ` · ${a.model}` : ''}{a.in_service ? '' : ' (정비 중)'}</option>)}
           </select>
         </Field>
-        <Field label="기본 가격 (원)"><NumberInput comma value={v.price} onChange={(price) => set({ price })} aria-label="기본 가격" /></Field>
+        <Field label="일반석 가격 (원, 10~48열)"><NumberInput comma value={v.price} onChange={(price) => set({ price })} aria-label="일반석 가격" /></Field>
+        <Field label="비즈니스석 가격 (원, 1~6열)" hint={v.business_price < v.price ? '비즈니스석이 일반석보다 쌉니다.' : undefined}>
+          <NumberInput comma value={v.business_price} onChange={(business_price) => set({ business_price })} aria-label="비즈니스석 가격" />
+        </Field>
       </div>
       <p className="mt-4 text-xs text-muted">같은 편명의 다른 기간과 겹치면 저장되지 않습니다. 이미 만든 운항편은 바뀌지 않습니다.</p>
     </Dialog>

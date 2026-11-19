@@ -4,13 +4,12 @@ import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, use
 import { useAircraft, useAirports, useFlightStats, useFlights, useOps, usePending, useRoutes } from '../lib/api';
 import { alternativeFlightNos, cleanFlightNo, FLIGHT_NO_HINT, validFlightNo } from '../lib/flightNo';
 import { useCrewByFlight } from '../lib/useCrewByFlight';
-import { direction, pairFlights, type Turn } from '../lib/pairing';
+import { direction, pairFlights, type PairedRow, type Turn } from '../lib/pairing';
 import { errorText } from '../lib/errors';
 import { TOTAL_SEATS, airportLabel, AIRPORTS } from '../lib/shared';
 import { addDays, dateLabel, daysBetween, delayMinutes, durationLabel, localDate, localTime, todayKst } from '../lib/time';
 import type { Flight, FlightStatus } from '../lib/types';
-import { Badge, Button, Card, Dialog, Empty, Field, inputClass, MenuButton, MenuItem, NumberInput, TimeInput, useConfirm, useToast } from '../components/ui';
-import { FlightCrewDialog } from '../components/FlightCrewDialog';
+import { Badge, Button, Card, Dialog, Empty, Field, inputClass, NumberInput, TimeInput, useToast } from '../components/ui';
 
 // UI_SPEC 6.3 운항편 — 줄을 누르면 운항편 상세(6.10)
 
@@ -42,8 +41,6 @@ export function FlightsPage() {
   const [status, setStatus] = useState<'all' | FlightStatus>('all');
   const [showTest, setShowTest] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [editing, setEditing] = useState<Flight | null>(null);
-  const [crewFor, setCrewFor] = useState<Flight | null>(null);
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<'generate' | 'temp' | null>(null);
   const [showPending, setShowPending] = useState(false);
@@ -55,9 +52,6 @@ export function FlightsPage() {
   const flights = useFlights(from, to);
   const stats = useFlightStats(from, to);
   const tz = useAirports().data ?? {};
-  const ops = useOps();
-  const toast = useToast();
-  const { confirm, confirmNode } = useConfirm();
 
   const rows = useMemo(() => {
     const q = search.trim().toUpperCase();
@@ -65,25 +59,6 @@ export function FlightsPage() {
       (f) => (showTest || !f.flight_no.startsWith('ZZ')) && (status === 'all' || f.status === status) && (!q || f.flight_no.includes(q) || f.tail_no.includes(q)),
     );
   }, [flights.data, search, status, showTest]);
-
-  async function act(f: Flight, kind: 'cancel' | 'restore' | 'delete' | 'start' | 'end') {
-    const booked = stats.data?.[f.id] ?? 0;
-    const name = `${f.flight_no} ${dateLabel(f.flight_date)}`;
-    if (kind === 'start' && !(await confirm('비행 시작', `${name} 비행을 시작할까요?\n승객이 기내 서비스를 요청할 수 있게 됩니다.`, '비행 시작'))) return;
-    if (kind === 'end' && !(await confirm('비행 종료', `${name} 비행을 종료할까요?\n승객이 더 이상 요청을 보낼 수 없습니다.`, '비행 종료', true))) return;
-    if (kind === 'cancel' && !(await confirm('결항 처리', `${name} 운항편을 결항 처리할까요?\n예약 ${booked}건은 그대로 남습니다.`, '결항 처리', true))) return;
-    if (kind === 'delete' && !(await confirm('운항편 삭제', `${name} 운항편을 삭제할까요? 되돌릴 수 없습니다.\n취소된 예약 기록이 있으면 함께 지워집니다.`, '삭제', true))) return;
-    try {
-      if (kind === 'cancel') await ops.cancelFlight.mutateAsync(f.id);
-      if (kind === 'restore') await ops.restoreFlight.mutateAsync(f.id);
-      if (kind === 'delete') await ops.deleteFlight.mutateAsync(f.id);
-      if (kind === 'start') await ops.startFlight.mutateAsync(f);
-      if (kind === 'end') await ops.endFlight.mutateAsync(f.id);
-      toast({ cancel: '결항 처리했습니다.', restore: '결항을 취소했습니다.', delete: '삭제했습니다.', start: '비행을 시작했습니다.', end: '비행을 종료했습니다.' }[kind]);
-    } catch (e) {
-      toast(errorText(e), false);
-    }
-  }
 
   const columns = useMemo(
     () => [
@@ -151,29 +126,7 @@ export function FlightsPage() {
         },
       }),
       col.accessor('status', { header: '상태', cell: ({ row: { original: f } }) => <StatusBadge f={f} /> }),
-      col.display({
-        id: 'menu', header: '',
-        cell: ({ row: { original: f } }) => {
-          const booked = stats.data?.[f.id] ?? 0;
-          return (
-            <MenuButton>
-              {(close) => (
-                <>
-                  <MenuItem close={close} onClick={() => navigate(`/flights/${f.id}`)}>상세 보기</MenuItem>
-                  {f.status === 'scheduled' && <MenuItem close={close} onClick={() => act(f, 'start')}>비행 시작</MenuItem>}
-                  {f.status === 'active' && <MenuItem close={close} danger onClick={() => act(f, 'end')}>비행 종료</MenuItem>}
-                  {f.status !== 'cancelled' && <MenuItem close={close} onClick={() => setCrewFor(f)}>승무원 편성</MenuItem>}
-                  {f.status === 'scheduled' && <MenuItem close={close} onClick={() => setEditing(f)}>수정</MenuItem>}
-                  {f.status === 'scheduled' && <MenuItem close={close} danger onClick={() => act(f, 'cancel')}>결항 처리</MenuItem>}
-                  {f.status === 'cancelled' && <MenuItem close={close} onClick={() => act(f, 'restore')}>결항 취소</MenuItem>}
-                  {(f.status === 'scheduled' || f.status === 'cancelled') && booked === 0 && <MenuItem close={close} danger onClick={() => act(f, 'delete')}>삭제</MenuItem>}
-                  {f.status === 'closed' && <span className="px-3 py-2 text-xs text-muted">종료된 편은 바꿀 수 없습니다</span>}
-                </>
-              )}
-            </MenuButton>
-          );
-        },
-      }),
+      col.display({ id: 'go', header: '', cell: () => <span className="text-lg text-muted" aria-hidden>›</span> }),
     ],
     [tz, stats.data, crewBy],
   );
@@ -237,7 +190,7 @@ export function FlightsPage() {
       )}
 
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[1040px] text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+        <table className={`w-full min-w-[1040px] text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap ${paired ? 'border-separate border-spacing-0' : ''}`}>
           <thead>
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id} className="bg-panel text-left">
@@ -254,25 +207,51 @@ export function FlightsPage() {
               </tr>
             ))}
           </thead>
-          <tbody>
-            {table.getRowModel().rows.map((r) => {
-              const p = roleOf.get(r.original.id);
-              const linked = p?.role != null;
+          {paired ? (
+            // 왕복 묶기 (v4.8): 가는 편 + 회항 + 복편을 한 상자로, 상자 사이 여백. 짝 없는 편은 회색 테두리 상자 하나
+            groupRows(table.getRowModel().rows, roleOf).map((g, gi) => {
+              const span = g[0].getVisibleCells().length;
+              const pair = g.length === 2;
+              const line = pair ? 'border-[#9DBCD9]' : 'border-line';
               return (
-                <Fragment key={r.id}>
-                  <tr onClick={() => navigate(`/flights/${r.original.id}`)}
-                    className={`h-11 cursor-pointer hover:bg-panel ${p?.role === 'second' ? '' : 'border-t border-line'} ${r.original.status === 'cancelled' ? 'text-muted' : ''}`}>
-                    {r.getVisibleCells().map((c, i) => (
-                      <td key={c.id} className={`px-4 py-1.5 ${i === 0 && linked ? 'border-l-[3px] border-l-blue/70' : i === 0 && paired ? 'border-l-[3px] border-l-transparent' : ''}`}>
-                        {flexRender(c.column.columnDef.cell, c.getContext())}
-                      </td>
-                    ))}
-                  </tr>
-                  {p?.role === 'first' && p.turn && <TurnRow turn={p.turn} span={r.getVisibleCells().length} />}
-                </Fragment>
+                <tbody key={g[0].id}>
+                  {gi > 0 && <tr aria-hidden className="h-3"><td colSpan={span} /></tr>}
+                  {g.map((r, ri) => {
+                    const top = ri === 0, bottom = ri === g.length - 1;
+                    const turn = pair && ri === 0 ? roleOf.get(r.original.id)?.turn : undefined;
+                    return (
+                      <Fragment key={r.id}>
+                        <tr onClick={() => navigate(`/flights/${r.original.id}`)}
+                          className={`h-11 cursor-pointer ${pair ? 'bg-[#F7FAFD]' : 'bg-white'} hover:bg-panel ${r.original.status === 'cancelled' ? 'text-muted' : ''}`}>
+                          {r.getVisibleCells().map((c, i, cells) => (
+                            <td key={c.id} className={[
+                              'px-4 py-1.5', line,
+                              top ? 'border-t-2' : '', bottom && !turn ? 'border-b-2' : '',
+                              i === 0 ? 'border-l-2' : '', i === cells.length - 1 ? 'border-r-2' : '',
+                              top && i === 0 ? 'rounded-tl-xl' : '', top && i === cells.length - 1 ? 'rounded-tr-xl' : '',
+                              bottom && i === 0 ? 'rounded-bl-xl' : '', bottom && i === cells.length - 1 ? 'rounded-br-xl' : '',
+                            ].join(' ')}>
+                              {flexRender(c.column.columnDef.cell, c.getContext())}
+                            </td>
+                          ))}
+                        </tr>
+                        {turn && <TurnRow turn={turn} span={span} />}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
               );
-            })}
-          </tbody>
+            })
+          ) : (
+            <tbody>
+              {table.getRowModel().rows.map((r) => (
+                <tr key={r.id} onClick={() => navigate(`/flights/${r.original.id}`)}
+                  className={`h-11 cursor-pointer border-t border-line hover:bg-panel ${r.original.status === 'cancelled' ? 'text-muted' : ''}`}>
+                  {r.getVisibleCells().map((c) => <td key={c.id} className="px-4 py-1.5">{flexRender(c.column.columnDef.cell, c.getContext())}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          )}
         </table>
         {flights.isLoading && <Empty>불러오는 중…</Empty>}
         {flights.error && <Empty>운항편을 불러오지 못했습니다.</Empty>}
@@ -281,21 +260,31 @@ export function FlightsPage() {
 
       <GenerateDialog open={dialog === 'generate'} onClose={() => setDialog(null)} />
       <TempFlightDialog open={dialog === 'temp'} onClose={() => setDialog(null)} />
-      <EditFlightDialog flight={editing} onClose={() => setEditing(null)} />
-      {crewFor && <FlightCrewDialog flight={crewFor} onClose={() => setCrewFor(null)} />}
-      {confirmNode}
     </div>
   );
 }
 
 const NO_SORT: SortingState = [];
 
+/** 왕복 묶기 줄을 묶음으로: 가는 편(first) + 복편(second) = 한 묶음, 나머지는 한 줄씩 */
+function groupRows<R extends { original: Flight }>(rows: R[], roleOf: Map<string, PairedRow>): R[][] {
+  const out: R[][] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const role = roleOf.get(rows[i].original.id)?.role;
+    if (role === 'first' && rows[i + 1]) {
+      out.push([rows[i], rows[i + 1]]);
+      i++;
+    } else out.push([rows[i]]);
+  }
+  return out;
+}
+
 // 왕복 묶기: 가는 편과 복편 사이 회항 정보 (UI_SPEC 6.3)
 function TurnRow({ turn, span }: { turn: Turn; span: number }) {
   const short = turn.minutes < 45;
   return (
-    <tr className="h-6 bg-panel/60 text-xs">
-      <td colSpan={span} className="border-l-[3px] border-l-blue/70 px-4">
+    <tr className="h-7 bg-[#EEF4FA] text-xs">
+      <td colSpan={span} className="border-x-2 border-[#9DBCD9] px-4">
         <span className={`font-bold ${short ? 'text-[#A35F00]' : 'text-muted'}`}>↻ 회항 {durationLabel(turn.minutes)}{short ? ' (45분 미만)' : ''}</span>
         <span className="text-muted"> · </span>
         {turn.sameTail
@@ -382,7 +371,7 @@ function GenerateDialog({ open, onClose }: { open: boolean; onClose: () => void 
 
 // [＋ 임시편 만들기]
 function TempFlightDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [v, setV] = useState({ flightNo: '', date: todayKst(), origin: 'ICN', destination: 'NRT', depLocal: '09:00', h: 2, m: 0, tail: '', price: 0 });
+  const [v, setV] = useState({ flightNo: '', date: todayKst(), origin: 'ICN', destination: 'NRT', depLocal: '09:00', h: 2, m: 0, tail: '', price: 0, businessPrice: 0 });
   const aircraft = (useAircraft().data ?? []).filter((a) => a.in_service);
   const ops = useOps();
   const toast = useToast();
@@ -395,7 +384,7 @@ function TempFlightDialog({ open, onClose }: { open: boolean; onClose: () => voi
     try {
       await ops.createFlight.mutateAsync({
         flightNo: v.flightNo, date: v.date, origin: v.origin, destination: v.destination, depLocal: v.depLocal,
-        durationMin: v.h * 60 + v.m, tail: v.tail || aircraft[0]?.tail_no || '', price: v.price,
+        durationMin: v.h * 60 + v.m, tail: v.tail || aircraft[0]?.tail_no || '', price: v.price, businessPrice: v.businessPrice,
       });
       toast(`${v.flightNo.toUpperCase()} 임시편을 만들었습니다.`);
       onClose();
@@ -419,7 +408,8 @@ function TempFlightDialog({ open, onClose }: { open: boolean; onClose: () => voi
             {aircraft.map((a) => <option key={a.tail_no} value={a.tail_no}>{a.tail_no}{a.model ? ` · ${a.model}` : ''}</option>)}
           </select>
         </Field>
-        <Field label="가격 (원)"><NumberInput comma value={v.price} onChange={(price) => set({ price })} aria-label="가격" /></Field>
+        <Field label="일반석 가격 (원)"><NumberInput comma value={v.price} onChange={(price) => set({ price, businessPrice: v.businessPrice === v.price * 3 ? price * 3 : v.businessPrice })} aria-label="일반석 가격" /></Field>
+        <Field label="비즈니스석 가격 (원, 1~6열)"><NumberInput comma value={v.businessPrice} onChange={(businessPrice) => set({ businessPrice })} aria-label="비즈니스석 가격" /></Field>
         <div className="col-span-2 text-xs">
           {v.flightNo && !formatOk ? <p className="font-bold text-danger">편명 형식이 맞지 않습니다. {FLIGHT_NO_HINT}</p> : <p className="text-muted">{FLIGHT_NO_HINT}</p>}
           {exists && (
@@ -454,6 +444,7 @@ function EditFlightForm({ flight: f, onClose }: { flight: Flight; onClose: () =>
     nextDay: f.dep_time ? localDate(f.dep_time, z) > f.flight_date : false,
     h: Math.floor(dur / 60), m: dur % 60,
     price: f.price ?? 0,
+    businessPrice: f.business_price ?? (f.price ?? 0) * 3,
   });
   const aircraft = useAircraft().data ?? [];
   const ops = useOps();
@@ -472,7 +463,7 @@ function EditFlightForm({ flight: f, onClose }: { flight: Flight; onClose: () =>
 
   async function save() {
     try {
-      await ops.updateFlight.mutateAsync({ id: f.id, tail: v.tail, depLocal: v.depLocal, dayOffset: v.nextDay ? 1 : 0, durationMin: v.h * 60 + v.m, price: v.price });
+      await ops.updateFlight.mutateAsync({ id: f.id, tail: v.tail, depLocal: v.depLocal, dayOffset: v.nextDay ? 1 : 0, durationMin: v.h * 60 + v.m, price: v.price, businessPrice: v.businessPrice });
       toast('저장했습니다.');
       onClose();
     } catch (e) {
@@ -489,7 +480,8 @@ function EditFlightForm({ flight: f, onClose }: { flight: Flight; onClose: () =>
             {aircraft.map((a) => <option key={a.tail_no} value={a.tail_no} disabled={!a.in_service}>{a.tail_no}{a.model ? ` · ${a.model}` : ''}{a.in_service ? '' : ' (정비 중)'}</option>)}
           </select>
         </Field>
-        <Field label="가격 (원)"><NumberInput comma value={v.price} onChange={(price) => set({ price })} aria-label="가격" /></Field>
+        <Field label="일반석 가격 (원)"><NumberInput comma value={v.price} onChange={(price) => set({ price })} aria-label="일반석 가격" /></Field>
+        <Field label="비즈니스석 가격 (원, 1~6열)"><NumberInput comma value={v.businessPrice} onChange={(businessPrice) => set({ businessPrice })} aria-label="비즈니스석 가격" /></Field>
         <Field label={`출발 시각 (${airportLabel(f.origin)} 현지, 0930처럼 숫자로)`}>
           <TimeInput value={v.depLocal} onChange={(depLocal) => set({ depLocal })} aria-label="출발 시각" />
         </Field>

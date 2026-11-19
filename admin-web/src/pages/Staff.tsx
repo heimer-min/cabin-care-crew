@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useAircraft, useOps, useStaff } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { STATUS_LABEL, STATUS_TONE } from '../lib/crew';
@@ -7,7 +7,7 @@ import { errorText } from '../lib/errors';
 import { KIND_LABEL, LOGIN_ID_RE, newPassword, nextLoginId, type Staff, type StaffKind } from '../lib/staff';
 import { stampKst } from '../lib/time';
 import type { CrewStatus } from '../lib/types';
-import { Badge, Button, Card, Dialog, Empty, Field, inputClass, MenuButton, MenuItem, useConfirm, useToast } from '../components/ui';
+import { Badge, Button, Card, Dialog, Empty, Field, inputClass, useToast } from '../components/ui';
 
 // UI_SPEC 6.13 직원 목록 — 사람·계정(직급·자격·로그인 가능 여부). 비행 일정은 승무원 스케줄에서
 
@@ -15,25 +15,22 @@ export function StaffPage() {
   const staff = useStaff();
   const { session } = useAuth();
   const me = session?.user.id;
-  const ops = useOps();
-  const toast = useToast();
-  const { confirm, confirmNode } = useConfirm();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<'all' | StaffKind>('all');
   const [state, setState] = useState<'all' | 'active' | 'off' | 'locked'>('all');
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<Staff | null>(null);
   const [result, setResult] = useState<{ title: string; loginId: string; password: string } | null>(null);
 
-  // 승무원 스케줄의 [직원 목록에서 수정] → /staff?edit=crew01
+  // 승무원 스케줄의 [직원 목록에서 수정] → /staff?edit=crew01 → 그 직원 상세에서 수정 창
   const editId = params.get('edit');
   useEffect(() => {
     if (!editId || !staff.data) return;
     const s = staff.data.find((x) => x.login_id === editId);
-    if (s) setEditing(s);
-    setParams({}, { replace: true });
-  }, [editId, staff.data, setParams]);
+    if (s) navigate(`/staff/${s.user_id}?edit=1`, { replace: true });
+    else setParams({}, { replace: true });
+  }, [editId, staff.data, setParams, navigate]);
 
   const all = useMemo(
     () => [...(staff.data ?? [])].sort((a, b) => (a.kind === b.kind ? a.login_id.localeCompare(b.login_id, 'en', { numeric: true }) : a.kind === 'admin' ? 1 : -1)),
@@ -47,37 +44,6 @@ export function StaffPage() {
       (!q || s.login_id.includes(q) || s.display_name.toLowerCase().includes(q)));
   }, [all, search, kind, state]);
   const count = (k: StaffKind) => all.filter((s) => s.kind === k).length;
-
-  async function resetPassword(s: Staff) {
-    if (!(await confirm('비밀번호 초기화', `${s.login_id}의 비밀번호를 새로 만들까요?\n지금 비밀번호로는 더 이상 로그인할 수 없습니다.`, '새로 만들기', true))) return;
-    const pw = newPassword();
-    try {
-      await ops.setStaffPassword.mutateAsync({ userId: s.user_id, password: pw });
-      setResult({ title: `${s.login_id} 비밀번호를 새로 만들었습니다.`, loginId: s.login_id, password: pw });
-    } catch (e) {
-      toast(errorText(e), false);
-    }
-  }
-
-  async function setLocked(s: Staff, locked: boolean) {
-    if (locked && !(await confirm('계정 잠금', `${s.login_id} 계정을 잠글까요?\n로그인할 수 없게 됩니다(이미 로그인한 기기는 최대 1시간 뒤 끊김).`, '잠금', true))) return;
-    try {
-      await ops.setStaffLocked.mutateAsync({ userId: s.user_id, locked });
-      toast(locked ? `${s.login_id} 계정을 잠갔습니다.` : `${s.login_id} 계정 잠금을 풀었습니다.`);
-    } catch (e) {
-      toast(errorText(e), false);
-    }
-  }
-
-  async function remove(s: Staff) {
-    if (!(await confirm('직원 삭제', `${s.login_id} 계정을 삭제할까요? 되돌릴 수 없습니다.`, '삭제', true))) return;
-    try {
-      await ops.deleteStaff.mutateAsync(s.user_id);
-      toast(`${s.login_id} 계정을 삭제했습니다.`);
-    } catch (e) {
-      toast(errorText(e), false);
-    }
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,7 +70,7 @@ export function StaffPage() {
             {rows.map((s) => {
               const mine = s.user_id === me;
               return (
-                <tr key={s.user_id} onClick={() => setEditing(s)} className={`h-11 cursor-pointer border-t border-line hover:bg-panel ${s.locked ? 'text-muted opacity-60' : ''}`}>
+                <tr key={s.user_id} onClick={() => navigate(`/staff/${s.user_id}`)} className={`h-11 cursor-pointer border-t border-line hover:bg-panel ${s.locked ? 'text-muted opacity-60' : ''}`}>
                   <td className="num px-4 text-muted">{s.login_id}</td>
                   <td className="px-4 font-extrabold text-navy">{s.display_name}{mine && <> <Badge tone="blue">나</Badge></>}</td>
                   <td className="px-4">{s.kind === 'admin' ? <span className="inline-flex rounded-full bg-navy px-2.5 py-0.5 text-xs font-extrabold text-white">운영 관리자</span> : <Badge tone="blue">승무원</Badge>}</td>
@@ -113,20 +79,7 @@ export function StaffPage() {
                   <td className="px-4">{s.kind === 'crew' ? (s.qualified_models.length ? s.qualified_models.join(', ') : <span className="text-muted">모든 기종</span>) : <span className="text-muted">-</span>}</td>
                   <td className="px-4">{s.locked ? <Badge tone="red">잠김</Badge> : <Badge tone="green">사용 중</Badge>}</td>
                   <td className="num px-4">{s.last_sign_in_at ? stampKst(s.last_sign_in_at).slice(0, -3) : <span className="text-muted">-</span>}</td>
-                  <td className="px-4 text-right">
-                    <MenuButton width={150}>
-                      {(close) => (
-                        <>
-                          <MenuItem close={close} onClick={() => setEditing(s)}>정보 수정</MenuItem>
-                          <MenuItem close={close} onClick={() => resetPassword(s)}>비밀번호 초기화</MenuItem>
-                          {!mine && (s.locked
-                            ? <MenuItem close={close} onClick={() => setLocked(s, false)}>잠금 해제</MenuItem>
-                            : <MenuItem close={close} danger onClick={() => setLocked(s, true)}>계정 잠금</MenuItem>)}
-                          {!mine && <MenuItem close={close} danger onClick={() => remove(s)}>삭제</MenuItem>}
-                        </>
-                      )}
-                    </MenuButton>
-                  </td>
+                  <td className="px-4 text-right text-lg text-muted">›</td>
                 </tr>
               );
             })}
@@ -136,12 +89,10 @@ export function StaffPage() {
         {staff.error && <Empty>직원 목록을 불러오지 못했습니다. ({errorText(staff.error)})</Empty>}
         {!staff.isLoading && !staff.error && rows.length === 0 && <Empty>조건에 맞는 직원이 없습니다.</Empty>}
       </Card>
-      <p className="-mt-2 text-xs text-muted">비행 일정과 편성은 승무원 스케줄에서 봅니다. 잠긴 계정은 로그인할 수 없고, 비행 기록이 없는 계정만 삭제할 수 있습니다.</p>
+      <p className="-mt-2 text-xs text-muted">이름을 누르면 상세(계정 관리·비행 기록·요청 처리 성과)로 갑니다. 잠긴 계정은 로그인할 수 없고, 비행 기록이 없는 계정만 삭제할 수 있습니다.</p>
 
       {adding && <AddDialog taken={all.map((s) => s.login_id)} onClose={() => setAdding(false)} onDone={(r) => { setAdding(false); setResult(r); }} />}
-      {editing && <EditDialog staff={editing} onClose={() => setEditing(null)} />}
       {result && <ResultDialog {...result} onClose={() => setResult(null)} />}
-      {confirmNode}
     </div>
   );
 }
@@ -220,7 +171,7 @@ function AddDialog({ taken, onClose, onDone }: { taken: string[]; onClose: () =>
   );
 }
 
-function EditDialog({ staff: s, onClose }: { staff: Staff; onClose: () => void }) {
+export function EditDialog({ staff: s, onClose }: { staff: Staff; onClose: () => void }) {
   const [v, setV] = useState({ name: s.display_name, rank: s.rank ?? 'crew', status: (s.status ?? 'active') as CrewStatus, models: s.qualified_models });
   const ops = useOps();
   const toast = useToast();
@@ -272,7 +223,7 @@ function EditDialog({ staff: s, onClose }: { staff: Staff; onClose: () => void }
   );
 }
 
-function ResultDialog({ title, loginId, password, onClose }: { title: string; loginId: string; password: string; onClose: () => void }) {
+export function ResultDialog({ title, loginId, password, onClose }: { title: string; loginId: string; password: string; onClose: () => void }) {
   const toast = useToast();
   const copy = async () => {
     try {

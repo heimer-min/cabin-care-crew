@@ -18,6 +18,9 @@ const ACTION: Record<string, string> = {
   'catalog_status.update': '품절 메모 수정',
   'catalog_status.delete': '다시 제공',
   'bookings.view': '탑승객 명단 열람',
+  'member.create': '회원 추가',
+  'member.password': '회원 비밀번호 초기화',
+  'member.delete': '회원 삭제',
   'bookings.purge': '취소된 예약 기록 정리 (운항편 삭제)',
   'crew_assignments.save': '승무원 편성 저장',
   'staff.create': '직원 추가',
@@ -60,6 +63,8 @@ const show = (k: string, v: unknown): string => {
 export function detailText(r: Pick<AuditRow, 'action' | 'detail'>): string {
   const d = r.detail ?? {};
   if (r.action === 'flights.generate') return `${d.count ?? 0}편`;
+  if (r.action === 'member.create') return String(d.name ?? '');
+  if (r.action === 'member.delete') return `예약 ${d.bookings ?? 0}건 함께 삭제`;
   if (r.action === 'bookings.purge') return `취소된 예약 ${d.cancelled_bookings ?? 0}건`;
   if (r.action === 'staff.create') return `${d.kind === 'admin' ? '운영 관리자' : '승무원'} ${String(d.display_name ?? '')}${d.rank === 'purser' ? ' · 사무장' : ''}`;
   if (r.action === 'crew_assignments.save') {

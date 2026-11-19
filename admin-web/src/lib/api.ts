@@ -3,6 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import config from '../shared/supabase.json';
 import { staffEmail, type Staff, type StaffKind } from './staff';
+import type { Member, MemberDetail } from './members';
+import type { StaffDetail } from './staffDetail';
 import type { RequestRow } from './dashboard';
 import type { Aircraft, Airport, Assignment, AuditRow, BookingSummary, CatalogStatus, CrewProfile, CrewWarning, Flight, PassengerRow, PendingFlight, Route } from './types';
 
@@ -116,6 +118,22 @@ export const usePassengerList = (flightUid: string | null) =>
   });
 
 /** 직원 목록 (승무원 + 운영 관리자, 계정 잠김·최근 로그인 포함) */
+/** 매출 (v4.9): 기간의 날짜·좌석 등급별 확정 예약 금액, 누적 합계 */
+export const useSales = (from: string, to: string) =>
+  useQuery({ queryKey: ['sales', from, to], queryFn: () => must<{ day: string; cabin: 'business' | 'economy'; tickets: number; revenue: number }[]>(supabase.rpc('admin_sales', { p_from: from, p_to: to })) });
+export const useSalesTotal = () =>
+  useQuery({ queryKey: ['sales-total'], queryFn: async () => (await must<{ tickets: number; revenue: number; business: number; economy: number; cancelled: number }[]>(supabase.rpc('admin_sales_total')))[0] });
+
+/** 회원(승객) 목록·상세 (v4.8) */
+export const useMembers = () =>
+  useQuery({ queryKey: ['members'], queryFn: () => must<Member[]>(supabase.rpc('admin_member_list')) });
+export const useMemberDetail = (userId: string) =>
+  useQuery({ queryKey: ['member', userId], queryFn: () => must<MemberDetail>(supabase.rpc('admin_member_detail', { p_user_id: userId })) });
+
+/** 직원 상세 (v4.9) */
+export const useStaffDetail = (userId: string) =>
+  useQuery({ queryKey: ['staff-detail', userId], queryFn: () => must<StaffDetail>(supabase.rpc('admin_staff_detail', { p_user_id: userId })) });
+
 export const useStaff = () =>
   useQuery({ queryKey: ['staff'], queryFn: () => must<Staff[]>(supabase.rpc('admin_staff_list')) });
 
@@ -137,7 +155,7 @@ export const useRequests = (fromIso: string) =>
 /** 운영 함수 호출 + 관련 목록 새로고침 */
 export function useOps() {
   const qc = useQueryClient();
-  const refresh = () => Promise.all(['staff', 'flights', 'flight-stats', 'passengers', 'taken-seats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => Promise.all(['sales', 'sales-total', 'staff-detail', 'staff', 'members', 'member', 'flights', 'flight-stats', 'passengers', 'taken-seats', 'audit', 'routes', 'aircraft', 'crew', 'assignments', 'warnings', 'booking-summary', 'pending', 'catalog-status'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const rpc = <T,>(fn: string, args: Record<string, unknown>) => must<T>(supabase.rpc(fn, args));
   const m = <A, R>(f: (a: A) => Promise<R>) => useMutation<R, Error, A>({ mutationFn: f, onSuccess: refresh });
   const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>) => {
@@ -177,6 +195,17 @@ export function useOps() {
     setStaffPassword: m((a: { userId: string; password: string }) => rpc('admin_set_staff_password', { p_user_id: a.userId, p_password: a.password })),
     setStaffLocked: m((a: { userId: string; locked: boolean }) => rpc('admin_set_staff_locked', { p_user_id: a.userId, p_locked: a.locked })),
     deleteStaff: m((userId: string) => rpc('admin_delete_staff', { p_user_id: userId })),
+    createMember: m(async (a: { email: string; name: string; password: string }) => {
+      // 내 로그인은 그대로 두고 따로 연 연결로 가입 (고객 앱 가입과 같음)
+      const temp = createClient(config.url, config.key, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'cabin-care-member-signup' } });
+      const { data, error } = await temp.auth.signUp({ email: a.email.trim(), password: a.password, options: { data: { name: a.name.trim() } } });
+      if (error) throw new Error(/already registered|already exists/i.test(error.message) ? 'EMAIL_TAKEN' : /password/i.test(error.message) ? 'WEAK_PASSWORD' : error.message);
+      if (!data.user) throw new Error('NOT_MEMBER');
+      await temp.auth.signOut().catch(() => {});
+      await rpc('admin_note_member_created', { p_user_id: data.user.id });
+    }),
+    setMemberPassword: m((a: { userId: string; password: string }) => rpc('admin_set_member_password', { p_user_id: a.userId, p_password: a.password })),
+    deleteMember: m((userId: string) => rpc('admin_delete_member', { p_user_id: userId })),
     setPurser: m((a: { flightUid: string; userId: string }) => rpc('admin_set_purser', { p_flight_uid: a.flightUid, p_user_id: a.userId })),
     saveCrew: m((c: Omit<CrewProfile, 'crew_id'>) =>
       one(supabase.from('crew_profiles').update({ display_name: c.display_name, rank: c.rank, status: c.status, qualified_models: c.qualified_models }).eq('user_id', c.user_id).select())),
@@ -184,14 +213,14 @@ export function useOps() {
     endFlight: m((id: string) => rpc('end_flight', { p_id: id })),
     generate: m((a: { from: string; to: string; flightNos: string[] | null }) =>
       rpc<number>('admin_generate_flights', { p_from: a.from, p_to: a.to, p_flight_nos: a.flightNos })),
-    createFlight: m((a: { flightNo: string; date: string; origin: string; destination: string; depLocal: string; durationMin: number; tail: string; price: number }) =>
+    createFlight: m((a: { flightNo: string; date: string; origin: string; destination: string; depLocal: string; durationMin: number; tail: string; price: number; businessPrice: number }) =>
       rpc('admin_create_flight', {
         p_flight_no: a.flightNo, p_date: a.date, p_origin: a.origin, p_destination: a.destination,
-        p_dep_local: a.depLocal, p_duration_min: a.durationMin, p_tail: a.tail, p_price: a.price,
+        p_dep_local: a.depLocal, p_duration_min: a.durationMin, p_tail: a.tail, p_price: a.price, p_business_price: a.businessPrice,
       })),
-    updateFlight: m((a: { id: string; tail: string; depLocal: string; dayOffset: number; durationMin: number; price: number }) =>
+    updateFlight: m((a: { id: string; tail: string; depLocal: string; dayOffset: number; durationMin: number; price: number; businessPrice: number }) =>
       rpc('admin_update_flight', {
-        p_id: a.id, p_tail: a.tail, p_dep_local: a.depLocal, p_dep_day_offset: a.dayOffset, p_duration_min: a.durationMin, p_price: a.price,
+        p_id: a.id, p_tail: a.tail, p_dep_local: a.depLocal, p_dep_day_offset: a.dayOffset, p_duration_min: a.durationMin, p_price: a.price, p_business_price: a.businessPrice,
       })),
     cancelFlight: m((id: string) => rpc('admin_cancel_flight', { p_id: id })),
     restoreFlight: m((id: string) => rpc('admin_restore_flight', { p_id: id })),

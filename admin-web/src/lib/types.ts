@@ -11,7 +11,8 @@ export interface Flight {
   dep_time: string | null;
   arr_time: string | null;
   sched_dep_time: string | null;
-  price: number | null;
+  price: number | null; // 일반석
+  business_price?: number | null; // 비즈니스석 (v4.9)
   started_at: string | null;
   ended_at: string | null;
   cancelled_at: string | null;
@@ -28,7 +29,8 @@ export interface Route {
   valid_from: string;
   valid_to: string;
   default_tail: string | null;
-  price: number;
+  price: number; // 일반석
+  business_price: number | null; // 비즈니스석 (v4.9)
   active: boolean;
   updated_at: string;
 }

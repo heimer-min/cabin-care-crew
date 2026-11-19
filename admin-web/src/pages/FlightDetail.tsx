@@ -55,9 +55,10 @@ export function FlightDetailPage() {
 
   const late = f.status === 'scheduled' ? delayMinutes(f.dep_time, f.sched_dep_time) : 0;
 
-  async function act(kind: 'start' | 'end' | 'cancel' | 'restore') {
+  async function act(kind: 'start' | 'end' | 'cancel' | 'restore' | 'delete') {
     const name = `${f!.flight_no} ${dateLabel(f!.flight_date)}`;
     if (kind === 'cancel' && !(await confirm('결항 처리', `${name} 운항편을 결항 처리할까요?\n예약 ${booked}건은 그대로 남고, 승객은 고객 앱에서 다른 편으로 변경하거나 취소할 수 있습니다.`, '결항 처리', true))) return;
+    if (kind === 'delete' && !(await confirm('운항편 삭제', `${name} 운항편을 삭제할까요? 되돌릴 수 없습니다.\n취소된 예약 기록이 있으면 함께 지워집니다.`, '삭제', true))) return;
     if (kind === 'restore' && !(await confirm('결항 취소', `${name} 결항을 취소하고 다시 예정으로 돌릴까요?`, '결항 취소'))) return;
     if (kind === 'start' && !(await confirm('비행 시작', `${name} 비행을 시작할까요?\n승객이 기내 서비스를 요청할 수 있게 됩니다.`, '비행 시작'))) return;
     if (kind === 'end' && !(await confirm('비행 종료', `${name} 비행을 종료할까요?\n승객이 더 이상 요청을 보낼 수 없습니다.`, '비행 종료', true))) return;
@@ -66,6 +67,12 @@ export function FlightDetailPage() {
       if (kind === 'end') await ops.endFlight.mutateAsync(f!.id);
       if (kind === 'cancel') await ops.cancelFlight.mutateAsync(f!.id);
       if (kind === 'restore') await ops.restoreFlight.mutateAsync(f!.id);
+      if (kind === 'delete') {
+        await ops.deleteFlight.mutateAsync(f!.id);
+        toast('삭제했습니다.');
+        navigate('/flights');
+        return;
+      }
       toast({ start: '비행을 시작했습니다.', end: '비행을 종료했습니다.', cancel: '결항 처리했습니다.', restore: '결항을 취소했습니다.' }[kind]);
     } catch (e) {
       toast(errorText(e), false);
@@ -73,6 +80,34 @@ export function FlightDetailPage() {
   }
 
   const goFlight = (fid: string) => navigate(`/flights/${fid}`);
+  const bizBooked = (list.data ?? []).filter((p) => p.status === 'confirmed' && seatRow(p.seat) <= 6).length;
+  const CrewCard = () => (
+          <Card className="px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div className="text-sm font-extrabold text-navy">승무원</div>
+              <span className="text-xs font-bold text-muted">{mine.length}명</span>
+              {f.status !== 'cancelled' && <Button className="ml-auto" onClick={() => setCrewOpen(true)}>승무원 편성</Button>}
+            </div>
+            {mine.length === 0
+              ? <p className="mt-2 text-sm font-bold text-[#A35F00]">편성된 승무원이 없습니다.</p>
+              : (
+                <ul className="mt-2 flex flex-col gap-1 text-sm">
+                  {mine.map((a) => {
+                    const c = crew.find((x) => x.user_id === a.user_id);
+                    return (
+                      <li key={a.id} className="flex items-center gap-2">
+                        <span className="w-4 text-gold">{a.is_purser ? '★' : ''}</span>
+                        <span className="font-bold">{c?.display_name ?? '?'}</span>
+                        <span className="num text-muted">({c?.crew_id})</span>
+                        {a.is_purser && <Badge tone="gold">사무장</Badge>}
+                        <span className="num ml-auto text-muted">{zoneLabel(a.zone_from, a.zone_to)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+          </Card>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -109,6 +144,7 @@ export function FlightDetailPage() {
           {f.status === 'active' && <Button variant="danger" onClick={() => act('end')}>비행 종료</Button>}
           {f.status === 'scheduled' && <Button variant="danger" onClick={() => act('cancel')}>결항 처리</Button>}
           {f.status === 'cancelled' && <Button onClick={() => act('restore')}>결항 취소</Button>}
+          {(f.status === 'scheduled' || f.status === 'cancelled') && booked === 0 && <Button variant="danger" onClick={() => act('delete')}>삭제</Button>}
         </div>
       </Card>
 
@@ -118,32 +154,42 @@ export function FlightDetailPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* 5칸 격자 (v4.9): 위 숫자 박스 5개와 아래 좌석 배치도(2칸)·명단(3칸)의 세로선이 맞도록, 모든 박스 높이·간격 같게 */}
+      <div className="grid auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="예약 좌석" value={`${booked} / ${TOTAL_SEATS}석`}>
-          <div className="mt-1 text-xs font-bold text-muted">예약률 {Math.round(pct)}%</div>
           <div className="mt-1.5 h-1.5 rounded-full bg-line"><div className="h-1.5 rounded-full bg-gold" style={{ width: `${pct}%` }} /></div>
+          <div className="mt-1 text-xs font-bold text-muted">예약률 {Math.round(pct)}%</div>
         </Stat>
-        <Stat label="매출" value={won(summary?.revenue ?? 0)} />
-        <Stat label="취소" value={`${summary?.cancelled ?? 0}건`} />
+        <Stat label="비즈니스석 (1~6열)" value={`${bizBooked} / ${BIZ_SEATS}석`}>
+          <div className="mt-1.5 text-xs text-muted">일반석 {booked - bizBooked} / {TOTAL_SEATS - BIZ_SEATS}석</div>
+        </Stat>
+        <Stat label="매출" value={won(summary?.revenue ?? 0)}>
+          <div className="mt-1.5 text-xs text-muted">일반석 {won(f.price)} · 비즈니스 {won(f.business_price ?? (f.price ?? 0) * 3)}</div>
+        </Stat>
+        <Stat label="취소" value={`${summary?.cancelled ?? 0}건`}>
+          <div className="mt-1.5 text-xs text-muted">승객이 취소한 예약</div>
+        </Stat>
         {f.status === 'cancelled'
-          ? <Stat label="처리 대기" value={`${summary?.pending ?? 0}건`} warn={(summary?.pending ?? 0) > 0} />
-          : <Stat label="다른 편에서 변경해 옴" value={`${summary?.rebooked_in ?? 0}건`} />}
+          ? <Stat label="처리 대기" value={`${summary?.pending ?? 0}건`} warn={(summary?.pending ?? 0) > 0}><div className="mt-1.5 text-xs text-muted">변경·취소 안 한 결항 예약</div></Stat>
+          : <Stat label="다른 편에서 변경해 옴" value={`${summary?.rebooked_in ?? 0}건`}><div className="mt-1.5 text-xs text-muted">결항·승객 변경으로 옮겨 옴</div></Stat>}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
-        <Card className="px-4 py-3">
+      <div className="grid gap-3 lg:grid-cols-5">
+        <Card className="overflow-x-auto px-4 py-3 lg:col-span-2">
           <div className="text-sm font-extrabold text-navy">좌석 배치도</div>
-          <SeatMap taken={taken.data ?? new Set()} names={names} />
+          <div className="flex justify-center"><SeatMap taken={taken.data ?? new Set()} names={names} /></div>
         </Card>
-        <div className="flex min-w-0 flex-col gap-4">
-          <Card className="overflow-x-auto px-4 py-3">
+        <div className="flex min-w-0 flex-col gap-3 lg:col-span-3">
+          <CrewCard />
+          <Card className="flex min-h-0 flex-1 flex-col px-4 py-3">
             <div className="flex flex-wrap items-center gap-3">
               <div className="text-sm font-extrabold text-navy">탑승객 명단</div>
               <span className="text-xs font-bold text-muted">확정 {confirmed} · 취소 {cancelled}</span>
               <input className={`${inputClass} ml-auto w-56`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름·예약번호·좌석" aria-label="명단 검색" />
             </div>
-            <table className="mt-3 w-full min-w-[640px] text-sm [&_td]:whitespace-nowrap">
-              <thead>
+            <div className="mt-3 min-h-0 flex-1 overflow-auto lg:max-h-[1200px]">
+            <table className="w-full min-w-[640px] text-sm [&_td]:whitespace-nowrap">
+              <thead className="sticky top-0 z-[1]">
                 <tr className="bg-panel text-left text-xs font-extrabold text-muted">
                   {['좌석', '이름', '예약번호', '구매 시각', '상태', '변경 전 편'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}
                 </tr>
@@ -151,7 +197,7 @@ export function FlightDetailPage() {
               <tbody>
                 {shown.map((p) => (
                   <tr key={`${p.pnr}-${p.status}`} className={`h-10 border-t border-line ${p.status !== 'confirmed' ? 'text-muted' : ''}`}>
-                    <td className="num px-3 font-extrabold text-navy">{p.seat}</td>
+                    <td className="num px-3 font-extrabold text-navy">{p.seat}{seatRow(p.seat) <= 6 && <span className="ml-1 text-[10px] font-extrabold text-[#8A6116]">BIZ</span>}</td>
                     <td className="px-3">{p.passenger_name}</td>
                     <td className="num px-3">{p.pnr}</td>
                     <td className="num px-3">{stampKst(p.created_at)}</td>
@@ -169,36 +215,12 @@ export function FlightDetailPage() {
                 ))}
               </tbody>
             </table>
+            </div>
             {list.isLoading && <Empty>불러오는 중…</Empty>}
             {!list.isLoading && (list.data ?? []).length === 0 && <Empty>이 편의 예약이 없습니다.</Empty>}
             {!list.isLoading && (list.data ?? []).length > 0 && shown.length === 0 && <Empty>검색에 맞는 탑승객이 없습니다.</Empty>}
           </Card>
 
-          <Card className="px-4 py-3">
-            <div className="flex items-center gap-3">
-              <div className="text-sm font-extrabold text-navy">승무원</div>
-              <span className="text-xs font-bold text-muted">{mine.length}명</span>
-              {f.status !== 'cancelled' && <Button className="ml-auto" onClick={() => setCrewOpen(true)}>승무원 편성</Button>}
-            </div>
-            {mine.length === 0
-              ? <p className="mt-2 text-sm font-bold text-[#A35F00]">편성된 승무원이 없습니다.</p>
-              : (
-                <ul className="mt-2 flex flex-col gap-1 text-sm">
-                  {mine.map((a) => {
-                    const c = crew.find((x) => x.user_id === a.user_id);
-                    return (
-                      <li key={a.id} className="flex items-center gap-2">
-                        <span className="w-4 text-gold">{a.is_purser ? '★' : ''}</span>
-                        <span className="font-bold">{c?.display_name ?? '?'}</span>
-                        <span className="num text-muted">({c?.crew_id})</span>
-                        {a.is_purser && <Badge tone="gold">사무장</Badge>}
-                        <span className="num ml-auto text-muted">{zoneLabel(a.zone_from, a.zone_to)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-          </Card>
         </div>
       </div>
 
@@ -209,9 +231,12 @@ export function FlightDetailPage() {
   );
 }
 
+const BIZ_SEATS = 36; // 비즈니스 1~6열 × 6석 (cabin_layout)
+const seatRow = (seat: string) => parseInt(seat, 10);
+
 function Stat({ label, value, warn, children }: { label: string; value: string; warn?: boolean; children?: React.ReactNode }) {
   return (
-    <Card className="px-4 py-3">
+    <Card className="h-full px-4 py-3">
       <div className="text-xs font-extrabold text-muted">{label}</div>
       <div className={`num mt-1 text-xl font-extrabold ${warn ? 'text-warn' : 'text-navy'}`}>{value}</div>
       {children}
