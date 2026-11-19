@@ -37,6 +37,9 @@ class CrewAuth {
 
   bool get loggedIn => profile != null;
 
+  /// 로그인 계정 id (배치 현황에서 명단과 접속을 맞춰 보는 값)
+  String? get userId => _db.auth.currentUser?.id;
+
   /// 아이디만 넣으면 승무원 도메인을 붙인다 (이메일 그대로 넣어도 됨)
   static String emailOf(String id) {
     final v = id.trim().toLowerCase();

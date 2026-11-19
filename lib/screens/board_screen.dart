@@ -174,7 +174,7 @@ class _BoardScreenState extends State<BoardScreen> {
               child: Row(children: [
                 const Icon(Icons.flight, color: Colors.white, size: 18),
                 const SizedBox(width: 6),
-                Text('${store.flight} · ${store.flightDateLabel}',
+                Text(store.unassigned ? '배치된 편 없음' : '${store.flight} · ${store.flightDateLabel}',
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                 if (store.crewName.isNotEmpty) ...[
                   const Text('  ·  ', style: TextStyle(color: Colors.white70)),
@@ -186,7 +186,7 @@ class _BoardScreenState extends State<BoardScreen> {
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                   ),
                 ],
-                if (store.zoneLabel != null) ...[
+                if (store.zoneLabel != null && !store.unassigned) ...[
                   const Text('  ·  ', style: TextStyle(color: Colors.white70)),
                   const Icon(Icons.event_seat_rounded, color: Colors.white, size: 18),
                   const SizedBox(width: 4),
@@ -195,8 +195,7 @@ class _BoardScreenState extends State<BoardScreen> {
                 ],
               ]),
             ),
-            const SizedBox(height: 10),
-            _flightPill(context),
+            if (!store.unassigned) ...[const SizedBox(height: 10), _flightPill(context)], // 배치가 없으면 이전 편의 기체·운항 상태를 보여 주지 않음
           ]),
         ),
       ),
@@ -233,6 +232,18 @@ class _BoardScreenState extends State<BoardScreen> {
   }
 
   Widget _empty() {
+    // 배정 모드에서 내 배치가 없음 (다른 계정으로 로그인했거나 운영 페이지에서 빠짐, v4.8)
+    if (store.unassigned) {
+      return ListView(children: const [
+        SizedBox(height: 120),
+        Icon(Icons.event_busy_rounded, size: 56, color: Colors.black38),
+        SizedBox(height: 12),
+        Text('배치된 운항편이 없습니다', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        SizedBox(height: 6),
+        Text('운영 페이지에서 이 계정을 운항편에 배치하면\n그 편과 담당 구역이 자동으로 연결됩니다.',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+      ]);
+    }
     if (!store.flightActive && _filter != BoardFilter.done) {
       return ListView(children: const [
         SizedBox(height: 120),

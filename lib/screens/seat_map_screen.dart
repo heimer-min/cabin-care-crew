@@ -43,17 +43,22 @@ class SeatMapScreen extends StatelessWidget {
             if (active[r.seat] != RequestStatus.pending) active[r.seat] = r.status;
           }
           final unassigned = requests.where((r) => colorOf(r.row) == null).toList();
-          final allSeats = store.crew.where((c) => !c.hasZone).toList();
+          final allSeats = store.zoneMembers.where((c) => !c.hasZone).toList();
+          final roster = store.rosterMode;
 
           return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
-            const Text('지금 앱을 켜 둔 승무원의 담당 구역입니다. 서비스 대응 횟수는 이 편의 요청을 좌석 열로 나눠 센 값입니다.',
-                style: TextStyle(fontSize: 12, color: Colors.black54)),
+            Text(
+                roster
+                    ? '운영 페이지에서 이 편에 배치한 승무원의 담당 구역입니다(★ 사무장). 앱을 켜 둔 승무원은 ● 접속 중으로 표시됩니다. 서비스 대응 횟수는 이 편의 요청을 좌석 열로 나눠 센 값입니다.'
+                    : '지금 앱을 켜 둔 승무원의 담당 구역입니다. 서비스 대응 횟수는 이 편의 요청을 좌석 열로 나눠 센 값입니다.',
+                style: const TextStyle(fontSize: 12, color: Colors.black54)),
             const SizedBox(height: 12),
             for (final z in zones)
               _ZoneCard(
                 color: z.color,
                 title: _name(z.member),
                 isMe: z.member.key == store.deviceId,
+                online: roster ? z.member.online : null,
                 range: _range(z.member),
                 requests: requests.where((r) => z.member.covers(r.row)),
               ),
@@ -62,7 +67,7 @@ class SeatMapScreen extends StatelessWidget {
             if (allSeats.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 8),
-                child: Text('구역 미지정(전체 좌석): ${allSeats.map(_name).join(', ')}',
+                child: Text('구역 미지정(전체 좌석): ${allSeats.map((m) => roster ? '${_name(m)}${m.online ? ' ●' : ''}' : _name(m)).join(', ')}',
                     style: const TextStyle(fontSize: 12, color: Colors.black54)),
               ),
             const SizedBox(height: 8),
@@ -79,8 +84,8 @@ class SeatMapScreen extends StatelessWidget {
 
   /// 구역이 있는 승무원을 시작 열 순서로 정렬하고 색을 붙인다. 나는 항상 포함.
   List<({CrewMember member, Color color})> _zones() {
-    final members = [...store.crew];
-    if (!members.any((m) => m.key == store.deviceId)) {
+    final members = [...store.zoneMembers];
+    if (!store.rosterMode && !members.any((m) => m.key == store.deviceId)) {
       members.add(CrewMember(key: store.deviceId, name: store.crewName, zoneFrom: store.zoneFrom, zoneTo: store.zoneTo));
     }
     final zoned = members.where((m) => m.hasZone).toList()
@@ -97,13 +102,14 @@ class SeatMapScreen extends StatelessWidget {
 }
 
 class _ZoneCard extends StatelessWidget {
-  const _ZoneCard({required this.color, required this.title, required this.range, required this.requests, this.isMe = false});
+  const _ZoneCard({required this.color, required this.title, required this.range, required this.requests, this.isMe = false, this.online});
 
   final Color color;
   final String title;
   final String range;
   final Iterable<CabinRequest> requests;
   final bool isMe;
+  final bool? online; // null = 접속 표시 안 함(명단 없는 구성)
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +142,16 @@ class _ZoneCard extends StatelessWidget {
               ],
             ]),
             const SizedBox(height: 2),
-            Text(range, style: TextStyle(fontSize: 13, color: color, fontWeight: FontWeight.w700)),
+            Row(children: [
+              Text(range, style: TextStyle(fontSize: 13, color: color, fontWeight: FontWeight.w700)),
+              if (online != null) ...[
+                const SizedBox(width: 10),
+                Icon(Icons.circle, size: 8, color: online! ? const Color(0xFF27AE60) : const Color(0xFFB8C2CC)),
+                const SizedBox(width: 4),
+                Text(online! ? '접속 중' : '앱 꺼짐',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: online! ? const Color(0xFF21653F) : Colors.black45)),
+              ],
+            ]),
           ]),
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

@@ -78,6 +78,8 @@ class RequestStore extends ChangeNotifier {
 
   Future<void> signIn(String id, String password) async {
     await crewAuth!.signIn(id, password);
+    // 다른 계정이 쓰던 구역·완료 목록 숨김을 이어받지 않도록 비우고, 배치는 서버에서 다시 받는다 (v4.8)
+    await _forgetLocalCrewState();
     _applyProfile();
     await refreshAssignments();
   }
@@ -85,8 +87,25 @@ class RequestStore extends ChangeNotifier {
   Future<void> signOut() async {
     await crewAuth?.signOut();
     assignments = const [];
+    roster = const [];
+    await _forgetLocalCrewState();
     _applyProfile();
   }
+
+  /// 계정이 바뀔 때 이 기기에 남은 이전 승무원의 설정을 지움 (배정 모드에서만 — 직접 입력 구성은 그대로)
+  Future<void> _forgetLocalCrewState() async {
+    if (!assignedMode) return;
+    await setZone(null, null);
+    for (final k in _prefs.getKeys().where((k) => k.startsWith('doneClearedAt:')).toList()) {
+      await _prefs.remove(k);
+    }
+    _doneClearedAt = null;
+    freshIds.clear();
+    notifyListeners();
+  }
+
+  /// 배정 모드인데 지금 연결할 내 배치가 없음 → 보드에 이전 편의 요청을 보여 주지 않는다 (v4.8)
+  bool get unassigned => assignedMode && (!loggedIn || currentAssignment == null);
 
   // ---------- 배치 (v4 2단계) ----------
 
@@ -125,8 +144,28 @@ class RequestStore extends ChangeNotifier {
       if (before != null && before.flightUid == target.flightUid && before.signature != target.signature) {
         notice = '배치가 바뀌었습니다: ${target.flightNo} · ${target.zoneLabel}';
       }
+    } else if (zoneFrom != null || zoneTo != null) {
+      await setZone(null, null); // 배치가 빠졌으면 예전 구역도 버림
     }
+    await refreshRoster();
     notifyListeners();
+  }
+
+  // ---------- 이 편의 편성 명단 (배치 현황, v4.8) ----------
+
+  /// 운영 페이지에서 이 편에 배치한 승무원 전부 (앱을 켰는지와 상관없이)
+  List<RosterMember> roster = const [];
+
+  Future<void> refreshRoster() async {
+    if (!assignedMode || !loggedIn || unassigned) {
+      roster = const [];
+      return;
+    }
+    try {
+      roster = await _repo.flightRoster(flightUid);
+    } catch (_) {
+      // 네트워크가 없으면 지난 명단 그대로
+    }
   }
 
   /// 내 스케줄에서 다른 편을 고름
@@ -306,7 +345,7 @@ class RequestStore extends ChangeNotifier {
         if (row == null || row.flightUid != flightUid || _requests.any((r) => r.id == row.id)) return;
         _requests = [row, ..._requests];
         _reminded[row.id] = 0;
-        if (inZone(row)) {
+        if (inZone(row) && !unassigned) {
           freshIds.add(row.id);
           Alerts.newRequest(row, sound: soundOn);
         }
@@ -334,8 +373,28 @@ class RequestStore extends ChangeNotifier {
     final ch = _crewChannel;
     if (ch == null) return;
     _repo
-        .trackCrew(ch, CrewMember(key: deviceId, name: crewName, zoneFrom: zoneFrom, zoneTo: zoneTo))
+        .trackCrew(ch, CrewMember(key: deviceId, name: crewName, zoneFrom: zoneFrom, zoneTo: zoneTo, uid: crewAuth?.userId))
         .catchError((_) => ChannelResponse.error);
+  }
+
+  /// 배치 현황에 보일 승무원 (v4.8): 배정 모드면 운영 페이지 명단 전부(구역도 명단 값) + 접속 여부,
+  /// 아니면 예전처럼 지금 앱을 켠 승무원
+  bool get rosterMode => assignedMode && roster.isNotEmpty;
+  List<CrewMember> get zoneMembers {
+    if (!rosterMode) return crew;
+    final online = {for (final c in crew) if (c.uid != null) c.uid!};
+    final me = crewAuth?.userId;
+    return [
+      for (final r in roster)
+        CrewMember(
+          key: r.userId == me ? deviceId : 'roster:${r.userId}',
+          name: r.isPurser ? '${r.name} ★' : r.name,
+          zoneFrom: r.zoneFrom,
+          zoneTo: r.zoneTo,
+          uid: r.userId,
+          online: r.userId == me || online.contains(r.userId),
+        ),
+    ];
   }
 
   /// 서비스 대응 횟수 집계용 — 구역과 상관없이 이 운항편의 모든 요청
@@ -432,6 +491,7 @@ class RequestStore extends ChangeNotifier {
   }
 
   List<CabinRequest> items(BoardFilter f) {
+    if (unassigned) return const [];
     int oldestFirst(CabinRequest a, CabinRequest b) => a.createdAt.compareTo(b.createdAt);
     final mine = _requests.where(inZone);
     return switch (f) {

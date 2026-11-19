@@ -55,6 +55,12 @@ class RequestRepository {
   }
 
   /// 운영 페이지에서 정한 내 배치 (어제~7일 뒤, 로그인한 승무원만)
+  /// 이 편에 배치된 승무원 전부 (운영 페이지 편성, v4.8)
+  Future<List<RosterMember>> flightRoster(String flightUid) async {
+    final rows = await _db.rpc('flight_crew_roster', params: {'p_flight_uid': flightUid}) as List;
+    return rows.map((e) => RosterMember.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+  }
+
   Future<List<CrewAssignment>> myAssignments() async {
     final rows = await _db.rpc('my_assignments') as List;
     return rows.map((e) => CrewAssignment.fromJson(Map<String, dynamic>.from(e as Map))).toList();
@@ -170,10 +176,12 @@ class FlightBusy implements Exception {
 
 /// 배치 현황에 보이는 승무원 한 명
 class CrewMember {
-  const CrewMember({required this.key, required this.name, this.zoneFrom, this.zoneTo});
+  const CrewMember({required this.key, required this.name, this.zoneFrom, this.zoneTo, this.uid, this.online = true});
 
-  final String key; // 기기 id
+  final String key; // 기기 id (명단에서 온 승무원은 'roster:계정 id')
   final String name;
+  final String? uid; // 로그인 계정 id (로그인 구성에서만)
+  final bool online; // 지금 앱을 켜 둔 승무원인지
   final int? zoneFrom;
   final int? zoneTo;
 
@@ -187,7 +195,28 @@ class CrewMember {
         name: (p['name'] as String?) ?? '',
         zoneFrom: (p['from'] as num?)?.toInt(),
         zoneTo: (p['to'] as num?)?.toInt(),
+        uid: p['uid'] as String?,
       );
 
-  Map<String, dynamic> toPayload() => {'name': name, 'from': zoneFrom, 'to': zoneTo};
+  Map<String, dynamic> toPayload() => {'name': name, 'from': zoneFrom, 'to': zoneTo, if (uid != null) 'uid': uid};
+}
+
+/// 운영 페이지가 이 편에 배치한 승무원 한 명 (flight_crew_roster)
+class RosterMember {
+  const RosterMember({required this.userId, required this.crewId, required this.name, required this.isPurser, this.zoneFrom, this.zoneTo});
+  final String userId;
+  final String crewId;
+  final String name;
+  final bool isPurser;
+  final int? zoneFrom;
+  final int? zoneTo;
+
+  factory RosterMember.fromJson(Map<String, dynamic> j) => RosterMember(
+        userId: j['user_id'] as String,
+        crewId: j['crew_id'] as String,
+        name: j['display_name'] as String,
+        isPurser: j['is_purser'] as bool? ?? false,
+        zoneFrom: (j['zone_from'] as num?)?.toInt(),
+        zoneTo: (j['zone_to'] as num?)?.toInt(),
+      );
 }
