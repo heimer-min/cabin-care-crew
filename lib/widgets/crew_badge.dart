@@ -254,13 +254,9 @@ class _Face extends StatelessWidget {
               Container(
                 height: w * 0.27,
                 decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [AppColors.navyDark, AppColors.navyLight],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  gradient: AppPalette.hero,
                   border: Border(
-                    bottom: BorderSide(color: AppColors.gold, width: 1.5),
+                    bottom: BorderSide(color: AppPalette.accent, width: 1.5),
                   ),
                 ),
                 child: Stack(
@@ -301,12 +297,12 @@ class _Face extends StatelessWidget {
                                     TextSpan(text: 'CABIN CARE '),
                                     TextSpan(
                                       text: '✦',
-                                      style: TextStyle(color: AppColors.gold),
+                                      style: TextStyle(color: AppPalette.accent),
                                     ),
                                   ],
                                 ),
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: AppPalette.onHero,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: 2,
@@ -316,7 +312,7 @@ class _Face extends StatelessWidget {
                               Text(
                                 'CREW',
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.75),
+                                  color: AppPalette.onHeroSub,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 3,
@@ -360,14 +356,7 @@ class _Face extends StatelessWidget {
                                   height: photo * 1.18,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        AppColors.navyLight,
-                                        AppColors.navyDark,
-                                      ],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
+                                    gradient: AppPalette.hero,
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
                                       color: p.isPurser
@@ -586,7 +575,7 @@ class _Face extends StatelessWidget {
 Widget _initial(CrewProfile p, double photo) => Center(
       child: Text(
         p.displayName.isEmpty ? '?' : p.displayName.characters.first,
-        style: TextStyle(color: Colors.white, fontSize: photo * 0.42, fontWeight: FontWeight.w900),
+        style: TextStyle(color: AppPalette.onHero, fontSize: photo * 0.42, fontWeight: FontWeight.w900),
       ),
     );
 
@@ -687,7 +676,7 @@ class _RaisedButtonState extends State<_RaisedButton> {
           gradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF345F86), AppColors.navy, Color(0xFF0E2238)],
+            colors: [AppPalette.heroB, AppPalette.primary, AppPalette.primary],
             stops: [0, 0.55, 1],
           ),
           border: Border(
@@ -698,7 +687,7 @@ class _RaisedButtonState extends State<_RaisedButton> {
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0x55102B48),
+              color: const Color(0x33102B48),
               blurRadius: _down ? 3 : 8,
               offset: Offset(0, _down ? 1 : 4),
             ),
@@ -712,12 +701,12 @@ class _RaisedButtonState extends State<_RaisedButton> {
         child: const Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.flight_rounded, size: 16, color: Colors.white),
+            Icon(Icons.flight_rounded, size: 16, color: AppPalette.onPrimary),
             SizedBox(width: 6),
             Text(
               '내 비행 일정',
               style: TextStyle(
-                color: Colors.white,
+                color: AppPalette.onPrimary,
                 fontSize: 13.5,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.2,

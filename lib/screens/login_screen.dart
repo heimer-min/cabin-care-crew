@@ -51,24 +51,26 @@ class _CrewLoginScreenState extends State<CrewLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent), // 밝은 머리 띠 위 어두운 상태 표시줄 아이콘
+      child: Scaffold(
       body: ListView(padding: EdgeInsets.zero, children: [
         Container(
           decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [AppColors.navyDark, AppColors.navyLight], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            gradient: AppPalette.hero,
             borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
           ),
           padding: EdgeInsets.fromLTRB(20, top + 16, 20, 26),
           child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text.rich(TextSpan(children: [
               TextSpan(text: 'CABIN CARE '),
-              TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
-              TextSpan(text: '  CREW', style: TextStyle(color: Colors.white70, fontSize: 11)),
-            ]), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13)),
+              TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
+              TextSpan(text: '  CREW', style: TextStyle(color: AppPalette.onHeroSub, fontSize: 11)),
+            ]), style: TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13)),
             SizedBox(height: 16),
-            Text('승무원 로그인', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+            Text('승무원 로그인', style: TextStyle(color: AppPalette.onHero, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
             SizedBox(height: 6),
-            Text('개인 계정으로 로그인해 주세요.\n계정은 관리자에게 받으세요.', style: TextStyle(color: Color(0xFFE0EBF4), fontSize: 13, height: 1.6)),
+            Text('개인 계정으로 로그인해 주세요.\n계정은 관리자에게 받으세요.', style: TextStyle(color: AppPalette.onHeroSub, fontSize: 13, height: 1.6)),
           ]),
         ),
         Padding(
@@ -100,7 +102,7 @@ class _CrewLoginScreenState extends State<CrewLoginScreen> {
               FilledButton(
                 onPressed: _busy ? null : _login,
                 child: _busy
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: AppPalette.onPrimary))
                     : const Text('로그인'),
               ),
               const SizedBox(height: 24),
@@ -109,6 +111,7 @@ class _CrewLoginScreenState extends State<CrewLoginScreen> {
           ),
         ),
       ]),
+    ),
     );
   }
 }

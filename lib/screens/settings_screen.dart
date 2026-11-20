@@ -591,10 +591,10 @@ class _CurrentFlight extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [AppColors.navyLight, AppColors.navyDark]),
+            gradient: AppPalette.hero,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(Icons.flight_rounded, color: Colors.white),
+          child: const Icon(Icons.flight_rounded, color: AppPalette.onHero),
         ),
         const SizedBox(width: 12),
         Expanded(

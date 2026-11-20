@@ -64,7 +64,7 @@ class _BoardScreenState extends State<BoardScreen> {
   Widget build(BuildContext context) {
     // 남색 헤더 위 상태바(시간·배터리) 아이콘을 흰색으로
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+      value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
       child: _board(context),
     );
   }
@@ -159,11 +159,7 @@ class _BoardScreenState extends State<BoardScreen> {
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppColors.navyDark, AppColors.navyLight],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: AppPalette.hero,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
       child: SafeArea(
@@ -174,13 +170,13 @@ class _BoardScreenState extends State<BoardScreen> {
             Row(children: [
               const Text.rich(TextSpan(children: [
                 TextSpan(text: 'CABIN CARE ', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2)),
-                TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
+                TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
                 TextSpan(text: '  CREW', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 2)),
-              ]), style: TextStyle(color: Colors.white, fontSize: 12)),
+              ]), style: TextStyle(color: AppPalette.onHero, fontSize: 12)),
               const Spacer(),
               IconButton(
                 tooltip: '설정',
-                icon: const Icon(Icons.settings_rounded, color: Colors.white),
+                icon: const Icon(Icons.settings_rounded, color: AppPalette.onHero),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => SettingsScreen(store: store), fullscreenDialog: true),
                 ),
@@ -188,29 +184,29 @@ class _BoardScreenState extends State<BoardScreen> {
             ]),
             Row(children: [
               const Text('요청 보드',
-                  style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+                  style: TextStyle(color: AppPalette.onHero, fontSize: 32, fontWeight: FontWeight.w800)),
               const Spacer(),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: ConnectionBadge(connection: store.connection),
+                child: ConnectionBadge(connection: store.connection, onDark: false),
               ),
             ]),
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(children: [
-                const Icon(Icons.flight, color: Colors.white, size: 18),
+                const Icon(Icons.flight, color: AppPalette.onHero, size: 18),
                 const SizedBox(width: 6),
                 Text(store.unassigned ? '배치된 편 없음' : '${store.flight} · ${store.flightDateLabel}',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                    style: const TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w700, fontSize: 15)),
                 if (store.crewName.isNotEmpty) ...[
-                  const Text('  ·  ', style: TextStyle(color: Colors.white70)),
-                  const Icon(Icons.person, color: Colors.white, size: 18),
+                  const Text('  ·  ', style: TextStyle(color: AppPalette.onHeroSub)),
+                  const Icon(Icons.person, color: AppPalette.onHero, size: 18),
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(store.crewName,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                        style: const TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w700, fontSize: 15)),
                   ),
                 ],
               ]),
@@ -219,12 +215,12 @@ class _BoardScreenState extends State<BoardScreen> {
             if (store.zoneLabel != null && !store.unassigned) ...[
               const SizedBox(height: 6),
               Row(children: [
-                const Icon(Icons.event_seat_rounded, color: Colors.white, size: 18),
+                const Icon(Icons.event_seat_rounded, color: AppPalette.onHero, size: 18),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(store.zoneLabel!,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                      style: const TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w700, fontSize: 15)),
                 ),
               ]),
             ],
@@ -240,24 +236,24 @@ class _BoardScreenState extends State<BoardScreen> {
     final active = store.flightActive;
     final ended = store.flightInfo?.status == FlightStatus.closed; // 예정(scheduled)은 '비행 시작 전'
     final (dot, text) = active
-        ? (Colors.greenAccent.shade400, '${store.tailNo} · 운항 중')
+        ? (Colors.green.shade600, '${store.tailNo} · 운항 중')
         : ended
-            ? (Colors.white54, '${store.tailNo} · 비행 종료됨')
-            : (const Color(0xFFFFB74D), '${store.tailNo} · 비행 시작 전 — 설정에서 비행 시작');
+            ? (AppPalette.onHeroSub, '${store.tailNo} · 비행 종료됨')
+            : (const Color(0xFFE08A00), '${store.tailNo} · 비행 시작 전 — 설정에서 비행 시작');
     return GestureDetector(
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => SettingsScreen(store: store), fullscreenDialog: true),
       ),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: AppPalette.pillBg, borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
           const SizedBox(width: 6),
           Flexible(
             child: Text(text,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                style: const TextStyle(color: AppPalette.onHero, fontSize: 13, fontWeight: FontWeight.w600)),
           ),
         ]),
       ),
