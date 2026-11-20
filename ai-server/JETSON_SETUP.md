@@ -65,14 +65,26 @@ scp ai-server/assistant.py ai-server/bench.py ai-server/catalog.json hi_xavier@1
 python3 ai-server/test_api.py
 ```
 
-## 7. 밖에서 접속: 터널 + 주소 등록
+## 7. 밖에서 접속: 고정 공개 주소(Tailscale Funnel) + 주소 등록
+젯슨은 집 공유기 안에 있으므로, 공유기 포트를 열지 않고 **Tailscale Funnel**로 인터넷에 내놓습니다. Funnel 주소는 **재부팅해도 바뀌지 않고**, Tailscale에 가입하지 않은 사람도 열 수 있는 공개 HTTPS 주소입니다. 시연 때 누구의 폰이든 고객 앱만 있으면 AI를 쓸 수 있습니다. (8장의 Tailscale 설치가 먼저 되어 있어야 합니다.)
+
+처음 한 번만 (Mac 터미널, 프로젝트 폴더에서 — 젯슨 sudo 비밀번호를 묻습니다):
 ```bash
-sh ai-server/start_tunnel.sh
+ssh -t hi_xavier@192.168.50.2 'sudo tailscale funnel --bg 8787'
 ```
+- 처음이면 `Funnel is not enabled on your tailnet` 과 함께 승인 링크가 나옵니다. 링크를 브라우저에서 열어 허용하면 이어서 `Available on the internet: https://hi-xavier.taild87456.ts.net/` 이 나옵니다.
+- `--bg` 라서 설정이 젯슨에 저장되고 재부팅해도 다시 켜집니다. 끄기: `ssh -t hi_xavier@192.168.50.2 'sudo tailscale funnel --https=443 off'`
+
+주소 등록 (처음 한 번, 또는 주소를 바꿨을 때만):
 ```bash
 python3 ai-server/publish_url.py
 ```
-`publish_url.py`는 승무원 계정 crew01(`tool/.crew_accounts.json`)로 로그인해 Supabase `app_config.ai_url`에 주소를 넣습니다. 앱은 이 값을 읽으므로 다시 빌드할 필요가 없습니다. 바깥 주소로 점검하려면 `python3 ai-server/test_api.py https://….trycloudflare.com`.
+`publish_url.py`는 젯슨의 Tailscale 이름을 읽어 Funnel 주소를 만들고, `/health`가 응답하는지 확인한 뒤, 승무원 계정 crew01(`tool/.crew_accounts.json`)로 로그인해 Supabase `app_config.ai_url`에 넣습니다. 앱은 이 값을 읽으므로 다시 빌드할 필요가 없습니다.
+- crew01 비밀번호를 운영 페이지에서 초기화했다면 `tool/.crew_accounts.json`도 직접 고쳐야 스크립트가 로그인합니다. 대신 Supabase SQL Editor에서 한 줄로 등록해도 됩니다(비밀번호 불필요):
+  `update public.app_config set value = 'https://hi-xavier.taild87456.ts.net', updated_at = now() where key = 'ai_url';`
+- 바깥 주소로 점검: `python3 ai-server/test_api.py https://hi-xavier.taild87456.ts.net`
+
+예비: Cloudflare 임시 터널(`cabin-tunnel` 컨테이너)도 그대로 켜져 있습니다. 주소가 켜질 때마다 바뀌므로 Funnel이 안 될 때만 `sh ai-server/start_tunnel.sh` → `python3 ai-server/publish_url.py --cloudflare` 로 씁니다.
 
 ## 8. 집 밖(카페 등)에서 젯슨 작업: Tailscale
 젯슨 주소 192.168.50.2는 집 공유기 안에서만 통합니다. 밖에서도 SSH·배포·모델 비교를 하려고 Mac과 젯슨을 **Tailscale**(무료 개인용 가상 사설망)에 넣었습니다. 공유기 포트는 열지 않고, 같은 Tailscale 계정에 로그인한 기기만 접속할 수 있습니다. 젯슨 전원과 집 인터넷은 켜져 있어야 합니다.
@@ -105,10 +117,11 @@ scp ai-server/assistant.py ai-server/bench.py ai-server/catalog.json hi_xavier@h
 |---|---|
 | 서버 상태 | `ssh hi_xavier@192.168.50.2 "docker ps; curl -s localhost:8787/health"` |
 | AI 서버 로그 | `ssh hi_xavier@192.168.50.2 "docker logs --tail 50 cabin-ai"` |
-| 지금 터널 주소 | `ssh hi_xavier@192.168.50.2 "docker logs cabin-tunnel 2>&1 \| grep -o 'https://[a-z0-9-]*.trycloudflare.com' \| tail -1"` |
+| Funnel 상태·주소 | `ssh hi_xavier@192.168.50.2 "tailscale funnel status"` |
+| (예비) 지금 Cloudflare 터널 주소 | `ssh hi_xavier@192.168.50.2 "docker logs cabin-tunnel 2>&1 \| grep -o 'https://[a-z0-9-]*.trycloudflare.com' \| tail -1"` |
 | AI 끄기(앱 버튼만 비활성) | `python3 ai-server/publish_url.py --off` |
 | 메모리에 올라간 모델 | `ssh hi_xavier@192.168.50.2 "ollama ps"` |
 
 ## 시연 전에
-- 젯슨을 켜고 위 "서버 상태"가 `ok:true`인지, `python3 ai-server/publish_url.py`로 주소를 다시 등록했는지 확인.
-- 주소가 바뀌지 않게 하려면 Tailscale Funnel(8장의 Tailscale이 이미 있으니 젯슨에서 켜기만 하면 됨)이나 Cloudflare 이름 있는 터널(도메인 필요)로 바꿀 수 있습니다(설계서 5장). 앱은 `app_config.ai_url`만 읽으므로 앱은 그대로입니다.
+- 젯슨을 켜고 위 "서버 상태"가 `ok:true`인지 확인. Funnel 주소는 바뀌지 않으므로 재부팅 뒤 다시 등록할 필요가 없습니다(v4.12부터).
+- 폰 데이터(LTE)처럼 집 밖 인터넷에서 `https://hi-xavier.taild87456.ts.net/health`가 열리는지 한 번 확인.
