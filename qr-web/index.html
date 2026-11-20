@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light only">
-<meta name="theme-color" content="#102B48">
+<meta name="theme-color" content="#99CCFF">
 <title>CABIN CARE</title>
 <!--
   (시연 브랜치) 좌석 QR 첫 화면 — 탑승권. UI_SPEC 7.5
@@ -14,20 +14,31 @@
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;background:#0B0F15;color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;-webkit-tap-highlight-color:transparent}
-  :root{color-scheme:light only}
+  /* ===== 화면 색 팔레트 C (UI_SPEC 7.8) — 상단 배너·언어 알약 색은 여기만 고치면 됨.
+     앱 쪽 같은 값: packages/cabin_core/lib/theme.dart AppPalette, 기록: docs/design/palette.json
+     티켓 바깥 바탕(SCREEN_BG #0B0F15)과 등급별 탑승권(DESIGN)은 아래 스크립트에서 따로 ===== */
+  :root{color-scheme:light only;
+    --hdr:linear-gradient(120deg,#99CCFF,#CFE6FF 55%,#FFFFCC); /* 배너 바탕 */
+    --hdrText:#0B2540;    /* 배너 글자 */
+    --hdrSub:#30506F;     /* 배너 보조 글자 (AIRLINE) */
+    --hdrAccent:#C49A00;  /* ✦ */
+    --pillBg:rgba(255,255,255,.6); --pillLine:rgba(255,255,255,.7); /* 닫힌 언어 알약 */
+    --pillText:#0B2540; --pillSub:#30506F;
+    --islandBg:rgba(19,46,76,.96); /* 펼친 언어 메뉴 (남색 유리) */
+  }
   /* ---------- 상단 배너 ---------- */
-  .hdr{position:relative;z-index:20;box-shadow:0 1px 0 rgba(255,255,255,.08);height:calc(58px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#102B48,#305F83);border-radius:0 0 22px 22px;color:#fff;font-weight:800;letter-spacing:2px;font-size:13px}
+  .hdr{position:relative;z-index:20;box-shadow:0 1px 0 rgba(255,255,255,.25);height:calc(58px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;background:var(--hdr);border-radius:0 0 22px 22px;color:var(--hdrText);font-weight:800;letter-spacing:2px;font-size:13px}
   .hdrIn{width:100%;max-width:560px;padding:0 16px 0 20px;display:flex;align-items:center;justify-content:space-between;gap:10px}
   .brand{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .hdr i{font-style:normal;color:#c9aa73} .hdr small{font-size:10px;letter-spacing:1.6px;color:rgba(255,255,255,.7);margin-left:6px}
+  .hdr i{font-style:normal;color:var(--hdrAccent)} .hdr small{font-size:10px;letter-spacing:1.6px;color:var(--hdrSub);margin-left:6px}
   /* 언어 알약 → 다이내믹 아일랜드처럼 펼쳐짐 */
   .langWrap{position:relative;width:var(--pw,118px);height:40px}
-  .island{letter-spacing:0;position:absolute;right:0;top:0;width:var(--pw,118px);height:40px;border-radius:20px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);overflow:hidden;
+  .island{letter-spacing:0;position:absolute;right:0;top:0;width:var(--pw,118px);height:40px;border-radius:20px;background:var(--pillBg);border:1px solid var(--pillLine);color:var(--pillText);overflow:hidden;
     transition:width .42s cubic-bezier(.2,1.25,.4,1),height .42s cubic-bezier(.2,1.25,.4,1),border-radius .42s,background-color .3s,box-shadow .3s;z-index:30}
-  .island.open{width:236px;height:var(--ih,420px);border-radius:26px;background:rgba(19,46,76,.96);border-color:rgba(255,255,255,.36);box-shadow:0 12px 26px rgba(10,27,48,.32)}
+  .island.open{width:236px;height:var(--ih,420px);border-radius:26px;background:var(--islandBg);border-color:rgba(255,255,255,.36);color:#fff;box-shadow:0 12px 26px rgba(10,27,48,.32)}
   .ihead{height:38px;display:flex;align-items:center;gap:6px;padding:0 10px 0 9px;cursor:pointer;letter-spacing:0;white-space:nowrap}
-  .ihead .g{font-size:16px} .ihead em{display:block;font-style:normal;font-size:8.5px;letter-spacing:1.2px;color:#c9d8e6;font-weight:800} .ihead b{display:block;font-size:12.5px}
-  .ihead .car{margin-left:4px;font-size:11px;color:rgba(255,255,255,.75);transition:transform .3s} .island.open .car{transform:rotate(180deg)}
+  .ihead .g{font-size:16px} .ihead em{display:block;font-style:normal;font-size:8.5px;letter-spacing:1.2px;color:var(--pillSub);font-weight:800} .island.open .ihead em{color:#c9d8e6} .ihead b{display:block;font-size:12.5px}
+  .ihead .car{margin-left:4px;font-size:11px;color:var(--pillSub);transition:transform .3s} .island.open .car{transform:rotate(180deg);color:rgba(255,255,255,.75)}
   .ilist{opacity:0;transition:opacity .2s;padding:4px 7px 8px} .island.open .ilist{opacity:1;transition:opacity .25s .15s}
   .opt{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 10px;border-radius:14px;cursor:pointer;letter-spacing:0}
   .opt b{display:block;font-size:14px} .opt small{display:block;font-size:11px;color:#c9d8e6;font-weight:600}
