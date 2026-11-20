@@ -55,9 +55,12 @@ def login(key):
     return res["access_token"]
 
 
-def assist(token, message, booking_id=None, lang="ko"):
+def assist(token, message, booking_id=None, lang="ko", history=None):
     h = {"Authorization": "Bearer " + token} if token else {}
-    return http("POST", API + "/v1/assist", {"message": message, "lang": lang, "booking_id": booking_id}, h)
+    body = {"message": message, "lang": lang, "booking_id": booking_id}
+    if history is not None:
+        body["history"] = history
+    return http("POST", API + "/v1/assist", body, h)
 
 
 code, h = http("GET", API + "/health")
@@ -87,14 +90,19 @@ check("내 티켓 항공편으로 답: 도착 9:25 AM (영어로)", code == 200 
 code, r = assist(other, "도착은 몇 시예요? 제 좌석은요?", booking)
 check("남의 티켓 번호를 보내면 그 항공편·좌석을 모름", code == 200 and "30A" not in r.get("reply", "") and "9:25" not in r.get("reply", "") and "09:25" not in r.get("reply", ""), r.get("reply"))
 
-# 횟수 제한: 'a' 회원은 위에서 1회 → 9회 더 하면 10회, 그다음은 429
-codes = []
-for i in range(10):
-    c, _ = assist(other, "hi", None, "en")
-    codes.append(c)
-    if c == 429:
-        break
-check("1분 10회 넘으면 429", codes[-1] == 429 and codes.count(200) == 9, codes)
+# 대화 맥락 (v4.12): 앞에서 커피 2잔을 낸 뒤 "하나는 사이다로" → 바뀐 요청 전체
+prev = [{"role": "user", "text": "커피 두 잔 주세요"},
+        {"role": "assistant", "text": "커피 2잔을 요청할까요?", "items": [{"category": "drink", "item": "커피", "quantity": 2}]}]
+code, r = assist(ui, "하나는 사이다로 바꿔 주세요", booking, history=prev)
+got = {(i["category"], i["item"]): i["quantity"] for i in r.get("items", [])}
+check("앞 대화를 이어서: 커피 1 · 탄산음료 1", code == 200 and got == {("drink", "커피"): 1, ("drink", "탄산음료"): 1}, r)
+
+# 횟수 제한: 'a' 회원은 위에서 1회 → 10개를 한꺼번에 보내면 9개는 받고 1개는 429
+# (차례로 보내면 답마다 5~6초라 1분 창을 벗어나 제한에 안 걸릴 수 있음)
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(10) as pool:
+    codes = sorted(c for c, _ in pool.map(lambda _: assist(other, "hi", None, "en"), range(10)))
+check("1분 10회 넘으면 429", codes.count(200) == 9 and codes.count(429) == 1, codes)
 
 print("\n모두 통과" if failed == 0 else "\n실패 {}건".format(failed))
 sys.exit(1 if failed else 0)

@@ -1,5 +1,7 @@
-"""모델 비교: 같은 질문 12개(한·영·일·중, 요청 + 질문 + 응급 + 시각 + 목록에 없는 것) + 품절 상황 2개로 정답률과 속도를 잰다.
+"""모델 비교: 같은 질문 12개(한·영·일·중, 요청 + 질문 + 응급 + 시각 + 목록에 없는 것) + 품절 상황 2개
++ 이어지는 대화 7개(v4.12, 앞 요청 고치기·더하기·빼기·취소·지칭·중간 질문)로 정답률과 속도를 잰다.
 젯슨에서:  python3 bench.py qwen2.5:7b exaone3.5:7.8b qwen2.5:3b
+맥락 없이(예전 방식) 대화 문항만:  python3 bench.py --no-history qwen2.5:7b
 """
 import json
 import sys
@@ -37,6 +39,28 @@ SOLD_OUT = [
 ]
 
 
+# 이어지는 대화 (v4.12): 앞 턴은 모델 답을 그대로 앞 대화로 쌓고, 마지막 턴의 답만 채점한다
+MULTI = [
+    (["커피 두 잔 주세요", "하나는 사이다로 바꿔 주세요"], {("drink", "커피"): 1, ("drink", "탄산음료"): 1}, [], False),
+    (["물 한 병이랑 담요 주세요", "담요는 빼 주세요"], {("drink", "생수"): 1}, [], False),
+    (["Two coffees please", "Make that three, and a pillow too"], {("drink", "커피"): 3, ("comfort", "베개"): 1}, [], False),
+    (["담요 하나 주세요", "베개도요"], {("comfort", "담요"): 1, ("comfort", "베개"): 1}, [], False),
+    (["콜라 두 개 주세요", "아 그냥 취소할게요"], {}, ["취소"], False),
+    (["커피 한 잔 주세요", "도착은 몇 시예요?"], {}, ["오전 11", "11:25", "11시 25"], False),
+    (["비빔밥에 뭐가 들어가요?", "거기 달걀도 들어가요?"], {}, ["달걀", "계란"], False),
+]
+
+
+def converse(turns, model, history=True):
+    """turns를 차례로 보내고 마지막 답을 돌려준다 (앱이 보내는 것과 같은 모양의 history)"""
+    hist, out = [], None
+    for msg in turns:
+        out = ask(msg, model, FLIGHT, history=hist if history else None)
+        hist += [{"role": "user", "text": msg},
+                 {"role": "assistant", "text": out["reply"], "items": out["items"], "needs_crew": out["needs_crew"]}]
+    return out
+
+
 def score(case, out):
     msg, want, words, emergency = case
     # 한국어가 아닌 질문에 한국어로 답하면 틀림
@@ -55,11 +79,16 @@ def score(case, out):
     return not got and any(w in out["reply"] for w in words)
 
 
-def run(model):
+def run(model, history=True, only_multi=False):
     ok, secs, tps, fails = 0, [], [], []
     ask("안녕하세요", model)  # 모델을 메모리에 올리는 첫 호출은 시간에서 뺀다
-    for c, off in [(c, None) for c in CASES] + [(c, OFF) for c in SOLD_OUT]:
-        out = ask(c[0], model, FLIGHT, off=off)
+    single = [] if only_multi else [(c, None) for c in CASES] + [(c, OFF) for c in SOLD_OUT]
+    for c, off in single + [(c, "multi") for c in MULTI]:
+        if off == "multi":
+            out = converse(c[0], model, history)
+            c = (c[0][-1],) + c[1:]  # 채점은 마지막 말 기준
+        else:
+            out = ask(c[0], model, FLIGHT, off=off)
         good = score(c, out)
         ok += good
         secs.append(out["timing"]["seconds"])
@@ -69,7 +98,8 @@ def run(model):
             fails.append({"msg": c[0], "items": out["items"], "reply": out["reply"], "needs_crew": out["needs_crew"]})
     return {
         "model": model,
-        "correct": "{}/{}".format(ok, len(CASES) + len(SOLD_OUT)),
+        "history": history,
+        "correct": "{}/{}".format(ok, len(single) + len(MULTI)),
         "avg_seconds": round(sum(secs) / len(secs), 1),
         "max_seconds": max(secs),
         "tokens_per_sec": round(sum(tps) / len(tps), 1) if tps else None,
@@ -78,5 +108,7 @@ def run(model):
 
 
 if __name__ == "__main__":
-    for m in sys.argv[1:]:
-        print(json.dumps(run(m), ensure_ascii=False, indent=1), flush=True)
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    no_hist = "--no-history" in sys.argv
+    for m in args:
+        print(json.dumps(run(m, history=not no_hist, only_multi=no_hist or "--multi" in sys.argv), ensure_ascii=False, indent=1), flush=True)

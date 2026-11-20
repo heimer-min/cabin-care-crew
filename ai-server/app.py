@@ -1,6 +1,7 @@
 """CABIN CARE AI API 서버 (v3.3, docs/DESIGN_V33.md)
 
-POST /v1/assist   {message, lang?, booking_id?}  + Authorization: Bearer <Supabase 로그인 토큰>
+POST /v1/assist   {message, lang?, booking_id?, history?}  + Authorization: Bearer <Supabase 로그인 토큰>
+  history(v4.12): 최근 대화 8개까지 [{role: user|assistant, text, items?, needs_crew?}] — 저장하지 않음
   → {reply, items[], needs_crew, timing}
 GET  /health      → {ok, model, ollama}
 
@@ -16,7 +17,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,6 +39,8 @@ class AssistIn(BaseModel):
     message: str = Field(..., min_length=1, max_length=500)
     lang: str = Field("ko", max_length=5)
     booking_id: Optional[str] = Field(None, max_length=64)
+    # 앞 대화 (v4.12) — 모양·크기는 assistant.clean_history가 다시 검사
+    history: List[Dict[str, Any]] = Field(default_factory=list, max_length=20)
 
 
 # ---------- 회원 확인 (토큰 → 사용자, 5분 캐시) ----------
@@ -159,7 +162,7 @@ def assist(body: AssistIn, authorization: Optional[str] = Header(None)):
     rate_limit(uid)
     flight = flight_of(body.booking_id, token)
     try:
-        out = assistant.ask(body.message.strip(), MODEL, flight, body.lang, off=unavailable())
+        out = assistant.ask(body.message.strip(), MODEL, flight, body.lang, off=unavailable(), history=body.history)
     except Exception:
         raise HTTPException(503, "AI_UNAVAILABLE")
     out.pop("dropped", None)
