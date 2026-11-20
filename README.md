@@ -8,7 +8,7 @@
                                    ├──▶ Supabase (DB · 실시간 · 로그인) ◀──▶ 승무원 앱(Flutter) / crew.html
  고객 앱(passenger_app, 티켓) ─────┘            ▲
         │  "커피 두 잔이랑 담요요"                │ AI 서버 주소(app_config)
-        └──────▶ 젯슨 로컬 AI (Ollama + FastAPI, Cloudflare 터널)
+        └──────▶ 젯슨 로컬 AI (Ollama + FastAPI, Tailscale Funnel 고정 주소)
 
 [운영 관리자] 운영 페이지(admin-web, PC) ──▶ Supabase ── 운항편 편성 · 승무원 배치 · 결항·지연 · 회원 · 매출 · 직원(사번·사진)
 ```
@@ -56,7 +56,7 @@
 | `supabase/migrations/` | 이미 쓰던 데이터베이스를 데이터를 지우지 않고 바꾸는 SQL(날짜 순서대로) |
 | `supabase/reset.sql` | 데이터베이스를 통째로 지우는 SQL(구조를 새로 만들 때만) |
 | `supabase/optional/` | 최종 시연 구성이 정해졌을 때만 실행하는 SQL |
-| `ai-server/` | 젯슨 AI 서버(Python): `assistant.py`(지시문·출력 검증), `app.py`(API), `bench.py`(모델 비교), `test_api.py`(점검), `deploy.sh`·`start_tunnel.sh`·`publish_url.py`(배포·터널·주소 등록), [`JETSON_SETUP.md`](ai-server/JETSON_SETUP.md) |
+| `ai-server/` | 젯슨 AI 서버(Python): `assistant.py`(지시문·출력 검증), `app.py`(API), `bench.py`(모델 비교), `test_api.py`(점검), `deploy.sh`·`publish_url.py`·`start_tunnel.sh`(배포·주소 등록·예비 터널), [`JETSON_SETUP.md`](ai-server/JETSON_SETUP.md) |
 | **도구·테스트** | |
 | `tool/smoke_test.dart` | 실제 서버 규칙 점검(요청·여러 물품·티켓·좌석 중복·남의 예약·승무원 명단 등) |
 | `tool/use_type.dart` | 시연 타입 전환(승객 웹 `flags.js` 생성 + 검사) |
@@ -245,13 +245,13 @@ flutter run --dart-define-from-file=../config/types/typeD.json
 
 ## 6. 젯슨 로컬 AI (v3.3)
 
-집의 Jetson AGX Xavier에서 Ollama(모델 Qwen2.5 7B)와 FastAPI 서버(`ai-server/app.py`)가 Docker로 돌고, Cloudflare 임시 터널로 밖에서 HTTPS로 접속합니다. 앱은 AI 서버 주소를 Supabase `app_config.ai_url`에서 읽기 때문에, 터널 주소가 바뀌어도 앱을 다시 빌드하지 않습니다. 처음 세팅은 [ai-server/JETSON_SETUP.md](ai-server/JETSON_SETUP.md)에 있고, 평소에 쓰는 명령은 이렇습니다.
+집의 Jetson AGX Xavier에서 Ollama(모델 Qwen2.5 7B)와 FastAPI 서버(`ai-server/app.py`)가 Docker로 돌고, **Tailscale Funnel 고정 주소**(`https://hi-xavier.taild87456.ts.net`)로 밖에서 HTTPS로 접속합니다. 이 주소는 재부팅해도 바뀌지 않고, Tailscale에 가입하지 않은 사람도 열 수 있습니다. 앱은 AI 서버 주소를 Supabase `app_config.ai_url`에서 읽기 때문에, 주소를 바꿔도 앱을 다시 빌드하지 않습니다. 처음 세팅은 [ai-server/JETSON_SETUP.md](ai-server/JETSON_SETUP.md)에 있고, 평소에 쓰는 명령은 이렇습니다.
 
 | 할 일 | 명령 |
 |---|---|
 | AI 서버 코드 배포 | `sh ai-server/deploy.sh` |
-| 터널 다시 띄우기 | `sh ai-server/start_tunnel.sh` |
-| 지금 터널 주소를 앱에 알려 주기 (젯슨 재부팅·터널 재시작 뒤 꼭) | `python3 ai-server/publish_url.py` |
+| 고정 주소를 앱에 알려 주기 (처음 한 번, 주소를 바꿨을 때만) | `python3 ai-server/publish_url.py` |
+| (예비) Cloudflare 임시 터널을 띄우고 그 주소 등록 | `sh ai-server/start_tunnel.sh` → `python3 ai-server/publish_url.py --cloudflare` |
 | AI 끄기(앱의 AI 버튼만 비활성) | `python3 ai-server/publish_url.py --off` |
 | 서버 점검 | `python3 ai-server/test_api.py` |
 | 집 밖(카페 등)에서 젯슨 접속 | `ssh hi_xavier@hi-xavier` (Tailscale, [JETSON_SETUP 8장](ai-server/JETSON_SETUP.md)) — 위 명령들도 집 밖이면 자동으로 이 이름을 씀 |

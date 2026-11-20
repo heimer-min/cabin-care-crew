@@ -24,7 +24,7 @@
  QR 스캔 → 웹(브라우저) ──요청(기체 번호)──▶ PostgreSQL ──실시간──▶ Flutter 앱(갤럭시·아이폰)
  고객 앱(Flutter) ──회원·예약·요청(예약 번호)──▶ + Auth + Realtime ◀──상태 변경── / crew.html
        │                                    app_config.ai_url
-       └──HTTPS(Cloudflare 터널)──▶ [집의 젯슨] FastAPI(:8787) ──▶ Ollama · Qwen2.5 7B (GPU)
+       └──HTTPS(Tailscale Funnel 고정 주소)──▶ [집의 젯슨] FastAPI(:8787) ──▶ Ollama · Qwen2.5 7B (GPU)
 ```
 
 | 구성 요소 | 기술 | 위치 |
@@ -36,7 +36,7 @@
 | 승무원 앱 | Flutter 3.47(안드로이드·아이폰), `supabase` Dart 패키지 | `lib/`, `android/`, `ios/` |
 | 고객 앱 | Flutter 3.47(안드로이드·아이폰·웹), `supabase_flutter`, `http` | `passenger_app/` |
 | 공용 코드 | Dart 패키지(두 앱이 path 의존) | `packages/cabin_core/` |
-| AI 서버 | Python 3.11 FastAPI(Docker), Ollama 0.40, Qwen2.5 7B, Cloudflare 임시 터널 | `ai-server/` (젯슨 AGX Xavier) |
+| AI 서버 | Python 3.11 FastAPI(Docker), Ollama 0.40, Qwen2.5 7B, Tailscale Funnel(예비: Cloudflare 임시 터널) | `ai-server/` (젯슨 AGX Xavier) |
 | 이전 아이폰 앱 | SwiftUI. 보관용이며 v2 구조를 지원하지 않음 | `legacy/ios-swiftui/` |
 | 서버 | Supabase(PostgreSQL, PostgREST, Realtime, Auth), 서울 지역, 무료 플랜 | `supabase/schema.sql`, `supabase/migrations/` |
 
@@ -472,5 +472,5 @@ v2.1 다음에 세운 계획(v2.2 → v3.0 → v3.1 → v3.2 → v3.3)은 2026�
 앞으로 할 일:
 - 내부 테스트 피드백 반영(버그·개선)
 - 최종 시연 타입 결정 → 그 타입으로 APK 빌드, Netlify에 승객 웹 재배포(지금은 v1), `qr.html`로 기체 번호 QR 인쇄
-- 시연 전: 승무원 이름을 실제 이름으로(`crew_profiles`), AI 터널 주소 등록(`publish_url.py`) 또는 고정 주소 터널, 로그인 구성이면 `optional/crew_only.sql`
+- 시연 전: 승무원 이름을 실제 이름으로(`crew_profiles`), AI 고정 주소(Funnel, v4.12)가 열리는지 확인, 로그인 구성이면 `optional/crew_only.sql`
 - 앱이 꺼져 있어도 받는 푸시 알림(FCM·APNs), 기종별 실제 좌석 배치, AGP 업그레이드(compileSdk 37 경고)

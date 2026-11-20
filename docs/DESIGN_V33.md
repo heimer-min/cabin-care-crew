@@ -75,6 +75,7 @@ AI 답은 참고용이고, 실제 요청은 항상 승객이 확인 버튼을 �
 | **B. Tailscale Funnel** (추천: 시연용) | Tailscale 무료 계정(사용자가 직접 가입) | `https://젯슨이름.무엇.ts.net` 고정 | 주소가 안 바뀌어 앱에 넣어 두기 좋음 |
 | C. Cloudflare Named Tunnel | Cloudflare 계정 + 내 도메인 | 내 도메인 | 도메인이 있을 때 |
 
+- **v4.12에서 B(Tailscale Funnel)로 바꿨다.** 고정 주소 `https://hi-xavier.taild87456.ts.net`. A의 Cloudflare 터널은 예비로 남겼다. 이유는 개발 기록 33-3장.
 - 주소가 바뀌어도 앱을 다시 빌드하지 않도록, AI 서버 주소는 앱에 넣지 않고 **Supabase의 설정 표(`app_config`)에서 읽는다**. 주소가 바뀌면 대시보드에서 한 줄만 고친다.
 - 집에서 개발할 때는 터널 없이 `http://192.168.50.2:8787`로도 시험할 수 있다(같은 와이파이).
 
