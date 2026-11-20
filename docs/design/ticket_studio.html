@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>탑승권 디자인 스튜디오</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9edf2;font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;color:#1c2d40}
+  .wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;max-width:1200px;margin:auto;padding:16px}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}.preview{position:sticky;top:0;z-index:5}}
+  .preview{position:sticky;top:12px;align-self:start;background:#f4f6f9;border-radius:18px;padding:14px;border:1px solid #d7dee7}
+  .ptop{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;margin-bottom:10px}
+  .ptop button,.ptop select{font:inherit;padding:6px 10px;border-radius:9px;border:1px solid #c9d3df;background:#fff;cursor:pointer}
+  .ptop button.on{background:#142f4e;color:#fff;border-color:#142f4e}
+  .phone{margin:auto;max-width:100%;background:#f2f4f7;border-radius:26px;padding:16px;border:8px solid #1d2733;transition:width .2s}
+  .phone.auto{border:none;padding:6px;background:transparent}
+  .fit{width:100%;overflow:hidden}
+  .wrap>*{min-width:0}
+  .hint{text-align:center;font-size:12px;color:#8a96a3;margin-top:8px}
+  .panel{background:#fff;border-radius:18px;border:1px solid #d7dee7;padding:8px 14px 16px}
+  details{border-bottom:1px solid #edf0f4;padding:6px 0} summary{cursor:pointer;font-weight:800;font-size:14px;padding:6px 0;color:#142f4e}
+  .f{display:grid;grid-template-columns:120px 1fr 44px;gap:8px;align-items:center;font-size:12.5px;margin:7px 0}
+  .f input[type=range]{width:100%} .f input[type=color]{width:100%;height:28px;border:1px solid #ccd6e1;border-radius:6px;padding:0 2px;background:#fff}
+  .f select,.f input[type=text]{width:100%;font:inherit;padding:5px 6px;border:1px solid #ccd6e1;border-radius:7px}
+  .f output{font-size:11px;color:#68798b;text-align:right}
+  .tiers{display:flex;gap:6px;margin:6px 0 4px}
+  .tiers button{flex:1;font:inherit;font-weight:800;padding:9px;border-radius:10px;border:1px solid #c9d3df;background:#fff;cursor:pointer}
+  .tiers button.on{background:#142f4e;color:#fff}
+  textarea{width:100%;height:120px;font:11px ui-monospace,monospace;border:1px solid #ccd6e1;border-radius:8px;padding:8px}
+  .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px} .btns button{font:inherit;font-size:12px;padding:7px 10px;border-radius:8px;border:1px solid #c9d3df;background:#fff;cursor:pointer}
+
+  /* ---------- 탑승권 ---------- */
+  .stage{transform-origin:top left}
+  .halo{perspective:900px}
+  .bp{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:transform .45s cubic-bezier(.2,1.4,.4,1);--x:0;--y:0;--a:0}
+  .bp.drag,.bp.auto{transition:none}
+  .ly{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+  .content{position:relative;padding:16px 22px;display:flex;flex-direction:column;min-height:var(--minh)}
+  .even .content{justify-content:space-between}
+  .even .dots{margin:0}
+  .sec{display:flex;flex-direction:column}
+  .main{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+  .main .dots{margin:8px 0}
+  .main .grid{gap:10px 12px}
+  .stub{position:relative;flex:none;margin-top:12px;display:flex;flex-direction:column;justify-content:space-evenly;gap:10px;padding-top:14px;min-height:var(--stubh,130px)}
+  .stub .info{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stub .code-area{display:flex;justify-content:center;align-items:center}
+  .bars{height:38px;width:100%;background:repeating-linear-gradient(90deg,var(--value) 0 2px,transparent 2px 4px,var(--value) 4px 5px,transparent 5px 8px,var(--value) 8px 11px,transparent 11px 13px);opacity:.85;border-radius:3px}
+  .stubBig .bars{height:46px}
+  .qr{width:46px;height:46px;background:conic-gradient(var(--value) 0 25%,transparent 0 50%,var(--value) 0 75%,transparent 0) 0 0/16px 16px;opacity:.85;border-radius:4px;outline:6px solid transparent}
+  .stubBig .qr{width:64px;height:64px}
+  .perf{position:absolute;left:14px;right:14px;top:0;height:0;border-top:1.6px dashed var(--dots);opacity:.75}
+  .screen{background:var(--scrbg,#0B0F15);overflow-y:auto;overflow-x:hidden;position:relative;border-radius:18px;box-shadow:0 0 0 8px #1d2733}
+  .full .screen{border-radius:0;box-shadow:none}
+  .hdr{box-shadow:0 1px 0 rgba(255,255,255,.08);height:58px;padding:0 16px 0 20px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#102B48,#305F83);border-radius:0 0 22px 22px;color:#fff;font-weight:800;letter-spacing:2px;font-size:13px}
+  .hdr i{font-style:normal;color:#c9aa73} .hdr small{font-size:10px;letter-spacing:1.6px;color:rgba(255,255,255,.7);margin-left:6px}
+  .lang{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:20px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);letter-spacing:0}
+  .lang b{display:block;font-size:12px} .lang em{display:block;font-style:normal;font-size:8px;letter-spacing:1.2px;color:#c9d8e6}
+  .scr{padding:var(--gap,26px) 16px 0}
+  .hint2{text-align:center;font-size:12px;height:var(--gap,26px);display:flex;align-items:center;justify-content:center}
+  .req{display:block;width:100%;border-radius:12px;padding:12px;font:inherit;font-size:16px;font-weight:900;letter-spacing:.5px;position:relative;z-index:2;cursor:pointer}
+  .req.fill{background:linear-gradient(135deg,var(--btn1),var(--btn2));color:var(--btnText);border:0;box-shadow:0 4px 14px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.5)}
+  .req.outline{background:transparent;color:var(--btn1);border:1.6px solid var(--btn1)}
+  .req.glass{background:rgba(255,255,255,.14);color:var(--btn1);border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(6px)}
+  .req.off{opacity:.42;filter:grayscale(.6);cursor:default}
+  .reqnote{font-size:11.5px;text-align:center;color:var(--sub);margin-top:6px}
+  .tinyhint{font-size:10.5px;text-align:center;color:var(--label);opacity:.8}
+  #overlay{position:fixed;inset:0;z-index:50;background:var(--scrbg,#0B0F15);display:none;overflow:hidden}
+  #overlay.on{display:block}
+  #closeFull{position:fixed;z-index:60;left:50%;top:6px;transform:translateX(-50%);font:inherit;font-size:11px;padding:4px 10px;border-radius:12px;border:0;background:rgba(0,0,0,.45);color:#fff;display:none}
+  #overlay.on~#closeFull{display:block}
+  .notch{position:absolute;width:22px;height:22px;border-radius:50%;background:#f2f4f7;pointer-events:none;z-index:3}
+  .top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;letter-spacing:2px;color:var(--brand)}
+  .top em{font-style:normal;font-size:10px;letter-spacing:2.6px;margin-left:6px;font-weight:900;color:var(--accent)}
+  .cls{font-size:13px;letter-spacing:3.4px;font-weight:900;color:var(--accent)}
+  .top i{font-style:normal;color:var(--accent)}
+  .pill{font-size:11px;font-weight:800;letter-spacing:0;padding:5px 10px;border-radius:20px;background:#e4f4ea;color:#21653f}
+  .route{display:grid;grid-template-columns:auto 1fr auto;gap:10px;margin-top:14px}
+  .code{font-size:34px;font-weight:900;line-height:1;color:var(--value)}
+  .city{font-size:12px;margin-top:6px;color:var(--sub)} .time{font-size:15px;font-weight:700;margin-top:2px;color:var(--value)}
+  .r{text-align:right} .mid{padding-top:14px;text-align:center;font-size:11px;color:var(--sub)}
+  .line{height:1px;position:relative;margin-bottom:6px;background:var(--sub);opacity:.7} .line i{position:absolute;left:50%;top:-8px;transform:translateX(-50%);font-style:normal;font-size:15px;color:var(--accent)}
+  .dots{height:0;border-top:1.6px dashed var(--dots);margin:18px 0 16px;opacity:.6}
+  .grid{display:grid;grid-template-columns:11fr 14fr;gap:16px 12px}
+  .lbl{font-size:10.5px;font-weight:700;letter-spacing:1.1px;margin-bottom:4px;color:var(--label)}
+  .val{font-size:17px;font-weight:800;color:var(--value)}
+  .seat{display:inline-block;padding:0 9px;border-radius:8px;font-size:17px;font-weight:900;background:linear-gradient(135deg,var(--chip1),var(--chip2));color:var(--chipText);border:1px solid var(--accent)}
+  .foot{display:flex;align-items:center;gap:10px}
+  .foot .pnr{margin-left:auto;font-size:18px;font-weight:800;letter-spacing:3px;color:var(--accent)}
+  .prio{font-size:9.5px;font-weight:900;letter-spacing:1.6px;padding:2px 7px;border-radius:6px;border:1px solid var(--accent);color:var(--accent)}
+  .metal .code,.metal .pnr,.metal .mval{background-image:linear-gradient(180deg,var(--m1) 0%,var(--m2) 45%,var(--m3) 72%,var(--m1) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .emboss .code,.emboss .val{text-shadow:calc(var(--x)*-2px) calc(var(--y)*-2px) 0 rgba(255,255,255,.35),calc(var(--x)*2px + 1px) calc(var(--y)*2px + 2px) 3px rgba(0,0,0,.6)}
+  .para .content{transform:translate(calc(var(--x)*-6px),calc(var(--y)*-4px))}
+  .spark{position:absolute;width:3px;height:3px;border-radius:50%;opacity:0;pointer-events:none}
+  .corner{position:absolute;width:34px;height:34px;pointer-events:none}
+  /* 절취선 위/아래 배치 (마지막에 두어 앞 규칙을 덮음) */
+  .content{display:flex;flex-direction:column;min-height:0;padding:0 22px}
+  .main{display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;padding:10px 0 6px}
+  .main .dots{margin:4px 0}
+  .main .grid{gap:10px 12px}
+  .stub{position:relative;display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;margin:0;padding:10px 0 12px;gap:8px}
+  .perf{position:absolute;left:-8px;right:-8px;top:0}
+  .route{margin-top:0}
+  .scr{padding-left:16px;padding-right:16px;padding-bottom:0}
+  .hint2{display:flex;align-items:center;justify-content:center;font-size:12px}
+  .grid.lay-left2{grid-template-columns:1fr 1fr !important}
+  .grid.lay-grid3{grid-template-columns:1.05fr 1.25fr .8fr !important}
+  .grid.lay-grid3 .span2{grid-column:span 2}
+  .grid.lay-hero{grid-template-columns:1.15fr 1.2fr .75fr !important;row-gap:12px !important}
+  .big .val{font-size:19px;letter-spacing:-.2px}
+  .hero{grid-column:1/-1;display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding-bottom:2px}
+  .hero .val{font-size:22px}
+  .grid .lbl{font-size:9.5px}
+  .val,.lbl,.city,.time,.code{white-space:nowrap}
+  .hdr{justify-content:center;padding:0}
+  .hdrIn{width:100%;max-width:560px;padding:0 16px 0 20px;display:flex;align-items:center;justify-content:space-between}
+</style>
+</head>
+<body>
+<div id="overlay"></div><button id="closeFull">✕ 닫기</button>
+<div class="wrap">
+  <section class="preview">
+    <div class="ptop">
+      미리보기 화면 (브라우저 도구 막대를 뺀 보이는 크기)
+      <button data-w="card">카드만</button><button data-w="360x640">작은 폰 360×640</button><button data-w="390x748" class="on">아이폰 390×748</button><button data-w="412x780">갤럭시 412×780</button><button data-w="430x820">큰 폰 430×820</button><button data-w="390x844">긴 폰 390×844</button><button data-w="748x390">폰 가로 748×390</button><button data-w="820x1100">태블릿 820×1100</button><button data-w="1366x657">노트북 1366×657</button>
+      <select id="scrBg" title="화면 바탕색"><option value="#0B0F15">바탕: 아주 짙은 남색</option><option value="#000000">바탕: 검정</option><option value="#15181D">바탕: 짙은 회색</option><option value="#1B2430">바탕: 어두운 남회색</option><option value="#F2F4F7">바탕: 밝은 회색(예전)</option></select>
+      <select id="skyScr" title="화면 바탕 움직임"><option value="none">화면 바탕: 움직임 없음</option><option value="meteor">화면 바탕: 유성우 밤하늘</option><option value="clouds">화면 바탕: 구름 위 밤하늘</option><option value="day">화면 바탕: 맑은 낮 하늘</option><option value="media">화면 바탕: 내 영상·이미지</option></select>
+      <label style="font-size:12px">화면 바탕 파일 <input type="file" id="scrFile" accept="video/mp4,video/webm,video/quicktime,image/gif,image/webp,image/avif,image/png,image/jpeg" style="font-size:11px;max-width:170px"></label>
+      <button id="fullBtn">📱 이 기기 실제 화면으로 보기</button>
+      <button id="autoTilt">자동 흔들기 ▶</button>
+    </div>
+    <div class="phone auto" id="phone" style="border:none;padding:6px;background:transparent"><div class="fit" id="fit"></div><div class="hint">✨ 카드를 끌어서 기울여 보세요</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="tiers" id="tiers"><button data-t="first">일등석</button><button data-t="prestige">프레스티지</button><button data-t="economy">일반석</button></div>
+    <div id="controls"></div>
+    <details open><summary>설정 코드 (다 정했으면 복사해서 보내 주세요)</summary>
+      <textarea id="out" readonly></textarea>
+      <div class="btns"><button id="copy">설정 코드 복사</button><button id="reset">이 등급 처음 값으로</button><button id="paste">코드 붙여넣어 불러오기</button></div>
+    </details>
+  </section>
+</div>
+
+<script src="sky.js"></script>
+<script>
+// 사용자가 고른 설정(2026-11-21) + 크기는 공통 기본값
+const PRESETS = {
+  first: {"width": 340, "radius":10, "ratio": 1.45, "layout": "stub", "notch": true, "barcode": "barcode", "group": "1", "name": "FIRST CLASS", "seat": "1A", "pax": "김민준", "pnr": "KF7Q2M", "prio": true, "bg1": "#000000", "bg2": "#000000", "bg3": "#050505", "bgAngle": 135, "pattern": "none", "patternColor": "#e8cc86", "patternAmt": 0.06, "glow": 0, "glowColor": "#6a3c8f", "glowX": 85, "glowY": 10, "border": "solid", "bw": 2.2, "bA": "#F6E7BE", "bB": "#B68C3C", "bC": "#F1D592", "bD": "#8C6A2A", "inner": false, "innerGap": 3, "innerColor": "#D9B970", "innerAmt": 1, "triple": true, "corners": "bracket", "cornerColor": "#D9B970", "metal": false, "m1": "#FFF3CF", "m2": "#E9C878", "m3": "#B08530", "value": "#E8CC86", "label": "#A88B4A", "sub": "#C2A869", "accent": "#F1D592", "brand": "#E8CC86", "dots": "#D9B970", "chip1": "#F6E7BE", "chip2": "#B68C3C", "chipText": "#120c03", "gloss": 0.8, "holo": 0, "sparks": 9, "sparkColor": "#ffe296", "spot": 0, "aurora": 0.35, "au1": "#50ffc8", "au2": "#aa5aff", "au3": "#ff78be", "brush": 0, "prism": 0, "velvet": 0, "emboss": true, "parallax": true, "lenti": "FIRST", "seal": "", "btnStyle":"fill","btn1":"#F6E7BE","btn2":"#B68C3C","btnText":"#120c03","btnPos":"stub","flight":"active", "halo":0.45,"haloColor":"#D9B970","extra":true, "gap":26,"stubH":130, "gapT":45,"gapB":117,"cut":69, "gapX":48, "fields":"hero", "fs":0.88, "maxW":400,"minR":1.45,"maxR":1.95, "fixR":1.8, "skyT":"none","skyTAmt":0.85},
+  prestige: {"width": 340, "radius":10, "ratio": 1.45, "layout": "stub", "notch": true, "barcode": "barcode", "group": "2", "name": "PRESTIGE CLASS", "seat": "8K", "pax": "Emma MARTIN", "pnr": "KP4X8D", "prio": true, "bg1": "#140B2E", "bg2": "#2C1752", "bg3": "#1B0F3A", "bgAngle": 135, "pattern": "none", "patternColor": "#ffffff", "patternAmt": 0.05, "glow": 0.9, "glowColor": "#6a3c8f", "glowX": 90, "glowY": 0, "border": "gradient", "bw": 3.4, "bA": "#FBE3D6", "bB": "#C88B70", "bC": "#F2C7AF", "bD": "#9E6450", "inner": true, "innerGap": 4.5, "innerColor": "#E7B9A0", "innerAmt": 1, "triple": true, "corners": "none", "cornerColor": "#E7B9A0", "metal": false, "m1": "#FFF0E8", "m2": "#F2C7AF", "m3": "#B97A60", "value": "#ffffff", "label": "#D9B2C8", "sub": "#E2CFE0", "accent": "#F2C7AF", "brand": "#ffffff", "dots": "#E7B9A0", "chip1": "#FBE3D6", "chip2": "#C88B70", "chipText": "#2C1752", "gloss": 0.55, "holo": 0, "sparks": 0, "sparkColor": "#ffd6e8", "spot": 0, "aurora": 0.7, "au1": "#50ffc8", "au2": "#aa5aff", "au3": "#ff78be", "brush": 0, "prism": 0.75, "velvet": 0.4, "emboss": true, "parallax": true, "lenti": "", "seal": "", "btnStyle":"fill","btn1":"#FBE3D6","btn2":"#C88B70","btnText":"#2C1752","btnPos":"stub","flight":"active", "halo":0.5,"haloColor":"#E7B9A0","extra":true, "gap":26,"stubH":130, "gapT":45,"gapB":117,"cut":69, "gapX":48, "fields":"hero", "fs":0.88, "maxW":400,"minR":1.45,"maxR":1.95, "fixR":1.8, "skyT":"none","skyTAmt":0.85},
+  economy: {"width": 340, "radius":10, "ratio": 1.45, "layout": "stub", "notch": true, "barcode": "barcode", "group": "4", "name": "ECONOMY CLASS", "seat": "30C", "pax": "박지아", "pnr": "KY3N6R", "prio": false, "bg1": "#102B48", "bg2": "#1E4976", "bg3": "#305F83", "bgAngle": 135, "pattern": "none", "patternColor": "#ffffff", "patternAmt": 0.05, "glow": 0, "glowColor": "#ffffff", "glowX": 80, "glowY": 10, "border": "none", "bw": 1.2, "bA": "#ffffff", "bB": "#c9aa73", "bC": "#ffffff", "bD": "#c9aa73", "inner": false, "innerGap": 6, "innerColor": "#ffffff", "innerAmt": 0.3, "triple": false, "corners": "none", "cornerColor": "#c9aa73", "metal": false, "m1": "#ffffff", "m2": "#dfe9f3", "m3": "#a9bdd1", "value": "#ffffff", "label": "#B9CCDD", "sub": "#C9D8E6", "accent": "#C9AA73", "brand": "#ffffff", "dots": "#ffffff", "chip1": "#3a5f86", "chip2": "#2a4e75", "chipText": "#ffffff", "gloss": 0.5, "holo": 0.45, "sparks": 0, "sparkColor": "#ffffff", "spot": 0, "aurora": 0, "au1": "#50ffc8", "au2": "#aa5aff", "au3": "#ff78be", "brush": 0, "prism": 0, "velvet": 0, "emboss": false, "parallax": false, "lenti": "", "seal": "", "btnStyle":"fill","btn1":"#FFFFFF","btn2":"#DCE7F2","btnText":"#102B48","btnPos":"stub","flight":"active", "halo":0.45,"haloColor":"#7FB2E5","extra":true, "gap":26,"stubH":130, "gapT":45,"gapB":117,"cut":69, "gapX":48, "fields":"hero", "fs":0.88, "maxW":400,"minR":1.45,"maxR":1.95, "fixR":1.8, "skyT":"none","skyTAmt":0.85},
+};
+const R = (k, label, min, max, step) => ({ k, label, t:'range', min, max, step });
+const C = (k, label) => ({ k, label, t:'color' });
+const S = (k, label, options) => ({ k, label, t:'select', options });
+const B = (k, label) => ({ k, label, t:'check' });
+const T = (k, label) => ({ k, label, t:'text' });
+const FILE = (k, label) => ({ k, label, t:'file' });
+const GROUPS = [
+  ['크기·모양 (실제 탑승권처럼 세로로 길게)', [R('width','카드 가로(설계 폭)',280,440,2), R('ratio','세로 비율(세로÷가로)',1,2.1,0.05), R('radius','모서리 둥글기',8,36,1),
+    S('layout','늘어난 공간',[['even','칸 사이를 고르게 넓힘'],['stub','아래 절취 부분 추가(탑승 정보)'],['stubBig','아래 절취 부분 크게(바코드 강조)']]),
+    B('notch','절취선 양옆 반원 홈'), S('barcode','절취 부분 코드',[['barcode','바코드'],['qr','QR 모양'],['none','없음']]), T('group','탑승 그룹')]],
+  ['바탕', [C('bg1','색 1'), C('bg2','색 2'), C('bg3','색 3'), R('bgAngle','방향(도)',0,360,5),
+    S('pattern','무늬',[['none','없음'],['guilloche','기요셰(지폐 무늬)'],['diamond','다이아몬드'],['stripe','가는 사선'],['carbon','카본'],['leather','가죽 결'],['wave','물결'],['dots','점 무늬']]),
+    C('patternColor','무늬 색'), R('patternAmt','무늬 진하기',0,0.25,0.005),
+    R('glow','빛 번짐 세기',0,1,0.05), C('glowColor','빛 번짐 색'), R('glowX','빛 번짐 가로(%)',0,100,1), R('glowY','빛 번짐 세로(%)',0,100,1)]],
+  ['여백·절취선', [R('gapT','상단 여백(배너 ~ 티켓)',8,60,1), R('gapB','하단 여백(티켓 ~ 화면 끝, 안내 글자 포함)',30,180,1), R('gapX','좌우 여백(티켓 ~ 화면 양옆, 같게)',0,48,1), R('cut','절취선 위치(티켓 위쪽 %)',55,85,1)]],
+  ['다른 화면 크기 대비', [R('fixR','티켓 비율(세로÷가로, 모든 기기 같음)',1.3,2.2,0.01), R('maxW','티켓 최대 가로(넓은 화면)',300,520,2)]],
+  ['움직이는 배경', [S('skyT','티켓 안 배경',[['none','없음'],['meteor','유성우 밤하늘'],['clouds','구름 위 밤하늘(창밖)'],['day','맑은 낮 하늘(구름 사이 비행)'],['media','내 영상·이미지']]), R('skyTAmt','티켓 안 배경 진하기',0,1,0.05), FILE('ticket','내 영상·이미지 고르기(티켓 안)')]],
+  ['돋보이기', [ R('halo','티켓 주변 빛',0,1,0.05), C('haloColor','빛 색'), B('extra','정보 한 줄 더(기종·터미널)')]],
+  ['테두리', [S('border','종류',[['none','없음'],['solid','단색'],['gradient','금속 그라데이션']]), R('bw','두께',0.5,5,0.1),
+    C('bA','색 A'), C('bB','색 B'), C('bC','색 C'), C('bD','색 D'),
+    B('inner','안쪽 선(이중 테두리)'), R('innerGap','안쪽 선 간격',3,14,0.5), C('innerColor','안쪽 선 색'), R('innerAmt','안쪽 선 진하기',0.05,1,0.05), B('triple','한 줄 더(삼중)')]],
+  ['장식', [S('corners','모서리 장식',[['none','없음'],['deco','아르데코'],['curl','곡선 덩굴'],['bracket','각진 꺾쇠'],['dot','점 세 개']]), C('cornerColor','장식 색')]],
+  ['글자', [R('fs','글자 크기',0.7,1.15,0.01), S('fields','칸 배치',[['grid3','B. 3열 칸 (실제 항공권 방식)'],['hero','C. 이름 강조 + 3열 칸'],['left2','A. 2열 왼쪽 정렬'],]), T('name','등급 이름'), B('metal','큰 글자 금속 질감'), C('m1','금속 밝은 색'), C('m2','금속 중간 색'), C('m3','금속 어두운 색'),
+    C('value','값 글자'), C('label','칸 이름'), C('sub','도시·보조'), C('accent','강조(✦·예약번호)'), C('brand','CABIN CARE 글자'), C('dots','절취선'), B('prio','PRIORITY 표시')]],
+  ['좌석 칸', [C('chip1','채움 색 1'), C('chip2','채움 색 2'), C('chipText','좌석 글자')]],
+  ['움직임 효과 (여러 개 가능)', [R('gloss','흰 광택',0,1,0.05), R('holo','무지개 홀로',0,1,0.05), R('sparks','반짝이 입자 수',0,80,1), C('sparkColor','반짝이 색'),
+    R('spot','스포트라이트',0,1,0.05), R('aurora','오로라',0,1,0.05), C('au1','오로라 색 1'), C('au2','오로라 색 2'), C('au3','오로라 색 3'),
+    R('brush','브러시 메탈',0,1,0.05), R('prism','프리즘',0,1,0.05), R('velvet','벨벳 결 빛',0,1,0.05),
+    B('emboss','엠보싱 입체 글자'), B('parallax','패럴랙스 깊이'), T('lenti','숨은 글자(기울이면 보임)'), T('seal','인증 씰 글자(비우면 없음)')]],
+  ['기내 서비스 요청 버튼 (티켓 안)', [S('btnPos','위치',[['stub','절취 부분 안(탑승 정보 아래)'],['aboveStub','절취선 바로 위'],['bottom','맨 아래(바코드 아래)']]),
+    S('btnStyle','모양',[['fill','채움(금속 그라데이션)'],['outline','테두리만'],['glass','유리(반투명)']]), C('btn1','색 1'), C('btn2','색 2'), C('btnText','글자 색'),
+    S('flight','비행 상태(미리보기)',[['active','운항 중 → 버튼 켜짐'],['scheduled','출발 전 → 버튼 꺼짐']])]],
+  ['미리보기 글자', [T('pax','탑승객 이름'), T('seat','좌석'), T('pnr','예약번호')]],
+];
+
+const KEY = 'cabin-pass-studio-v3'; // v2: 사용자 설정을 처음 값으로, 세로 비율 추가
+let all; try { all = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { all = {}; }
+// 2026-11-21 사용자 결정: 일등석의 크기·여백을 모든 등급에 (한 번만)
+if (!all._layoutC) { for (const t of ['first', 'prestige', 'economy']) if (all[t]) Object.assign(all[t], { fields: 'hero', fs: 0.88 }); all._layoutC = true; }
+if (!all._sizeSync1) { for (const t of ['first', 'prestige', 'economy']) if (all[t]) Object.assign(all[t], {"radius": 10, "gapT": 45, "gapB": 117, "gapX": 48, "cut": 69}); all._sizeSync1 = true; }
+let tier = all._tier || 'first';
+const st = t => { if (!all[t] || !all[t]._ok) all[t] = { ...PRESETS[t], ...(all[t] || {}), _ok: true }; if (all[t].name === 'BOARDING PASS') all[t].name = 'ECONOMY CLASS'; for (const k of ['halo', 'haloColor', 'extra', 'gapT', 'gapB', 'gapX', 'cut', 'fields', 'fs', 'maxW', 'fixR', 'skyT', 'skyTAmt']) if (all[t][k] === undefined) all[t][k] = PRESETS[t][k]; return all[t]; };
+const save = () => { try { all._tier = tier; localStorage.setItem(KEY, JSON.stringify(all)); } catch {} };
+
+function buildControls() {
+  const s = st(tier);
+  controls.innerHTML = GROUPS.map(([g, fs], i) => `<details ${i <= 1 || GROUPS[i][0] === '글자' ? 'open' : ''}><summary>${g}</summary>${fs.map(f => {
+    const v = s[f.k];
+    const inp = f.t === 'range' ? `<input type="range" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}" data-k="${f.k}">`
+      : f.t === 'color' ? `<input type="color" value="${v}" data-k="${f.k}">`
+      : f.t === 'select' ? `<select data-k="${f.k}">${f.options.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select>`
+      : f.t === 'file' ? `<input type="file" accept="video/mp4,video/webm,video/quicktime,image/gif,image/webp,image/avif,image/png,image/jpeg" data-file="${f.k}"><small style="grid-column:2/4;font-size:11px;color:#68798b">${userMedia[f.k] ? '고른 파일: ' + userMedia[f.k].name : 'MP4·WebM 영상 또는 GIF·WebP 이미지 (소리 없는 5~10초 반복 영상 추천)'}</small>`
+      : f.t === 'check' ? `<input type="checkbox" ${v ? 'checked' : ''} data-k="${f.k}">`
+      : `<input type="text" value="${String(v).replace(/"/g, '&quot;')}" data-k="${f.k}">`;
+    return `<label class="f"><span>${f.label}</span>${inp}<output>${f.t === 'range' ? v : ''}</output></label>`;
+  }).join('')}</details>`).join('');
+  controls.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
+    const k = el.dataset.k;
+    s[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+    if (el.type === 'range') el.parentElement.querySelector('output').textContent = el.value;
+    save(); render();
+  }));
+  controls.querySelectorAll('[data-file]').forEach(el => el.addEventListener('change', () => pickMedia(el.dataset.file, el.files[0])));
+  tiers.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === tier));
+}
+
+const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+function patternCss(s) {
+  const c = hexA(s.patternColor, s.patternAmt), c2 = hexA(s.patternColor, s.patternAmt * .7);
+  return ({
+    guilloche: `repeating-radial-gradient(circle at 110% -10%,${c} 0 1px,transparent 1px 6px),repeating-radial-gradient(circle at -10% 110%,${c2} 0 1px,transparent 1px 8px)`,
+    diamond: `repeating-linear-gradient(45deg,${c} 0 1px,transparent 1px 12px),repeating-linear-gradient(-45deg,${c} 0 1px,transparent 1px 12px)`,
+    stripe: `repeating-linear-gradient(135deg,${c} 0 1px,transparent 1px 7px)`,
+    carbon: `repeating-linear-gradient(45deg,${c} 0 2px,transparent 2px 4px),repeating-linear-gradient(-45deg,${c2} 0 2px,transparent 2px 4px)`,
+    leather: `radial-gradient(${c} 15%,transparent 16%) 0 0/5px 5px,radial-gradient(${c2} 15%,transparent 16%) 2.5px 2.5px/5px 5px`,
+    wave: `repeating-radial-gradient(ellipse at 50% 140%,${c} 0 1px,transparent 1px 9px)`,
+    dots: `radial-gradient(${c} 1px,transparent 1.5px) 0 0/10px 10px`,
+  })[s.pattern] || 'none';
+}
+const cornerSvg = (kind, c) => ({
+  deco: `<path d="M2 32 V12 Q2 2 12 2 H32" fill="none" stroke="${c}" stroke-width="1.4"/><path d="M6 32 V14 Q6 6 14 6 H32" fill="none" stroke="${c}" stroke-opacity=".5" stroke-width=".8"/><circle cx="12" cy="12" r="2.2" fill="${c}"/><path d="M12 12 L20 4 M12 12 L4 20" stroke="${c}" stroke-width=".8"/>`,
+  curl: `<path d="M3 31 C3 14 14 3 31 3" fill="none" stroke="${c}" stroke-width="1.3"/><path d="M8 20 C8 13 13 8 20 8 C16 11 14 14 14 18 C11 18 9 19 8 20Z" fill="${c}" fill-opacity=".8"/>`,
+  bracket: `<path d="M3 20 V3 H20" fill="none" stroke="${c}" stroke-width="2"/><path d="M8 26 V8 H26" fill="none" stroke="${c}" stroke-opacity=".5" stroke-width="1"/>`,
+  dot: `<circle cx="6" cy="6" r="2.4" fill="${c}"/><circle cx="14" cy="6" r="1.4" fill="${c}" fill-opacity=".7"/><circle cx="6" cy="14" r="1.4" fill="${c}" fill-opacity=".7"/>`,
+})[kind] || '';
+
+let zoomK = 1, lastZoom = 1; // 티켓 안 내용 배율 (자리가 모자라면 1보다 작게)
+let card, sparksEls = [], dragging = null, autoOn = false, autoT = 0;
+function render() {
+  const s = st(tier);
+  const borderBg = s.border === 'gradient'
+    ? `linear-gradient(${s.bgAngle}deg,${s.bg1},${s.bg2},${s.bg3}) padding-box,linear-gradient(135deg,${s.bA},${s.bB} 30%,${s.bC} 55%,${s.bD} 80%,${s.bA}) border-box`
+    : `linear-gradient(${s.bgAngle}deg,${s.bg1},${s.bg2},${s.bg3})`;
+  const border = s.border === 'none' ? 'none' : s.border === 'solid' ? `${s.bw}px solid ${s.bA}` : `${s.bw}px solid transparent`;
+  const vars = ['m1','m2','m3','value','label','sub','accent','brand','dots','chip1','chip2','chipText'].map(k => `--${k}:${s[k]}`).join(';');
+  const corners = s.corners === 'none' ? '' : ['left:8px;top:8px', 'right:8px;top:8px;transform:scaleX(-1)', 'left:8px;bottom:8px;transform:scaleY(-1)', 'right:8px;bottom:8px;transform:scale(-1,-1)']
+    .map(p => `<svg class="corner" viewBox="0 0 34 34" style="${p}">${cornerSvg(s.corners, s.cornerColor)}</svg>`).join('');
+  const inner = s.inner ? `<div class="ly" style="inset:${s.innerGap}px;border-radius:${Math.max(4, s.radius - s.innerGap)}px;border:.8px solid ${hexA(s.innerColor, s.innerAmt)}"></div>` : '';
+  const triple = s.inner && s.triple ? `<div class="ly" style="inset:${s.innerGap + 3.5}px;border-radius:${Math.max(4, s.radius - s.innerGap - 3.5)}px;border:.6px solid ${hexA(s.innerColor, s.innerAmt * .7)}"></div>` : '';
+  const sparks = Array.from({ length: s.sparks }, (_, i) => {
+    const r1 = (Math.sin(i * 12.9898) * 43758.5453) % 1, r2 = (Math.sin(i * 78.233) * 12345.678) % 1;
+    return `<span class="spark" data-p="${(i * 2.39).toFixed(2)}" style="left:${(Math.abs(r1) * 94 + 3).toFixed(1)}%;top:${(Math.abs(r2) * 90 + 5).toFixed(1)}%;background:#fff;box-shadow:0 0 6px 2px ${hexA(s.sparkColor, .9)}"></span>`;
+  }).join('');
+  const L = (css, extra = '') => `<div class="ly" style="${css}" ${extra}></div>`;
+  const fx = [
+    s.velvet ? L(`mix-blend-mode:screen;opacity:${s.velvet};background:repeating-linear-gradient(calc(60deg + var(--x)*20deg),rgba(255,255,255,.035) 0 1px,transparent 1px 3px),radial-gradient(70% 60% at calc(50% + var(--x)*-40%) calc(40% + var(--y)*-40%),rgba(255,170,220,.3),transparent 70%)`) : '',
+    s.holo ? L(`mix-blend-mode:color;opacity:${s.holo};background:linear-gradient(calc(120deg + var(--x)*40deg),#ff8fd8,#ffe78a,#8fffd2,#8fd3ff,#c59bff,#ff8fd8)`) : '',
+    s.aurora ? L(`mix-blend-mode:screen;filter:blur(18px);opacity:${s.aurora};background:radial-gradient(40% 50% at calc(25% + var(--x)*-30%) calc(30% + var(--y)*-20%),${hexA(s.au1,.5)},transparent 70%),radial-gradient(45% 55% at calc(70% + var(--x)*-25%) calc(60% + var(--y)*-25%),${hexA(s.au2,.55)},transparent 70%),radial-gradient(35% 45% at calc(55% + var(--x)*35%) calc(20% + var(--y)*30%),${hexA(s.au3,.45)},transparent 70%)`) : '',
+    s.prism ? L(`mix-blend-mode:screen;opacity:${s.prism};background:conic-gradient(from calc(var(--x)*120deg) at calc(50% + var(--x)*-30%) calc(50% + var(--y)*-30%),rgba(255,0,80,.22),rgba(255,200,0,.22),rgba(0,255,140,.22),rgba(0,140,255,.22),rgba(200,0,255,.22),rgba(255,0,80,.22))`) : '',
+    s.brush ? L(`mix-blend-mode:screen;opacity:${s.brush};background:repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 1px,transparent 1px 2px),linear-gradient(calc(90deg + var(--y)*25deg),transparent calc(30% + var(--x)*25%),rgba(255,255,255,.24) calc(48% + var(--x)*25%),transparent calc(66% + var(--x)*25%))`) : '',
+    s.spot ? L(`mix-blend-mode:screen;opacity:${s.spot};background:radial-gradient(circle at var(--px,50%) var(--py,50%),rgba(255,255,255,.4),rgba(255,255,255,.08) 18%,transparent 40%)`) : '',
+    s.lenti ? `<div class="ly" style="display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:900;letter-spacing:10px;color:${hexA(s.accent,.18)};opacity:var(--a)">${s.lenti.replace(/</g,'')}</div>` : '',
+    s.seal ? `<div class="ly" style="inset:auto 16px 58px auto;width:44px;height:44px;border-radius:50%;background:conic-gradient(from calc(var(--x)*180deg),#ff8fd8,#ffe78a,#8fffd2,#8fd3ff,#c59bff,#ff8fd8);box-shadow:0 0 0 2px rgba(255,255,255,.5) inset;opacity:.85;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;color:#0f1c2e;letter-spacing:1px">${s.seal.replace(/</g,'')}</div>` : '',
+    sparks,
+    s.gloss ? L(`opacity:calc(${s.gloss} * var(--g,0));background:radial-gradient(circle at calc(50% + var(--x)*-55%) calc(50% + var(--y)*-55%),rgba(255,255,255,.3),rgba(255,255,255,.05) 35%,transparent 60%),linear-gradient(115deg,transparent calc(38% + var(--x)*30%),rgba(255,255,255,.16) calc(46% + var(--x)*30%),transparent calc(54% + var(--x)*30%))`) : '',
+  ].join('');
+  const metal = v => `<span class="mval">${v}</span>`;
+  // 화면 모드: 카드만 / 폰 화면(헤더 + 화면 아래까지 꽉 찬 티켓)
+  const scr = screenSize();
+  const full = !!scr;
+  // 화면 크기와 상관없이 디자인을 지키는 규칙 (태블릿·노트북·폰 가로)
+  //  ① 가로: 화면 − 좌우 여백, 단 최대 폭까지만 (넓은 화면에서는 가운데)
+  //  ② 세로: 남는 높이, 단 세로÷가로 비율이 [최소, 최대] 안에서만
+  //  ③ 높이가 모자라 최소 비율도 못 지키면 가로를 줄여 비율을 지킴 (스크롤 없음)
+  let W = s.width, cardH = Math.round(s.width * s.ratio), padT = s.gapT, padX = s.gapX, scrollMode = false;
+  if (full) {
+    // 비율 고정: 어느 기기에서나 세로÷가로 = fixR (크기만 다름). 지정한 여백은 최소값
+    const availW = scr[0] - s.gapX * 2, availH = scr[1] - 58 - s.gapT - s.gapB;
+    W = Math.min(availW, s.maxW, availH / s.fixR);
+    cardH = W * s.fixR;
+    // 폰을 가로로 돌린 것처럼 너무 낮은 화면: 보기 좋은 크기로 두고 화면을 스크롤
+    if (cardH < 380) { W = Math.min(availW, s.maxW, 340); cardH = W * s.fixR; scrollMode = true; }
+    W = Math.round(W); cardH = Math.round(cardH);
+    padX = (scr[0] - W) / 2;                       // 가운데
+    padT = s.gapT + (scrollMode ? 0 : Math.max(0, availH - cardH) / 2); // 남는 높이는 위아래로 고르게
+  }
+  // 티켓 높이 = 화면 − 배너 − 상단 여백 − 하단 여백 (스크롤 없음). 카드만 보기면 가로 × 세로 비율
+  const bwe = s.border === 'none' ? 0 : s.bw;
+  const innerW = W - bwe * 2, innerH = cardH - bwe * 2;
+  const z = Math.min(1.08, innerW / 326) * (s.fs || 1) * zoomK; // 티켓 폭에 비례 × (넘치면 더 줄이는 배율)
+  const on = s.flight !== 'scheduled';
+  const reqBtn = `<button class="req ${s.btnStyle} ${on ? '' : 'off'}">기내 서비스 요청</button>${on ? '' : '<div class="reqnote">비행이 시작되면 기내 서비스를 요청할 수 있습니다.</div>'}`;
+  const target = overlayOn ? overlay : fit;
+  if (overlayOn) fit.innerHTML = '';
+  else overlay.innerHTML = '';
+  const halo = `drop-shadow(0 14px 22px rgba(0,0,0,.45))${s.halo ? ` drop-shadow(0 0 ${Math.round(8 + s.halo * 22)}px ${hexA(s.haloColor, 0.25 + s.halo * 0.5)})` : ''}`;
+  target.innerHTML = `<div class="stage" id="stage">${full ? `<div class="screen" id="screen" style="width:${scr[0]}px;height:${scr[1]}px;overflow-x:hidden;overflow-y:${scrollMode ? 'auto' : 'hidden'};background:${screenBg()}">${skyScrKind === 'media' ? mediaLayer('screen', '') : skyScrKind !== 'none' ? `<canvas class="skyS" data-kind="${skyScrKind}" style="position:absolute;left:0;top:0;width:100%;height:100%"></canvas>` : ''}<div class="hdr" style="position:relative;z-index:2"><div class="hdrIn"><span>CABIN CARE <i>✦</i><small>AIRLINE</small></span><span class="lang">🌐<span><em>LANGUAGE</em><b>한국어</b></span>▾</span></div></div><div class="scr" style="position:relative;z-index:1;padding-top:${padT}px;padding-left:${padX}px;padding-right:${padX}px"><div class="halo" style="filter:${halo}">` : `<div class="halo" style="filter:${halo}">`}<div class="bp ${s.layout} ${s.metal ? 'metal' : ''} ${s.emboss ? 'emboss' : ''} ${s.parallax ? 'para' : ''}" id="card"
+    style="width:${W}px;height:${cardH}px;--btn1:${s.btn1};--btn2:${s.btn2};--btnText:${s.btnText};border-radius:${s.radius}px;background:${borderBg};border:${border};${vars}">
+    ${L(`background:${patternCss(s)};${s.parallax ? 'transform:translate(calc(var(--x)*14px),calc(var(--y)*10px)) scale(1.15)' : ''}`)}
+    ${s.skyT === 'media' ? mediaLayer('ticket', `opacity:${s.skyTAmt};border-radius:inherit`) : s.skyT && s.skyT !== 'none' ? `<canvas class="ly skyT" data-kind="${s.skyT}" style="width:100%;height:100%;opacity:${s.skyTAmt}"></canvas>` : ''}
+    ${s.glow ? L(`opacity:${s.glow};background:radial-gradient(110% 80% at ${s.glowX}% ${s.glowY}%,${s.glowColor} 0%,transparent 55%)`) : ''}
+    ${inner}${triple}${corners}
+    <div class="content" style="zoom:${z};width:${innerW / z}px;height:${innerH / z}px">
+      <div class="main" style="flex:${s.cut} 1 0">
+        <div class="top"><span class="cls">${s.name.replace(/</g,'')}</span><span class="pill">● 운항 중</span></div>
+        <div class="route">
+          <div><div class="code">ICN</div><div class="city">인천</div><div class="time">12:05</div></div>
+          <div class="mid"><div class="line"><i>✈</i></div>14시간 30분</div>
+          <div class="r"><div class="code">CDG</div><div class="city">파리/샤를 드골</div><div class="time">18:35</div></div>
+        </div>
+        <div class="dots"></div>
+        <div class="grid lay-${s.fields}">${fieldsHtml(s)}</div>
+      </div>
+      <div class="stub" style="flex:${100 - s.cut} 1 0">
+        <div class="perf" id="perf"></div>
+        <div class="foot"><span class="lbl" style="margin:0">예약번호</span>${s.prio ? '<span class="prio">PRIORITY</span>' : ''}<span class="pnr">${s.pnr.replace(/</g,'')}</span></div>
+        ${reqBtn}
+        ${s.barcode === 'none' ? '' : `<div class="code-area">${s.barcode === 'qr' ? '<div class="qr"></div>' : '<div class="bars"></div>'}</div>`}
+      </div>
+    </div>${fx}
+  </div></div>${full ? `<div class="hint2" style="height:${s.gapB}px;color:${hintColor()}">✨ 카드를 손가락으로 움직여 보세요</div></div></div>` : ''}</div>`;
+  card = document.getElementById('card');
+  sparksEls = [...card.querySelectorAll('.spark')];
+  // 자리가 모자라면(티켓이 정해진 높이보다 길면) '기종·터미널' 줄을 빼고 다시 → 위·아래 여백을 항상 같게
+  const mainEl = card.querySelector('.main'), stubEl = card.querySelector('.stub');
+  const gridEl = card.querySelector('.grid'), routeEl = card.querySelector('.route');
+  const need = Math.max(mainEl.scrollHeight / mainEl.clientHeight, stubEl.scrollHeight / stubEl.clientHeight,
+    gridEl.scrollWidth / gridEl.clientWidth, routeEl.scrollWidth / routeEl.clientWidth);
+  if (need > 1.005 && zoomK > 0.55) { zoomK = Math.max(0.55, zoomK / need * 0.985); return render(); }
+  lastZoom = zoomK; zoomK = 1;
+  placeNotches(s);
+  skies.forEach(k => k.stop());
+  skies = [...target.querySelectorAll('canvas.skyT, canvas.skyS')].map(c => CabinSky(c, c.dataset.kind, { amount: 1 }));
+  bind(); fitScale(); tilt(0, 0);
+  const out = { tier, ...s }; delete out._ok;
+  document.getElementById('out').value = JSON.stringify(out);
+}
+
+// 칸 배치 (A 2열 / B 3열 / C 이름 강조)
+function fieldsHtml(s) {
+  const e = v => String(v).replace(/</g, '');
+  const f = (l, v, cls = '') => `<div class="${cls}"><div class="lbl">${l}</div><div class="val">${v}</div></div>`;
+  const seat = `<div><div class="lbl">좌석</div><span class="seat">${e(s.seat)}</span></div>`;
+  const grp = e(s.group) || '—';
+  if (s.fields === 'left2') return [f('편명', 'KE901'), f('날짜', '11월 27일 (금)'), f('탑승객 이름', e(s.pax)), seat,
+    f('탑승 시작', '11:25'), f('탑승 그룹', grp), ...(s.extra ? [f('기종', 'B777-300ER'), f('출발 터미널', '인천 T2')] : [])].join('');
+  if (s.fields === 'hero') return f('탑승객 이름', e(s.pax), 'big') + seat + '<div></div>' +
+    [f('편명', 'KE901'), f('날짜', '11월 27일 (금)'), f('탑승 그룹', grp), f('탑승 시작', '11:25'),
+     ...(s.extra ? [f('기종', 'B777-300ER'), f('터미널', '인천 T2')] : [])].join('');
+  // grid3
+  return [f('편명', 'KE901'), f('날짜', '11월 27일 (금)'), seat, f('탑승객 이름', e(s.pax), 'span2'), f('탑승 그룹', grp),
+    f('탑승 시작', '11:25'), ...(s.extra ? [f('기종', 'B777-300ER'), f('터미널', '인천 T2')] : [])].join('');
+}
+
+// 절취선 양옆 반원 홈 (카드 밖 바탕색으로 덮어 파인 것처럼)
+function placeNotches(s) {
+  const perf = card.querySelector('#perf') || card.querySelectorAll('.dots')[1];
+  if (!s.notch || !perf) { card.style.webkitMask = card.style.mask = ''; return; }
+  // 절취선 높이 (화면 축소와 상관없이 카드 좌표로)
+  const bwe = s.border === 'none' ? 0 : s.bw;
+  const y = bwe + (card.clientHeight) * s.cut / 100;
+  const r = 12;
+  const m = `radial-gradient(circle ${r}px at 0 ${y}px,transparent ${r - 0.5}px,#000 ${r}px) left/51% 100% no-repeat,radial-gradient(circle ${r}px at 100% ${y}px,transparent ${r - 0.5}px,#000 ${r}px) right/51% 100% no-repeat`;
+  card.style.webkitMask = m; card.style.mask = m;
+}
+
+// 설계 폭을 지킨 채 화면 폭에 맞게 통째로 줄임 (비율 유지 → 잘리지 않음)
+function fitScale() {
+  const stage = document.getElementById('stage'); if (!stage) return;
+  if (overlayOn) { stage.style.transform = ''; return; } // 이 기기 실제 크기 그대로
+  const s = st(tier), avail = fit.clientWidth;
+  const box = document.getElementById('screen') || card;
+  const w = box.offsetWidth, h = box.offsetHeight;
+  // 가로와 화면 높이 둘 다에 맞춤 (좁은 화면에서는 미리보기가 화면의 55%까지만)
+  const maxH = innerWidth <= 860 ? innerHeight * 0.55 : innerHeight - 120;
+  const k = Math.min(1, (avail - 16) / w, maxH / h);
+  stage.style.transform = `scale(${k})`;
+  stage.style.width = w + 'px';
+  stage.style.marginLeft = Math.max(0, (avail - w * k) / 2) + 'px';
+  fit.style.height = (h * k + 10) + 'px';
+}
+addEventListener('resize', () => { if (overlayOn || screenMode === 'device') render(); else fitScale(); });
+let screenMode = all._screen || '390x748', overlayOn = false;
+let scrBgColor = all._bg || '#0B0F15';
+let skyScrKind = all._sky || 'none';
+skyScr.value = skyScrKind;
+skyScr.onchange = () => { skyScrKind = skyScr.value; all._sky = skyScrKind; save(); render(); };
+let skies = []; // 지금 돌고 있는 밤하늘들 (다시 그릴 때 멈춤)
+// 내 영상·이미지 (이 브라우저에서만 미리보기 — 파일은 서버에 올라가지 않음. 새로고침하면 다시 골라야 함)
+const userMedia = {};
+function pickMedia(where, f) {
+  if (!f) return;
+  if (userMedia[where]) URL.revokeObjectURL(userMedia[where].url);
+  userMedia[where] = { url: URL.createObjectURL(f), name: f.name, image: f.type.startsWith('image/') };
+  if (where === 'ticket') { st(tier).skyT = 'media'; save(); buildControls(); }
+  else { skyScrKind = 'media'; skyScr.value = 'media'; all._sky = 'media'; save(); }
+  render();
+}
+scrFile.onchange = () => pickMedia('screen', scrFile.files[0]);
+// 영상·이미지 한 겹 (꽉 채움)
+function mediaLayer(where, css) {
+  const m = userMedia[where];
+  if (!m) return '';
+  return m.image ? `<img src="${m.url}" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none;${css}">`
+    : `<video src="${m.url}" autoplay muted loop playsinline style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none;${css}"></video>`;
+}
+const lum = h => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+const mix = (h, t) => { const n = parseInt(h.slice(1), 16), f = c => Math.round(c + (255 - c) * t); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+// 어두운 바탕이면 티켓 뒤를 살짝 밝혀 티켓이 떠 보이게, 밝은 바탕이면 그대로
+function screenBg() { return lum(scrBgColor) < 0.35 ? `radial-gradient(90% 55% at 50% 48%,${mix(scrBgColor, 0.11)},${scrBgColor} 75%)` : scrBgColor; }
+function hintColor() { return lum(scrBgColor) < 0.35 ? 'rgba(255,255,255,.62)' : '#7d8a99'; }
+document.documentElement.style.setProperty('--scrbg', scrBgColor);
+scrBg.value = scrBgColor;
+scrBg.onchange = () => { scrBgColor = scrBg.value; all._bg = scrBgColor; save(); document.documentElement.style.setProperty('--scrbg', scrBgColor); render(); };
+// 미리보기 화면 크기 [가로, 세로] (카드만이면 null)
+function screenSize() {
+  if (overlayOn) return [innerWidth, innerHeight];
+  if (screenMode === 'card') return null;
+  return screenMode.split('x').map(Number);
+}
+
+function tilt(x, y) {
+  if (!card) return;
+  card.style.transform = `rotateY(${x * 12}deg) rotateX(${-y * 12}deg)`;
+  card.style.setProperty('--x', x); card.style.setProperty('--y', y);
+  card.style.setProperty('--g', Math.min(1, Math.hypot(x, y) * 1.6));
+  card.style.setProperty('--a', Math.max(0, Math.min(1, (Math.abs(x) - 0.45) * 2.5)));
+  skies.forEach(k => k.setTilt(x, y));
+  sparksEls.forEach(e => { const v = Math.sin(+e.dataset.p + x * 5 + y * 4); e.style.opacity = (x || y) ? Math.pow(Math.max(0, v), 6).toFixed(2) : 0; });
+}
+function bind() {
+  card.addEventListener('pointerdown', e => { dragging = [e.clientX, e.clientY]; card.setPointerCapture(e.pointerId); card.classList.add('drag'); });
+  card.addEventListener('pointermove', e => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--px', ((e.clientX - r.left) / r.width * 100) + '%'); card.style.setProperty('--py', ((e.clientY - r.top) / r.height * 100) + '%');
+    if (!dragging) return; const w = r.width * .35, h = r.height * .35;
+    tilt(Math.max(-1, Math.min(1, (e.clientX - dragging[0]) / w)), Math.max(-1, Math.min(1, (e.clientY - dragging[1]) / h)));
+  });
+  const end = () => { dragging = null; card.classList.remove('drag'); tilt(0, 0); };
+  card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+}
+function loop() {
+  if (!autoOn) return;
+  autoT += 0.02;
+  card.classList.add('auto');
+  tilt(Math.sin(autoT) * 0.8, Math.sin(autoT * 1.3) * 0.5);
+  requestAnimationFrame(loop);
+}
+document.getElementById('autoTilt').onclick = e => {
+  autoOn = !autoOn; e.target.classList.toggle('on', autoOn); e.target.textContent = autoOn ? '자동 흔들기 ■' : '자동 흔들기 ▶';
+  if (autoOn) loop(); else { card.classList.remove('auto'); tilt(0, 0); }
+};
+document.querySelectorAll('[data-w]').forEach(b => {
+  b.classList.toggle('on', b.dataset.w === screenMode);
+  b.onclick = () => {
+    document.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === b));
+    screenMode = b.dataset.w; all._screen = screenMode; save(); render();
+  };
+});
+document.getElementById('fullBtn').onclick = () => { overlayOn = true; overlay.classList.add('on'); document.body.style.overflow = 'hidden'; render(); };
+document.getElementById('closeFull').onclick = () => { overlayOn = false; overlay.classList.remove('on'); document.body.style.overflow = ''; render(); };
+tiers.onclick = e => { const t = e.target.dataset.t; if (!t) return; tier = t; save(); buildControls(); render(); };
+document.getElementById('copy').onclick = async () => {
+  const o = document.getElementById('out'); o.select();
+  try { await navigator.clipboard.writeText(o.value); } catch { document.execCommand('copy'); }
+  document.getElementById('copy').textContent = '복사됨 ✓'; setTimeout(() => document.getElementById('copy').textContent = '설정 코드 복사', 1500);
+};
+document.getElementById('reset').onclick = () => { all[tier] = { ...PRESETS[tier], _ok: true }; save(); buildControls(); render(); };
+document.getElementById('paste').onclick = () => {
+  const v = prompt('설정 코드를 붙여넣으세요'); if (!v) return;
+  try { const o = JSON.parse(v); const t = o.tier && PRESETS[o.tier] ? o.tier : tier; delete o.tier; all[t] = { ...PRESETS[t], ...o, _ok: true }; tier = t; save(); buildControls(); render(); }
+  catch { alert('코드를 읽지 못했습니다.'); }
+};
+buildControls(); render();
+</script>
+</body>
+</html>

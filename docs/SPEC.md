@@ -441,6 +441,20 @@ flutter build apk --dart-define-from-file=config/types/typeC.json   # 앱 빌드
 - 새 기능을 만들 때는 `packages/cabin_core/lib/feature_flags.dart`의 상수와 `specs`, 모든 `config/types/*.json`, `tool/use_type.dart`가 만드는 웹 키에 함께 반영합니다. 다른 기능이 꼭 필요하면 `FeatureSpec(requires: [...])`에 적습니다.
 - 시연할 조합이 정해지면 그 상태에 태그(예: `demo-final`)를 찍어 고정합니다.
 
+## 9-1. 실제 시연 구성 (시연 브랜치 전용)
+
+시연에는 승무원 앱(타입 C, 패키지 `…demo`, 이름 `Cabin Crew 시연`)과 승객 QR 웹만 쓴다. DB는 **시연용 Supabase 프로젝트**를 따로 쓴다. 화면은 UI_SPEC 7장, 결정 이유는 개발 기록 33-5장에 있다.
+
+| 항목 | 내용 |
+|---|---|
+| DB 만들기 | ① `supabase/schema.sql`(이 브랜치: 777 좌석 규칙) ② `dart run tool/create_demo_crew.dart`(crew01~06) ③ `supabase/demo/ke901_paris.sql` — 모두 여러 번 실행해도 안전 |
+| 운항편 | `KE901-20261127` ICN→CDG, HL8250(B777-300ER), 공항 시간대 `airports.tz` |
+| 좌석 | `valid_seat`: 1–2·7–12열 A·E·F·K, 28–57열(43 없음) A–F·H·J·K. `seat_cabin`: 1–12열 business |
+| 듀티 | `crew_assignments.duty_code`(PURSER·AP·YAL·YAR·YBL·YBR), `zone_seats`(좌석 문자, 비면 열 전체). 겹침 = 열과 문자가 모두 겹칠 때(`seat_letters_overlap`). 직급 `crew_profiles.rank`에 `ap` 추가 |
+| 함수 변경 | `my_assignments`(날짜 제한 없음, 듀티·좌석 문자), `flight_crew_roster`(듀티·좌석 문자), `end_flight`(운항편을 `scheduled`로 되돌린 뒤 그 편 요청 삭제 → 다시 시작 가능) |
+| 시연 좌석 | `demo_seats`(seat, passenger_name, pnr) — 누구나 읽기, 고치기는 Table Editor에서만 |
+| QR 화면 | **고객 앱 웹 빌드의 QR 모드**(`?tail=&seat=` → 로그인 없이 티켓 상세 → 같은 요청 화면, 빌드는 타입 D). `PassengerRepository.qr`: 탑승권 = 그 기체의 운항 중·예정 편 + `demo_seats`, 요청은 `tail_no`+좌석으로 insert, 내 요청 = 이 좌석·이번 비행 시작 뒤. 시각은 `airportClock`(공항 현지). AI 카드는 서버 지원 전까지 꺼짐. 시연 QR 6개 모아 보기 `demo.html`. 예비: HTML 승객 웹 `pass.js` |
+
 ## 10. 버전 계획과 앞으로 할 일
 
 v2.1 다음에 세운 계획(v2.2 → v3.0 → v3.1 → v3.2 → v3.3)은 2026년 11월 18일에 모두 끝났습니다.
