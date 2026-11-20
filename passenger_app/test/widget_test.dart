@@ -8,6 +8,7 @@ import 'package:cabin_care_passenger/screens/service_screen.dart';
 import 'package:cabin_care_passenger/screens/ticket_screen.dart';
 import 'package:cabin_care_passenger/services/passenger_repository.dart';
 import 'package:cabin_care_passenger/widgets/common.dart';
+import 'package:cabin_care_passenger/widgets/premium_pass.dart';
 import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -15,7 +16,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeRepo extends Fake implements PassengerRepository {
-  _FakeRepo({this.requests = const [], this.off = Unavailable.none});
+  _FakeRepo({this.requests = const [], this.off = Unavailable.none, this.qr});
+
+  /// (시연 브랜치) QR 모드 시험용
+  @override
+  final QrSeat? qr;
+
+  @override
+  String? qrAircraftModel = 'B777-300ER';
 
   final List<CabinRequest> requests;
   final Unavailable off;
@@ -285,6 +293,67 @@ void main() {
     expect(find.text('좌석 2A (창가) · 840,000원'), findsOneWidget);
   });
 
+  test('(시연) 좌석 QR 주소 읽기', () {
+    final q = QrSeat.fromUri(Uri.parse('http://x/?tail=hl8250&seat=30c'));
+    expect(q?.tail, 'HL8250');
+    expect(q?.seat, '30C');
+    expect(QrSeat.fromUri(Uri.parse('http://x/?tail=HL8250')), isNull);
+    expect(QrSeat.fromUri(Uri.parse('http://x/?tail=HL8250&seat=ZZ')), isNull);
+  });
+
+  testWidgets('(시연) QR 모드 첫 화면: 배너·언어 버튼·탑승권(요청 버튼 포함), 예약 변경·취소·뒤로 없음', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 748 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final repo = _FakeRepo(qr: const QrSeat('HL8250', '24A'));
+    await tester.pumpWidget(_app(TicketScreen(repo: repo, bookingId: 'qr')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LangButton), findsOneWidget);
+    expect(find.byType(PremiumPass), findsOneWidget);
+    expect(find.text('김테스트'), findsOneWidget);
+    expect(find.text('ECONOMY CLASS'), findsOneWidget);
+    expect(find.text('기내 서비스 요청'), findsOneWidget);
+    expect(find.text('예약 취소'), findsNothing);
+    expect(find.byType(BackButton), findsNothing);
+    // 티켓 비율 1.80 고정, 화면 안에 다 들어감 (스크롤 없이)
+    final r = tester.getRect(find.byType(PremiumPass));
+    expect(r.height / r.width, closeTo(1.8, 0.01));
+    expect(r.bottom, lessThanOrEqualTo(748 - PassScreenRule.gapBottom + 0.5));
+    // 티켓 안 요청 버튼을 누르면 요청 화면이 열린다 (카드 기울이기가 버튼 터치를 빼앗지 않음)
+    await tester.tap(find.text('기내 서비스 요청'));
+    await tester.pumpAndSettle();
+    expect(find.text('무엇을 도와드릴까요?'), findsOneWidget);
+  });
+
+  for (final seat in ['1A', '8K', '30C']) {
+    testWidgets('(시연) 비행 전 탑승권 $seat: 요청 버튼 꺼짐 + 안내, 작은 폰에서도 넘침 없음', (tester) async {
+      tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final repo = _SeatRepo(seat, FlightStatus.scheduled);
+      await tester.pumpWidget(_app(TicketScreen(repo: repo, bookingId: 'qr')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('비행이 시작되면 좌석에서 기내 서비스를 요청할 수 있습니다.'), findsOneWidget);
+      // 기울여도 넘침 없음
+      await tester.drag(find.byType(PremiumPass), const Offset(-120, -60));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+    });
+  }
+
+  test('(시연) 탑승권 크기 규칙: 비율 고정 · 넓은 화면은 최대 400 · 낮은 화면은 스크롤', () {
+    for (final s in const [Size(360, 582), Size(390, 690), Size(820, 1042), Size(1366, 599)]) {
+      final l = PassScreenRule.layout(s);
+      expect(l.ticket.height / l.ticket.width, closeTo(1.8, 0.001), reason: '$s');
+      expect(l.ticket.width, lessThanOrEqualTo(400));
+      expect(l.scroll, isFalse);
+      expect(l.top + l.ticket.height + PassScreenRule.gapBottom, lessThanOrEqualTo(s.height + 0.01));
+    }
+    expect(PassScreenRule.layout(const Size(748, 332)).scroll, isTrue); // 폰 가로
+  });
+
   testWidgets('티켓 상세 내 요청은 최근 1건만 보이고 더 보기·완료된 요청 정리가 동작한다', (tester) async {
     final repo = _FakeRepo(requests: [
       _req('r3', '생수', RequestStatus.pending),
@@ -433,4 +502,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('오늘 제공하지 않습니다'), findsOneWidget);
   });
+}
+
+class _SeatRepo extends _FakeRepo {
+  _SeatRepo(this.seat, this.status) : super(qr: QrSeat('HL8250', seat));
+  final String seat;
+  final FlightStatus status;
+  @override
+  Future<Booking> bookingById(String id) async {
+    final b = _sampleBooking(), f = b.flight!;
+    return Booking(
+      id: 'qr-$seat', pnr: 'KF7Q2M', flightUid: b.flightUid, seat: seat, passengerName: 'Emma MARTIN', price: 0, cancelled: false, createdAt: b.createdAt,
+      flight: Flight(id: f.id, flightNo: f.flightNo, flightDate: f.flightDate, tailNo: f.tailNo, status: status, origin: 'ICN', destination: 'CDG',
+          depTime: DateTime.utc(2026, 11, 27, 3, 5), arrTime: DateTime.utc(2026, 11, 27, 17, 35), price: 0),
+    );
+  }
 }

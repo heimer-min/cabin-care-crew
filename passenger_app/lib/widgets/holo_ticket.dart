@@ -113,7 +113,7 @@ class _HoloTicketState extends State<HoloTicket> with SingleTickerProviderStateM
               borderRadius: BorderRadius.circular(22),
               child: Stack(children: [
                 BoardingPass(booking: widget.booking, shadow: false),
-                Positioned.fill(child: IgnorePointer(child: _HoloLayers(tilt: t, live: live, gold: cabinOf(widget.booking.seat) == CabinClass.business))),
+                Positioned.fill(child: IgnorePointer(child: _HoloLayers(tilt: t, live: live, tier: passTierOf(widget.booking.seat)))),
               ]),
             ),
           ),
@@ -127,10 +127,28 @@ class _HoloTicketState extends State<HoloTicket> with SingleTickerProviderStateM
 
 /// 빛 층: 무지개 막(color+screen) · 호일 결(가는 사선) · 빛 반사(들린 쪽, screen)
 class _HoloLayers extends StatelessWidget {
-  const _HoloLayers({required this.tilt, required this.live, this.gold = false});
+  const _HoloLayers({required this.tilt, required this.live, this.tier = PassTier.economy});
   final Offset tilt;
   final bool live;
-  final bool gold; // 비즈니스석: 금박 (v4.9)
+  final PassTier tier; // (시연 브랜치) 일등석 금빛 · 프레스티지 은빛 · 일반석 무지개 (UI_SPEC 7.5-1)
+
+  bool get gold => tier == PassTier.first;
+  bool get silver => tier == PassTier.prestige;
+
+  // 프레스티지: 은빛·옅은 하늘빛 띠
+  static const _silver = [
+    Color(0xFFF2F6FF),
+    Color(0xFFBFD3FF),
+    Color(0xFFE8EEFF),
+    Color(0xFF9FB4E6),
+    Color(0xFFF5F7FF),
+    Color(0xFFF2F6FF),
+  ];
+
+  List<Color> get _band => gold ? _gold : (silver ? _silver : _rainbow);
+  // 일등석은 칠흑 검정이 떠 보이지 않게 빛 층을 아주 옅게 (금빛만 은은히)
+  double get _tintAlpha => gold ? 0.10 : (silver ? 0.14 : 0.42);
+  double get _shineAlpha => gold ? 0.045 : (silver ? 0.10 : 0.16);
 
   // 비즈니스석: 샴페인·금·연금 띠
   static const _gold = [
@@ -167,7 +185,7 @@ class _HoloLayers extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment(-1.2 - shift.dx, -1.0 - shift.dy),
                 end: Alignment(0.6 - shift.dx, 0.8 - shift.dy),
-                colors: [for (final c in gold ? _gold : _rainbow) c.withValues(alpha: gold ? 0.12 : 0.42)],
+                colors: [for (final c in _band) c.withValues(alpha: _tintAlpha)],
                 tileMode: TileMode.mirror,
               ),
             ),
@@ -181,7 +199,7 @@ class _HoloLayers extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment(-1.2 - shift.dx, -1.0 - shift.dy),
                 end: Alignment(0.6 - shift.dx, 0.8 - shift.dy),
-                colors: [for (final c in gold ? _gold : _rainbow) c.withValues(alpha: gold ? 0.09 : 0.16)],
+                colors: [for (final c in _band) c.withValues(alpha: _shineAlpha)],
                 tileMode: TileMode.mirror,
               ),
             ),
@@ -195,7 +213,7 @@ class _HoloLayers extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment(-1 + t.dx * 0.08, -1 + t.dy * 0.08),
                 end: Alignment(-0.975 + t.dx * 0.08, -0.955 + t.dy * 0.08),
-                colors: const [Color(0x00FFFFFF), Color(0x40FFFFFF), Color(0x00FFFFFF)],
+                colors: gold ? const [Color(0x00FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)] : const [Color(0x00FFFFFF), Color(0x40FFFFFF), Color(0x00FFFFFF)],
                 tileMode: TileMode.repeated,
               ),
             ),
@@ -211,7 +229,11 @@ class _HoloLayers extends StatelessWidget {
                   center: Alignment(-t.dx * 1.1, -t.dy * 1.1),
                   radius: 0.9,
                   // 비즈니스: 흰 빛 대신 옅은 금빛 (검은 가죽이 들뜨지 않게)
-                  colors: gold ? const [Color(0x38FFE3A0), Color(0x0CFFE3A0), Color(0x00FFE3A0)] : const [Color(0x66FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)],
+                  colors: gold
+                      ? const [Color(0x30FFE3A0), Color(0x0AFFE3A0), Color(0x00FFE3A0)]
+                      : silver
+                          ? const [Color(0x4DE6EEFF), Color(0x12E6EEFF), Color(0x00E6EEFF)]
+                          : const [Color(0x66FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)],
                   stops: const [0, 0.45, 1],
                 ),
               ),

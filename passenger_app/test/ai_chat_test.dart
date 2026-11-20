@@ -23,7 +23,10 @@ class _FakeAi extends Fake implements AiClient {
   }
 }
 
-class _Repo extends Fake implements PassengerRepository {}
+class _Repo extends Fake implements PassengerRepository {
+  @override
+  QrSeat? get qr => null;
+}
 
 Booking _booking() => Booking(
       id: 'b1',

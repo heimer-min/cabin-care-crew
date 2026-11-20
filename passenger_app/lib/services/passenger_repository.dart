@@ -5,8 +5,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// 고객 앱이 서버와 주고받는 것 — 회원(로그인·가입), 운항 스케줄, 좌석, 예약
 /// 규칙(좌석 중복·본인 예약·결제 금액)은 서버 함수가 지키고, 앱은 결과만 보여 준다.
 class PassengerRepository {
-  PassengerRepository(this._db);
+  PassengerRepository(this._db, {this.qr});
   final SupabaseClient _db;
+
+  /// (시연 브랜치) 좌석 QR로 들어온 경우 — 로그인 없이 기체 번호 + 좌석으로 탑승권·요청 (UI_SPEC 7.5)
+  final QrSeat? qr;
+
+  /// QR 모드에서 지금 보여 주는 운항편 (요청 목록·실시간 구독 기준)
+  Flight? _qrFlight;
+
+  /// QR 모드 탑승권의 기종 (aircraft.model, 예: B777-300ER)
+  String? qrAircraftModel;
 
   /// 같은 로그인으로 다른 서비스(AI 서버 등)를 부를 때
   SupabaseClient get client => _db;
@@ -70,7 +79,38 @@ class PassengerRepository {
     bookingsChanged.value++;
   }
 
-  Future<Booking> bookingById(String id) async =>
+  /// (시연 브랜치) QR 모드의 탑승권: 그 기체의 운항 중 → 없으면 예정 운항편 + 시연 좌석의 탑승객 이름(demo_seats)
+  Future<Booking> qrBooking() async {
+    final q = qr!;
+    final rows = await _db.from('flights').select().eq('tail_no', q.tail).inFilter('status', ['active', 'scheduled']).order('dep_time', ascending: true) as List;
+    if (rows.isEmpty) throw StateError('NO_FLIGHT');
+    final j = rows.firstWhere((r) => r['status'] == 'active', orElse: () => rows.first) as Map<String, dynamic>;
+    final f = Flight.fromJson(j);
+    _qrFlight = f;
+    try {
+      final a = await _db.from('aircraft').select('model').eq('tail_no', q.tail).limit(1) as List;
+      if (a.isNotEmpty) qrAircraftModel = a.first['model'] as String?;
+    } catch (_) {}
+    Map<String, dynamic>? seatRow;
+    try {
+      final s = await _db.from('demo_seats').select('passenger_name, pnr').eq('seat', q.seat).limit(1) as List;
+      if (s.isNotEmpty) seatRow = s.first as Map<String, dynamic>;
+    } catch (_) {}
+    final name = (seatRow?['passenger_name'] as String?)?.trim() ?? '';
+    return Booking(
+      id: 'qr-${q.seat}',
+      pnr: (seatRow?['pnr'] as String?) ?? '------',
+      flightUid: f.id,
+      seat: q.seat,
+      passengerName: name,
+      price: 0,
+      cancelled: false,
+      createdAt: DateTime.now(),
+      flight: f,
+    );
+  }
+
+  Future<Booking> bookingById(String id) async => qr != null ? qrBooking() :
       Booking.fromJson(await _db.from('bookings').select('*, flight:flights(*)').eq('id', id).single());
 
   /// 티켓 사기. 실패하면 BookingError
@@ -139,19 +179,31 @@ class PassengerRepository {
   // ---------- 기내 서비스 요청 (티켓) ----------
   /// 이 티켓으로 보낸 요청 (최근 순)
   Future<List<CabinRequest>> myRequests(String bookingId) async {
+    final q = qr, f = _qrFlight;
+    if (q != null) {
+      // QR 모드: 이 좌석에서 이번 비행이 시작된 뒤 보낸 요청
+      if (f == null || !f.active) return const [];
+      var query = _db.from('requests').select().eq('flight_uid', f.id).eq('seat', q.seat);
+      if (f.startedAt != null) query = query.gte('created_at', f.startedAt!.toUtc().toIso8601String());
+      final rows = await query.order('created_at', ascending: false).limit(50);
+      return rows.map(CabinRequest.fromJson).toList();
+    }
     final rows = await _db.from('requests').select().eq('booking_id', bookingId).order('created_at', ascending: false).limit(50);
     return rows.map(CabinRequest.fromJson).toList();
   }
 
   /// 이 티켓 요청의 상태가 바뀌면 알림 (승무원이 확인·완료)
   void Function() watchRequests(String bookingId, void Function() onChange) {
+    final qrFlight = _qrFlight;
     final ch = _db
         .channel('req-$bookingId-${DateTime.now().microsecondsSinceEpoch}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'requests',
-          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'booking_id', value: bookingId),
+          filter: qr != null && qrFlight != null
+              ? PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'flight_uid', value: qrFlight.id)
+              : PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'booking_id', value: bookingId),
           callback: (_) => onChange(),
         )
         .subscribe((s, _) {
@@ -179,7 +231,8 @@ class PassengerRepository {
     final first = lines.first;
     try {
       final row = await _db.from('requests').insert({
-        'booking_id': b.id,
+        // QR 모드: 예약 대신 기체 번호 + 좌석 → 서버 트리거가 운항 중 운항편을 붙임 (승객 웹과 같은 길)
+        if (qr != null) 'tail_no': qr!.tail else 'booking_id': b.id,
         'seat': b.seat,
         'category': first.category,
         'category_label': first.categoryLabel,
@@ -238,4 +291,21 @@ enum BookingError implements Exception {
           : msg.contains('CANNOT_CANCEL')
               ? cannotCancel
               : other;
+}
+
+/// (시연 브랜치) 좌석 QR 값 — ?tail=HL8250&seat=30C
+class QrSeat {
+  const QrSeat(this.tail, this.seat);
+  final String tail;
+  final String seat;
+
+  static final _seatRe = RegExp(r'^[1-9][0-9]{0,2}[A-Z]$');
+
+  /// 주소에서 읽기. 둘 다 올바를 때만
+  static QrSeat? fromUri(Uri u) {
+    final tail = (u.queryParameters['tail'] ?? '').toUpperCase().replaceAll(RegExp(r'[^A-Z0-9-]'), '');
+    final seat = (u.queryParameters['seat'] ?? '').toUpperCase().replaceAll(RegExp(r'\s'), '');
+    if (tail.isEmpty || tail.length > 10 || !_seatRe.hasMatch(seat)) return null;
+    return QrSeat(tail, seat);
+  }
 }

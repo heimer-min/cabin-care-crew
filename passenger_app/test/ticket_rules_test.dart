@@ -68,8 +68,8 @@ void main() {
   });
 
   test('좌석 등급별 가격 (v4.9): 1~6열 비즈니스, 가격이 없으면 일반석의 3배', () {
-    expect(cabinOf('6K'), CabinClass.business);
-    expect(cabinOf('10A'), CabinClass.economy);
+    expect(cabinOf('12K'), CabinClass.business);
+    expect(cabinOf('28A'), CabinClass.economy);
     final f = Flight(id: 'X-1', flightNo: 'KE901', flightDate: DateTime(2026, 11, 21), tailNo: 'HL8250', status: FlightStatus.scheduled, price: 280000);
     expect(f.priceFor('30A'), 280000);
     expect(f.priceFor('2A'), 840000);

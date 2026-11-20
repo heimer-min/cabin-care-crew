@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,7 @@ import '../widgets/boarding_pass.dart';
 import '../widgets/common.dart';
 import '../widgets/expand_route.dart';
 import '../widgets/holo_ticket.dart';
+import '../widgets/premium_pass.dart';
 import 'rebook_screen.dart';
 import 'service_screen.dart';
 
@@ -32,6 +35,9 @@ class _TicketScreenState extends State<TicketScreen> {
   Set<String> _hiddenDone = const {};
   bool _myOpen = false;
   void Function()? _unwatchFlight, _unwatchRequests;
+
+  /// (시연 브랜치) 좌석 QR로 들어온 화면 (UI_SPEC 7.5)
+  bool get _qr => widget.repo.qr != null;
 
   String get _hiddenKey => 'cabin-care-hidden-done:${widget.bookingId}';
   List<CabinRequest> get _visibleRequests => _requests.where((r) => !_hiddenDone.contains(r.id)).toList();
@@ -78,6 +84,8 @@ class _TicketScreenState extends State<TicketScreen> {
     try {
       final b = await widget.repo.bookingById(widget.bookingId);
       if (mounted) setState(() => _b = b);
+      // QR 모드: 비행 시작·종료 때 요청 목록도 다시 (필터를 건 실시간 구독엔 삭제 알림이 오지 않음)
+      if (_qr) _loadRequests();
     } catch (_) {
       if (mounted && _b == null) setState(() => _failed = true);
     }
@@ -202,6 +210,7 @@ class _TicketScreenState extends State<TicketScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_qr) return _qrScreen(context); // (시연 브랜치) 좌석 QR 화면 — UI_SPEC 7.5
     final b = _b;
     final darkBar = SystemUiOverlayStyle.dark.copyWith(
       statusBarColor: Colors.transparent,
@@ -213,15 +222,26 @@ class _TicketScreenState extends State<TicketScreen> {
       builder: (context, _, _) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: darkBar,
         child: Scaffold(
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            systemOverlayStyle: darkBar, // 밝은 배경 위 상태 표시줄 아이콘은 항상 어둡게
-          ),
+          appBar: _qr
+              ? statusBarCover()
+              : AppBar(
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  systemOverlayStyle: darkBar, // 밝은 배경 위 상태 표시줄 아이콘은 항상 어둡게
+                ),
           body: b == null
               ? Center(child: _failed ? Text(L.t('loadFail')) : const CircularProgressIndicator())
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
+              : Column(children: [
+                  // QR 모드: 내 티켓 홈과 같은 남색 헤더 + 언어 알약 (뒤로 가기 없음, UI_SPEC 7.5)
+                  if (_qr)
+                    HeroHeader(
+                      title: b.passengerName.isEmpty ? L.t('helloNoName') : L.t('hello', {'name': b.passengerName}),
+                      subtitle: '${b.flight?.flightNo ?? ''} · ${L.t('seat')} ${b.seat}',
+                      trailing: const LangButton(),
+                    ),
+                  Expanded(
+                    child: ListView(padding: EdgeInsets.fromLTRB(16, _qr ? 18 : 0, 16, 32), children: [
                   if (widget.justIssued) _issuedBanner(b),
                   if (b.rebookedFrom != null) _rebookedNote(b.rebookedFrom!, voluntary: b.rebookKind == 'change'),
                   if (b.flight != null && b.flight!.delayed && TicketState.of(b) == TicketState.scheduled) _delayBanner(b.flight!),
@@ -236,7 +256,7 @@ class _TicketScreenState extends State<TicketScreen> {
                   const SizedBox(height: 18),
                   _service(b),
                   // 출발 전 예정 티켓: 같은 구간 다른 편으로 변경 (v4.7) — 결항은 위 서비스 자리에 [다른 편으로 변경]
-                  if (TicketState.canChange(b)) ...[
+                  if (!_qr && TicketState.canChange(b)) ...[
                     const SizedBox(height: 18),
                     Builder(
                       builder: (c) => OutlinedButton.icon(
@@ -252,7 +272,7 @@ class _TicketScreenState extends State<TicketScreen> {
                       ),
                     ),
                   ],
-                  if (TicketState.of(b) == TicketState.scheduled || TicketState.of(b) == TicketState.flightCancelled) ...[
+                  if (!_qr && (TicketState.of(b) == TicketState.scheduled || TicketState.of(b) == TicketState.flightCancelled)) ...[
                     const SizedBox(height: 10),
                     Center(
                       child: TextButton(
@@ -261,7 +281,7 @@ class _TicketScreenState extends State<TicketScreen> {
                       ),
                     ),
                   ],
-                  if (TicketState.canHide(b)) ...[
+                  if (!_qr && TicketState.canHide(b)) ...[
                     const SizedBox(height: 6),
                     Center(
                       child: TextButton.icon(
@@ -271,6 +291,8 @@ class _TicketScreenState extends State<TicketScreen> {
                       ),
                     ),
                   ],
+                ]),
+                  ),
                 ]),
         ),
       ),
@@ -409,4 +431,105 @@ class _TicketScreenState extends State<TicketScreen> {
       ]),
     );
   }
+
+  // ---------- (시연 브랜치) 좌석 QR 화면: 배너 + 화면에 꽉 차는 탑승권 + 아래 안내 (UI_SPEC 7.5) ----------
+  static const _qrBg = Color(0xFF0B0F15); // 아주 짙은 남색 바탕 (사용자 결정)
+
+  Widget _qrScreen(BuildContext context) {
+    final b = _b;
+    final top = MediaQuery.paddingOf(context).top;
+    return ValueListenableBuilder<String>(
+      valueListenable: L.lang,
+      builder: (context, _, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+        child: Scaffold(
+          backgroundColor: _qrBg,
+          body: LayoutBuilder(builder: (context, box) {
+            final header = 58 + top;
+            final area = Size(box.maxWidth, math.max(0, box.maxHeight - header));
+            final lay = PassScreenRule.layout(area);
+            // 첫 화면 = 배너 아래 남은 높이 그대로 (스크롤 없이 티켓 전체 + 안내). 폰 가로처럼 낮으면 티켓 크기만큼
+            final firstH = lay.scroll ? lay.top + lay.ticket.height + PassScreenRule.gapBottom : area.height;
+            final left = (box.maxWidth - lay.ticket.width) / 2;
+            return SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _qrHeader(top),
+                SizedBox(
+                  height: firstH,
+                  child: Stack(children: [
+                    // 티켓 뒤만 살짝 밝힘 → 어두운 바탕에서 티켓이 떠 보임
+                    const Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(center: Alignment(0, -0.05), radius: 0.95, colors: [Color(0xFF26292F), _qrBg], stops: [0, 0.75]),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: left,
+                      top: lay.top,
+                      width: lay.ticket.width,
+                      height: lay.ticket.height,
+                      child: b == null
+                          ? Center(child: _failed ? Text(L.t('loadFail'), style: const TextStyle(color: Colors.white70)) : const CircularProgressIndicator())
+                          : PremiumPass(booking: b, aircraftModel: widget.repo.qrAircraftModel, onRequest: _openService),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: lay.top + lay.ticket.height,
+                      height: PassScreenRule.gapBottom,
+                      child: Center(child: Text(L.t('holoHint'), style: const TextStyle(fontSize: 12, color: Color(0x9EFFFFFF)))),
+                    ),
+                  ]),
+                ),
+                // 아래로 스크롤하면 내 요청
+                if (_visibleRequests.isNotEmpty)
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 28), child: _myRequests()),
+                    ),
+                  ),
+              ]),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  /// 상단 배너: CABIN CARE ✦ AIRLINE + 언어 알약 (바는 화면 전체, 안은 가운데 560)
+  Widget _qrHeader(double top) => Container(
+        height: 58 + top,
+        padding: EdgeInsets.only(top: top),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [AppColors.navyDark, AppColors.navyLight], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+          boxShadow: [BoxShadow(color: Color(0x14FFFFFF), offset: Offset(0, 1))],
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
+              child: Row(children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: [
+                      const TextSpan(text: 'CABIN CARE '),
+                      const TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
+                      TextSpan(text: '  ${L.t('brandSub')}', style: const TextStyle(color: Colors.white70, letterSpacing: 1.6, fontSize: 10)),
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13),
+                  ),
+                ),
+                const LangButton(),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

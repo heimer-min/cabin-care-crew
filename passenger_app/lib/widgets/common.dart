@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:cabin_core/cabin_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -82,7 +83,8 @@ class _LangButtonState extends State<LangButton> {
         const Text('🌐', style: TextStyle(fontSize: 16)),
         const SizedBox(width: 6),
         // 닫힌 알약은 글자 폭에 딱 맞게(Spacer가 있으면 IntrinsicWidth가 폭을 두 배로 잡음), 펼친 메뉴에서만 화살표를 오른쪽 끝으로
-        if (open) Expanded(child: label) else Flexible(child: label),
+        // (시연 브랜치) 웹(CanvasKit)은 자간 넣은 'LANGUAGE' 폭을 짧게 재서 'LANGUA'로 잘림 → 웹에서만 최소 폭
+        if (open) Expanded(child: label) else Flexible(child: kIsWeb ? ConstrainedBox(constraints: const BoxConstraints(minWidth: 74), child: label) : label),
         const SizedBox(width: 6),
         Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.white70),
       ]);
@@ -280,6 +282,9 @@ enum TicketState {
   final Color color;
   final Color background;
 
+  /// (시연 브랜치) 고객 앱 QR 모드 — 로그인 없이 좌석 QR로 들어옴 (UI_SPEC 7.5)
+  static bool qrMode = false;
+
   static TicketState of(Booking b) {
     if (b.cancelled) return cancelled;
     final f = b.flight;
@@ -300,6 +305,7 @@ enum TicketState {
 
   /// 예정인데 도착 시각(없으면 출발일)이 지났으면 지난 여행으로 본다
   static bool _past(Flight f) {
+    if (qrMode) return false; // (시연 브랜치) QR 모드: 날짜가 지나도 리허설용 예정 편은 '비행 전'
     final end = f.arrTime ?? f.flightDate.add(const Duration(days: 1));
     return end.isBefore(DateTime.now());
   }
@@ -359,15 +365,19 @@ class StateBadge extends StatelessWidget {
 
 /// ICN ──✈── NRT (코드 크게, 아래 도시·시각)
 class RouteLine extends StatelessWidget {
-  const RouteLine({super.key, required this.flight, this.onDark = false, this.size = 28});
+  const RouteLine({super.key, required this.flight, this.onDark = false, this.size = 28, this.mainColor, this.subColor, this.accent});
   final Flight flight;
   final bool onDark;
   final double size;
+  // (시연 브랜치) 좌석 등급별 탑승권 색 — 일등석은 글자까지 금색 (UI_SPEC 7.5-1)
+  final Color? mainColor;
+  final Color? subColor;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) {
-    final main = onDark ? Colors.white : AppColors.navy;
-    final sub = onDark ? const Color(0xFFC9D8E6) : Colors.black54;
+    final main = mainColor ?? (onDark ? Colors.white : AppColors.navy);
+    final sub = subColor ?? (onDark ? const Color(0xFFC9D8E6) : Colors.black54);
     final late = flight.delayed;
     final lateColor = onDark ? const Color(0xFFFFC46B) : kDelayOrange;
     Widget end(String? code, DateTime? t, CrossAxisAlignment a, {bool dep = false}) => Column(crossAxisAlignment: a, children: [
@@ -377,14 +387,14 @@ class RouteLine extends StatelessWidget {
           if (dep && late)
             // 지연: 바뀐 출발(주황) 옆에 처음 정한 출발(취소선)
             Text.rich(TextSpan(children: [
-              TextSpan(text: L.time(t), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: lateColor)),
+              TextSpan(text: L.time(airportClock(t, code)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: lateColor)),
               TextSpan(
-                text: '  ${L.time(flight.schedDepTime)}',
+                text: '  ${L.time(airportClock(flight.schedDepTime, code))}',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: sub, decoration: TextDecoration.lineThrough, decorationColor: sub),
               ),
             ]))
           else
-            Text(L.time(t), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: late && !dep ? lateColor : main)),
+            Text(L.time(airportClock(t, code)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: late && !dep ? lateColor : main)),
         ]);
     final dur = flight.depTime != null && flight.arrTime != null ? L.duration(flight.arrTime!.difference(flight.depTime!)) : '';
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -395,7 +405,7 @@ class RouteLine extends StatelessWidget {
           child: Column(children: [
             Row(children: [
               Expanded(child: Divider(color: sub, thickness: 1)),
-              Icon(Icons.flight_rounded, size: 18, color: onDark ? AppColors.gold : AppColors.blue),
+              Icon(Icons.flight_rounded, size: 18, color: accent ?? (onDark ? AppColors.gold : AppColors.blue)),
               Expanded(child: Divider(color: sub, thickness: 1)),
             ]),
             Text(dur, style: TextStyle(fontSize: 11, color: sub)),
