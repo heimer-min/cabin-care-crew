@@ -17,6 +17,31 @@ void main() {
     expect(a.seconds, 6.4);
   });
 
+  test('앞 대화는 서버 history 모양으로, 최근 8개까지 (v4.12)', () {
+    final a = AiAnswer.fromJson({
+      'reply': '커피 2잔을 요청할까요?',
+      'items': [
+        {'category': 'drink', 'category_label': '음료 및 다과', 'item': '커피', 'quantity': 2, 'meal': null},
+      ],
+      'needs_crew': false,
+    });
+    final h = aiHistory([(text: '커피 두 잔 주세요', answer: null), (text: a.reply, answer: a)]);
+    expect(h, [
+      {'role': 'user', 'text': '커피 두 잔 주세요'},
+      {
+        'role': 'assistant',
+        'text': '커피 2잔을 요청할까요?',
+        'needs_crew': false,
+        'items': [
+          {'category': 'drink', 'item': '커피', 'quantity': 2, 'meal': null},
+        ],
+      },
+    ]);
+    final many = aiHistory([for (var i = 0; i < 12; i++) (text: '물 $i', answer: null)]);
+    expect(many.length, 8);
+    expect(many.last['text'], '물 11');
+  });
+
   test('응급이면 요청 줄 없이 needsCrew', () {
     final a = AiAnswer.fromJson({'reply': '즉시 승무원 호출 버튼을 눌러 주세요', 'items': [], 'needs_crew': true});
     expect(a.needsCrew, isTrue);

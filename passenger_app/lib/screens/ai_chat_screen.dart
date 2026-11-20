@@ -56,6 +56,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final text = (preset ?? _input.text).trim();
     if (text.isEmpty || _waiting) return;
     HapticFeedback.selectionClick();
+    // 앞 대화(오류 말풍선 빼고) — 이번 말을 넣기 전에 만든다 (v4.12)
+    final history = aiHistory([
+      for (final m in _msgs)
+        if (!m.error) (text: m.text, answer: m.answer),
+    ]);
     setState(() {
       _msgs.add(_Msg.user(text));
       _input.clear();
@@ -64,7 +69,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _toBottom();
     _Msg reply;
     try {
-      reply = _Msg.ai(await widget.ai.ask(text, lang: L.lang.value, bookingId: widget.booking.id));
+      reply = _Msg.ai(await widget.ai.ask(text, lang: L.lang.value, bookingId: widget.booking.id, history: history));
     } on AiError catch (e) {
       reply = _Msg.error(L.t(switch (e) {
         AiError.tooMany => 'aiTooMany',
@@ -94,6 +99,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
   @override
   Widget build(BuildContext context) {
     final b = widget.booking;
+    // 마지막 요청 카드만 요청할 수 있다 — 그 위의 카드는 '바뀌었습니다'로 흐리게 (v4.12)
+    final lastCard = _msgs.lastIndexWhere((m) => m.answer != null && m.answer!.lines.isNotEmpty && !m.answer!.needsCrew);
     return ValueListenableBuilder<String>(
       valueListenable: L.lang,
       builder: (context, _, _) => Scaffold(
@@ -120,7 +127,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       ),
                   ]),
                 ),
-              for (final m in _msgs) m.mine ? _userBubble(m.text) : _answer(m),
+              for (final (i, m) in _msgs.indexed) m.mine ? _userBubble(m.text) : _answer(m, replaced: i < lastCard),
               if (_waiting)
                 _aiBubble(Row(mainAxisSize: MainAxisSize.min, children: [
                   const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -207,7 +214,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     return meal != null ? meal.textFor(L.lang.value).name : L.item(v);
   }
 
-  Widget _answer(_Msg m) {
+  Widget _answer(_Msg m, {bool replaced = false}) {
     if (m.error) return _aiBubble(Text(m.text, style: const TextStyle(color: Colors.black54, fontSize: 13.5)), color: const Color(0xFFF2F4F7));
     final a = m.answer!;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -229,16 +236,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
           child: Text(L.t('aiEmergency'), style: const TextStyle(color: Color(0xFFB71C1C), fontWeight: FontWeight.w800, fontSize: 14)),
         )
       else if (a.lines.isNotEmpty)
-        Container(
-          margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: AppColors.blue, width: 1.5)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(L.t('aiRequest'), style: const TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w800, color: AppColors.blue)),
-            for (final l in a.lines) LineRow(line: l),
-            const SizedBox(height: 6),
-            FilledButton(onPressed: () => _request(a.lines), child: Text(L.t('aiSendThis'))),
-          ]),
+        Opacity(
+          opacity: replaced ? 0.5 : 1,
+          child: Container(
+            margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: AppColors.blue, width: 1.5)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(L.t('aiRequest'), style: const TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w800, color: AppColors.blue)),
+              for (final l in a.lines) LineRow(line: l),
+              const SizedBox(height: 6),
+              if (replaced)
+                Text(L.t('aiReplaced'), style: const TextStyle(fontSize: 12, color: Colors.black54, fontWeight: FontWeight.w600))
+              else
+                FilledButton(onPressed: () => _request(a.lines), child: Text(L.t('aiSendThis'))),
+            ]),
+          ),
         ),
     ]);
   }

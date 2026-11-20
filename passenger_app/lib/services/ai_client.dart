@@ -30,6 +30,26 @@ class AiAnswer {
 
 enum AiError implements Exception { unavailable, tooMany, login, other }
 
+/// 앞 대화를 서버 `history` 모양으로 (v4.12, UI_SPEC 4.6.5 '대화 이어 가기')
+/// turns: 화면의 말풍선 순서대로 (승객 말이면 answer 없음). 오류 말풍선은 넣지 않는다. 최근 [max]개만.
+List<Map<String, dynamic>> aiHistory(List<({String text, AiAnswer? answer})> turns, {int max = 8}) {
+  final out = <Map<String, dynamic>>[
+    for (final t in turns)
+      if (t.answer == null)
+        {'role': 'user', 'text': t.text}
+      else
+        {
+          'role': 'assistant',
+          'text': t.answer!.reply,
+          'needs_crew': t.answer!.needsCrew,
+          'items': [
+            for (final l in t.answer!.lines) {'category': l.category, 'item': l.item, 'quantity': l.quantity, 'meal': l.meal},
+          ],
+        },
+  ];
+  return out.length > max ? out.sublist(out.length - max) : out;
+}
+
 /// 젯슨 로컬 AI 서버 호출 (v3.3, 스위치 FEATURE_AI_CHAT) — docs/DESIGN_V33.md
 /// 서버 주소는 앱에 넣지 않고 Supabase app_config.ai_url에서 읽는다(터널 주소가 바뀌어도 다시 빌드 불필요).
 class AiClient {
@@ -54,7 +74,8 @@ class AiClient {
   }
 
   /// 질문·요청 보내기. 항공편 정보는 서버가 내 예약으로 직접 조회(booking id만 보냄)
-  Future<AiAnswer> ask(String message, {required String lang, String? bookingId}) async {
+  /// history: 앞 대화([aiHistory]) — 서버가 모델에 앞 대화로 넘긴다(v4.12). 서버는 저장하지 않음
+  Future<AiAnswer> ask(String message, {required String lang, String? bookingId, List<Map<String, dynamic>> history = const []}) async {
     final url = _url;
     final token = _db.auth.currentSession?.accessToken;
     if (url == null) throw AiError.unavailable;
@@ -64,7 +85,7 @@ class AiClient {
           .post(
             Uri.parse('$url/v1/assist'),
             headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
-            body: jsonEncode({'message': message, 'lang': lang, 'booking_id': bookingId}),
+            body: jsonEncode({'message': message, 'lang': lang, 'booking_id': bookingId, 'history': history}),
           )
           .timeout(const Duration(seconds: 60));
       switch (res.statusCode) {
