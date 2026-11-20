@@ -27,6 +27,9 @@ class CrewProfile {
 
   bool get isPurser => rank == 'purser';
 
+  /// 부사무장 (시연 브랜치, rank 'ap')
+  bool get isAssistantPurser => rank == 'ap';
+
   Map<String, Object> toJson() =>
       {
         'crew_id': crewId,

@@ -10,6 +10,7 @@ import 'package:cabin_core/cabin_core.dart';
 import '../services/alerts.dart';
 import '../services/assignment.dart';
 import '../services/crew_auth.dart';
+import '../services/duty_zone.dart';
 import '../services/request_repository.dart';
 
 enum Connection { connecting, live, offline }
@@ -38,6 +39,9 @@ class RequestStore extends ChangeNotifier {
     keepAwake = _prefs.getBool('keepAwake') ?? true;
     zoneFrom = _prefs.getInt('zoneFrom');
     zoneTo = _prefs.getInt('zoneTo');
+    zoneSeats = _prefs.getString('zoneSeats');
+    dutyCode = _prefs.getString('dutyCode');
+    viewAll = _prefs.getBool('viewAll') ?? false;
     deviceId = _prefs.getString('deviceId') ?? _newDeviceId();
     flightDate = _loadFlightDate();
     _loadDoneCleared();
@@ -144,7 +148,7 @@ class RequestStore extends ChangeNotifier {
       if (before != null && before.flightUid == target.flightUid && before.signature != target.signature) {
         notice = '배치가 바뀌었습니다: ${target.flightNo} · ${target.zoneLabel}';
       }
-    } else if (zoneFrom != null || zoneTo != null) {
+    } else if (zoneFrom != null || zoneTo != null || dutyCode != null) {
       await setZone(null, null); // 배치가 빠졌으면 예전 구역도 버림
     }
     await refreshRoster();
@@ -186,7 +190,7 @@ class RequestStore extends ChangeNotifier {
   Future<void> selectAssignment(CrewAssignment a) => _applyAssignment(a);
 
   Future<void> _applyAssignment(CrewAssignment a) async {
-    if (a.zoneFrom != zoneFrom || a.zoneTo != zoneTo) await setZone(a.zoneFrom, a.zoneTo);
+    if (a.zone != zone) await setZone(a.zoneFrom, a.zoneTo, seats: a.zoneSeats, duty: a.dutyCode);
     await changeFlight(a.flightNo, date: a.flightDate, tail: a.tailNo);
   }
 
@@ -206,6 +210,39 @@ class RequestStore extends ChangeNotifier {
   late bool keepAwake;
   int? zoneFrom; // 담당 구역 시작 열 (null = 처음부터)
   int? zoneTo; // 담당 구역 끝 열 (null = 끝까지)
+  String? zoneSeats; // 담당 좌석 문자 'ABCD' (null = 열 전체, 시연 브랜치)
+  String? dutyCode; // 듀티 코드 PURSER·AP·YAL… (시연 브랜치)
+  bool viewAll = false; // 전체 보기 (PURSER·AP만, UI_SPEC 7.3)
+
+  DutyZone get zone => DutyZone(from: zoneFrom, to: zoneTo, seats: zoneSeats, duty: dutyCode);
+
+  /// 전체 좌석 요청을 볼 수 있는 듀티인지
+  bool get canViewAll => overviewDuties.contains(dutyCode);
+
+  /// 이코노미 지원을 하는 듀티(부사무장)인지
+  bool get isBackup => dutyCode == 'AP';
+
+  /// 일반석 요청이 접수된 채 [backupMinutes]분 넘게 기다림 → AP 지원 대상
+  bool needsBackup(CabinRequest r, [DateTime? now]) =>
+      isBackup &&
+      !zone.coversSeat(r.seat) &&
+      cabinOf(r.seat) == CabinClass.economy &&
+      r.status == RequestStatus.pending &&
+      (now ?? DateTime.now()).difference(r.createdAt).inMinutes >= backupMinutes;
+
+  /// 그 좌석을 맡은 듀티 코드 (전체 보기 카드 배지용)
+  String? dutyOf(String seat) {
+    for (final m in zoneMembers) {
+      if (m.dutyCode != null && m.coversSeat(seat)) return m.dutyCode;
+    }
+    return null;
+  }
+
+  Future<void> setViewAll(bool v) async {
+    viewAll = v;
+    await _prefs.setBool('viewAll', v);
+    notifyListeners();
+  }
   DateTime? _doneClearedAt; // 이 시각까지 완료된 요청은 '완료' 목록에서 숨김 (이 폰에서만)
   late final String deviceId; // 배치 현황에서 이 기기를 구별하는 값
   /// 출발일 — 같은 편명은 매일 운항하므로 '편명 + 출발일'이 운항편 하나다.
@@ -375,7 +412,8 @@ class RequestStore extends ChangeNotifier {
         if (gone == null) return;
         _requests = _requests.where((r) => r.id != oldId).toList();
         freshIds.remove(oldId);
-        if (gone.status == RequestStatus.pending && inZone(gone)) {
+        // (시연 브랜치) 비행 종료로 요청 기록이 지워질 때는 '승객이 취소' 안내를 띄우지 않음
+        if (gone.status == RequestStatus.pending && inZone(gone) && flightActive) {
           notice = '${gone.seat} 승객이 요청을 취소했습니다 (${gone.item})';
         }
     }
@@ -387,7 +425,7 @@ class RequestStore extends ChangeNotifier {
     final ch = _crewChannel;
     if (ch == null) return;
     _repo
-        .trackCrew(ch, CrewMember(key: deviceId, name: crewName, zoneFrom: zoneFrom, zoneTo: zoneTo, uid: crewAuth?.userId))
+        .trackCrew(ch, CrewMember(key: deviceId, name: crewName, zoneFrom: zoneFrom, zoneTo: zoneTo, zoneSeats: zoneSeats, dutyCode: dutyCode, uid: crewAuth?.userId))
         .catchError((_) => ChannelResponse.error);
   }
 
@@ -405,6 +443,8 @@ class RequestStore extends ChangeNotifier {
           name: r.isPurser ? '${r.name} ★' : r.name,
           zoneFrom: r.zoneFrom,
           zoneTo: r.zoneTo,
+          zoneSeats: r.zoneSeats,
+          dutyCode: r.dutyCode,
           uid: r.userId,
           online: r.userId == me || online.contains(r.userId),
         ),
@@ -427,9 +467,14 @@ class RequestStore extends ChangeNotifier {
     return reminderMinutes.where((m) => waited >= m).length;
   }
 
+  final Set<String> _backedUp = {}; // 이미 지원 알림을 보낸 요청
+
   void _checkReminders() {
     final now = DateTime.now();
     for (final r in _requests) {
+      if (!unassigned && needsBackup(r, now) && _backedUp.add(r.id)) {
+        Alerts.backup(r, backupMinutes, sound: soundOn);
+      }
       if (r.status != RequestStatus.pending || !inZone(r)) continue;
       final level = _reminderLevel(r, now);
       if (level > (_reminded[r.id] ?? 0)) {
@@ -488,26 +533,21 @@ class RequestStore extends ChangeNotifier {
 
   // ---------- 목록 ----------
 
-  bool inZone(CabinRequest r) {
-    final row = r.row;
-    if (zoneFrom != null && row < zoneFrom!) return false;
-    if (zoneTo != null && row > zoneTo!) return false;
-    return true;
-  }
+  /// 내 구역 좌석인지 (열 + 좌석 문자). 알림·NEW 표시 기준
+  bool inZone(CabinRequest r) => zone.coversSeat(r.seat);
+
+  /// 목록에 보일 요청: 내 구역 + (AP) 지원 대상 + (PURSER·AP 전체 보기) 전부
+  bool _listed(CabinRequest r) => (canViewAll && viewAll) || inZone(r) || needsBackup(r);
 
   bool get hasZone => zoneFrom != null || zoneTo != null;
 
-  /// 예: 20–35열, 20열~, ~35열
-  String? get zoneLabel {
-    if (!hasZone) return null;
-    if (zoneFrom != null && zoneTo != null) return '$zoneFrom–$zoneTo열';
-    return zoneFrom != null ? '$zoneFrom열~' : '~$zoneTo열';
-  }
+  /// 예: YAL · 28–42열 A–D, 20–35열, 20열~
+  String? get zoneLabel => hasZone || dutyCode != null ? zone.label : null;
 
   List<CabinRequest> items(BoardFilter f) {
     if (unassigned) return const [];
     int oldestFirst(CabinRequest a, CabinRequest b) => a.createdAt.compareTo(b.createdAt);
-    final mine = _requests.where(inZone);
+    final mine = _requests.where(_listed);
     return switch (f) {
       BoardFilter.pending => mine.where((r) => r.status == RequestStatus.pending).toList()..sort(oldestFirst),
       BoardFilter.inProgress => mine.where((r) => r.status == RequestStatus.inProgress).toList()..sort(oldestFirst),
@@ -574,6 +614,7 @@ class RequestStore extends ChangeNotifier {
     crew = const [];
     freshIds.clear();
     _reminded.clear();
+    _backedUp.clear();
     _loadedOnce = false;
     _loadDoneCleared();
     await connect();
@@ -600,6 +641,11 @@ class RequestStore extends ChangeNotifier {
   Future<String?> endFlight() async {
     try {
       flightInfo = await _repo.endFlight(flightUid);
+      // (시연 브랜치) 서버가 이번 비행의 요청을 지웠으므로 이 폰의 목록도 비운다 (UI_SPEC 7.4)
+      _requests = [];
+      freshIds.clear();
+      _reminded.clear();
+      _backedUp.clear();
       notifyListeners();
       return null;
     } on PostgrestException catch (e) {
@@ -627,13 +673,17 @@ class RequestStore extends ChangeNotifier {
         .toList();
   }
 
-  /// 담당 구역 (열 번호). 둘 다 null 이면 전체.
-  Future<void> setZone(int? from, int? to) async {
+  /// 담당 구역 (열 번호 + 좌석 문자 + 듀티). 열이 둘 다 null 이면 전체.
+  Future<void> setZone(int? from, int? to, {String? seats, String? duty}) async {
     if (from != null && to != null && from > to) (from, to) = (to, from);
     zoneFrom = from;
     zoneTo = to;
+    zoneSeats = seats;
+    dutyCode = duty;
     from == null ? await _prefs.remove('zoneFrom') : await _prefs.setInt('zoneFrom', from);
     to == null ? await _prefs.remove('zoneTo') : await _prefs.setInt('zoneTo', to);
+    seats == null ? await _prefs.remove('zoneSeats') : await _prefs.setString('zoneSeats', seats);
+    duty == null ? await _prefs.remove('dutyCode') : await _prefs.setString('dutyCode', duty);
     _shareMe();
     notifyListeners();
   }

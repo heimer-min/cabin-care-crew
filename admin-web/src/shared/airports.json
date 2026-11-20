@@ -23,5 +23,10 @@
     "code": "KIX",
     "ko": "오사카/간사이",
     "en": "Osaka Kansai"
+  },
+  {
+    "code": "CDG",
+    "ko": "파리/샤를 드골",
+    "en": "Paris-CDG"
   }
 ]

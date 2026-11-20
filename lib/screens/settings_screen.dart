@@ -110,7 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('비행을 종료할까요?'),
-        content: Text('${store.flightUid} 비행을 종료하면 승객이 더 이상 요청을 보낼 수 없습니다.\n받은 요청 목록은 그대로 남습니다.'),
+        content: Text('${store.flightUid} 비행을 종료하면 이번 비행의 요청 기록이 모두 지워지고 비행 시작 전 상태로 돌아갑니다.\n다시 비행 시작을 눌러 연습을 이어 갈 수 있습니다.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('비행 종료')),
@@ -123,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(() => _flightBusy = false);
     if (error == null) HapticFeedback.lightImpact();
-    _toast(error ?? '비행을 종료했습니다.');
+    _toast(error ?? '비행을 종료했습니다. 요청 기록을 지우고 비행 시작 전으로 되돌렸습니다.');
   }
 
   void _toast(String msg) => ScaffoldMessenger.of(context)
@@ -236,10 +236,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(width: 10),
           Expanded(
+            // (시연 브랜치) 비행 종료는 빨간 계열로 분명하게 — 어두운 톤에서 잘 안 보였음 (UI_SPEC 7.3)
             child: OutlinedButton.icon(
               onPressed: _flightBusy || !canEnd ? null : _end,
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              icon: const Icon(Icons.flight_land_rounded, size: 20),
+              style: !canEnd
+                  ? OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)))
+                  : OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                backgroundColor: _dark ? const Color(0xFF3A1B1F) : Colors.white,
+                foregroundColor: _dark ? const Color(0xFFFF9B9B) : const Color(0xFFC62828),
+                side: BorderSide(color: _dark ? const Color(0xFFFF7B7B) : const Color(0xFFC62828), width: 1.5),
+                textStyle: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              icon: const Icon(Icons.stop_circle_outlined, size: 20),
               label: const Text('비행 종료'),
             ),
           ),
@@ -591,7 +601,7 @@ class _CurrentFlight extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${a.flightNo} · ${d.month}/${d.day} (${_w[d.weekday - 1]})$time',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: _Pal.of(context).ink)),
-            Text('${a.origin ?? ''}${a.origin == null ? '' : ' → '}${a.destination ?? ''} · ${a.tailNo} · ${a.isPurser ? '★ 사무장' : '승무원'} · ${a.zoneLabel}',
+            Text('${a.origin ?? ''}${a.origin == null ? '' : ' → '}${a.destination ?? ''} · ${a.tailNo} · ${a.isPurser ? '★ 사무장' : (a.dutyCode == 'AP' ? '부사무장' : '승무원')} · ${a.zoneLabel}',
                 style: TextStyle(fontSize: 13, color: _Pal.of(context).sub)),
           ]),
         ),

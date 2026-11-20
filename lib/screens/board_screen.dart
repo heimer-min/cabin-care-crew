@@ -78,6 +78,7 @@ class _BoardScreenState extends State<BoardScreen> {
           final now = DateTime.now();
           return Column(children: [
             _header(context),
+            if (store.canViewAll && !store.unassigned) _viewToggle(),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: SizedBox(
@@ -117,6 +118,10 @@ class _BoardScreenState extends State<BoardScreen> {
                             isBusy: store.busyIds.contains(r.id),
                             onTap: () => store.acknowledge(r.id),
                             onStatus: (s) => _changeStatus(r, s),
+                            tag: store.needsBackup(r, now)
+                                ? '지원'
+                                : (store.inZone(r) ? null : store.dutyOf(r.seat)),
+                            tagIsBackup: store.needsBackup(r, now),
                           );
                         },
                       ),
@@ -127,6 +132,28 @@ class _BoardScreenState extends State<BoardScreen> {
       ),
     );
   }
+
+  /// 내 구역 | 전체 (사무장·부사무장만, UI_SPEC 7.3)
+  Widget _viewToggle() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Row(children: [
+          Text(store.viewAll ? '모든 좌석의 요청을 보는 중' : '내 구역 요청만 보는 중',
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          const Spacer(),
+          CupertinoSlidingSegmentedControl<bool>(
+            groupValue: store.viewAll,
+            onValueChanged: (v) {
+              if (v == null || v == store.viewAll) return;
+              HapticFeedback.selectionClick();
+              store.setViewAll(v);
+            },
+            children: const {
+              false: Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: Text('내 구역', style: TextStyle(fontSize: 12))),
+              true: Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: Text('전체', style: TextStyle(fontSize: 12))),
+            },
+          ),
+        ]),
+      );
 
   Widget _header(BuildContext context) {
     return Container(
@@ -186,15 +213,21 @@ class _BoardScreenState extends State<BoardScreen> {
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                   ),
                 ],
-                if (store.zoneLabel != null && !store.unassigned) ...[
-                  const Text('  ·  ', style: TextStyle(color: Colors.white70)),
-                  const Icon(Icons.event_seat_rounded, color: Colors.white, size: 18),
-                  const SizedBox(width: 4),
-                  Text(store.zoneLabel!,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-                ],
               ]),
             ),
+            // 담당 구역은 둘째 줄 (한 줄이면 이름이 잘림, UI_SPEC 7.3)
+            if (store.zoneLabel != null && !store.unassigned) ...[
+              const SizedBox(height: 6),
+              Row(children: [
+                const Icon(Icons.event_seat_rounded, color: Colors.white, size: 18),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(store.zoneLabel!,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                ),
+              ]),
+            ],
             if (!store.unassigned) ...[const SizedBox(height: 10), _flightPill(context)], // 배치가 없으면 이전 편의 기체·운항 상태를 보여 주지 않음
           ]),
         ),
@@ -266,7 +299,9 @@ class _BoardScreenState extends State<BoardScreen> {
         Text(_filter == BoardFilter.done ? '완료된 요청이 없습니다' : '새 요청이 없습니다',
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        Text(store.hasZone ? '담당 구역(${store.zoneLabel}) 요청만 표시됩니다.' : '승객이 QR로 요청하면 이곳에 바로 표시됩니다.',
+        Text(store.canViewAll && store.viewAll
+                ? '승객이 QR로 요청하면 이곳에 바로 표시됩니다.'
+                : store.hasZone ? '담당 구역(${store.zoneLabel}) 요청만 표시됩니다.' : '승객이 QR로 요청하면 이곳에 바로 표시됩니다.',
             textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
       ]);
 }

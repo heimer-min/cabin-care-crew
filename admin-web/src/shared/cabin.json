@@ -2,31 +2,47 @@
   "name": "demoCabin",
   "sections": [
     {
-      "name": "비즈니스",
+      "name": "일등석",
       "firstRow": 1,
-      "lastRow": 6,
+      "lastRow": 2,
       "skipRows": [],
       "blocks": [
         [
-          "A",
-          "C"
+          "A"
         ],
         [
-          "D",
+          "E",
           "F"
         ],
         [
-          "H",
+          "K"
+        ]
+      ]
+    },
+    {
+      "name": "프레스티지",
+      "firstRow": 7,
+      "lastRow": 12,
+      "skipRows": [],
+      "blocks": [
+        [
+          "A"
+        ],
+        [
+          "E",
+          "F"
+        ],
+        [
           "K"
         ]
       ]
     },
     {
       "name": "일반석",
-      "firstRow": 10,
-      "lastRow": 48,
+      "firstRow": 28,
+      "lastRow": 57,
       "skipRows": [
-        13
+        43
       ],
       "blocks": [
         [
@@ -37,8 +53,7 @@
         [
           "D",
           "E",
-          "F",
-          "G"
+          "F"
         ],
         [
           "H",
@@ -48,5 +63,5 @@
       ]
     }
   ],
-  "totalSeats": 416
+  "totalSeats": 293
 }

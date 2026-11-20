@@ -12,7 +12,13 @@ class RequestCard extends StatelessWidget {
     required this.isBusy,
     required this.onTap,
     required this.onStatus,
+    this.tag,
+    this.tagIsBackup = false,
   });
+
+  /// 좌석 옆 작은 배지 (시연 브랜치): 전체 보기의 담당 듀티 `YAR`(회색) 또는 이코노미 지원 `지원`(주황)
+  final String? tag;
+  final bool tagIsBackup;
 
   final CabinRequest request;
   final DateTime now;
@@ -46,6 +52,17 @@ class RequestCard extends StatelessWidget {
               Text(r.seat,
                   style: const TextStyle(
                       fontSize: 30, fontWeight: FontWeight.w900, color: AppColors.navy, letterSpacing: -0.5)),
+              if (tag != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                      color: tagIsBackup ? AppColors.late : const Color(0xFFE9EDF2), borderRadius: BorderRadius.circular(8)),
+                  child: Text(tag!,
+                      style: TextStyle(
+                          color: tagIsBackup ? Colors.white : const Color(0xFF5B6C7E), fontSize: 11, fontWeight: FontWeight.w800)),
+                ),
+              ],
               if (isFresh) ...[
                 const SizedBox(width: 8),
                 Container(

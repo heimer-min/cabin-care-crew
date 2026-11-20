@@ -47,4 +47,13 @@ void main() {
     final b = CrewAssignment.fromJson(row('KE901', 'scheduled', DateTime(2026, 11, 19, 9), from: 21, to: 40));
     expect(a.signature == b.signature, isFalse);
   });
+
+  test('(시연) 도착 시각이 지난 날에도 예정 편에 연결하고, 듀티·좌석 문자를 읽는다', () {
+    final j = row('KE901', 'scheduled', DateTime(2026, 11, 27, 12, 5), from: 28, to: 42)
+      ..['duty_code'] = 'YAL'
+      ..['zone_seats'] = 'ABCD';
+    final a = CrewAssignment.fromJson(j);
+    expect(a.zoneLabel, 'YAL · 28–42열 A–D');
+    expect(CrewAssignment.pick([a], DateTime(2026, 12, 3))?.flightNo, 'KE901');
+  });
 }

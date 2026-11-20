@@ -81,7 +81,6 @@ class _FlightCard extends StatelessWidget {
 
   static const _w = ['월', '화', '수', '목', '금', '토', '일'];
   static String _t(DateTime? t) => t == null ? '--:--' : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-  static String _zone(int? f, int? t) => f == null || t == null ? '전체 좌석' : '$f–$t열';
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +128,7 @@ class _FlightCard extends StatelessWidget {
             Row(children: [
               const Text('내 구역', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.black54)),
               const SizedBox(width: 8),
-              Text(_zone(a.zoneFrom, a.zoneTo), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.navy)),
+              Text(a.zoneLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.navy)),
               const SizedBox(width: 10),
               // 객실 앞(1열)~뒤(48열) 위의 내 구역
               Expanded(
@@ -185,7 +184,7 @@ class _FlightCard extends StatelessWidget {
                       Text(m.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                       const SizedBox(width: 6),
                       Text(m.crewId, style: const TextStyle(fontSize: 12, color: Colors.black45)),
-                      if (m.isPurser) const Padding(padding: EdgeInsets.only(left: 6), child: Text('★ 사무장', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF8A6116)))),
+                      if (m.isPurser) const Padding(padding: EdgeInsets.only(left: 6), child: Text('★', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF8A6116)))),
                       if (m.userId == me)
                         Container(
                           margin: const EdgeInsets.only(left: 6),
@@ -194,7 +193,7 @@ class _FlightCard extends StatelessWidget {
                           child: const Text('나', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
                         ),
                       const Spacer(),
-                      Text(_zone(m.zoneFrom, m.zoneTo), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF5B6C7E))),
+                      Text(m.zone.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF5B6C7E))),
                     ]),
                   ),
               ]);

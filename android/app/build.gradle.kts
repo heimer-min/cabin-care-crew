@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.cabincare.cabin_care_crew"
+        applicationId = "com.cabincare.cabin_care_crew.demo" // 시연 브랜치: main 앱과 나란히 설치
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

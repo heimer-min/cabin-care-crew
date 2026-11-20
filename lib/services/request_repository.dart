@@ -3,6 +3,7 @@ import 'package:supabase/supabase.dart';
 import 'package:cabin_core/cabin_core.dart';
 
 import 'assignment.dart';
+import 'duty_zone.dart';
 
 enum ChangeType { insert, update, delete }
 
@@ -185,7 +186,7 @@ class FlightBusy implements Exception {
 
 /// 배치 현황에 보이는 승무원 한 명
 class CrewMember {
-  const CrewMember({required this.key, required this.name, this.zoneFrom, this.zoneTo, this.uid, this.online = true});
+  const CrewMember({required this.key, required this.name, this.zoneFrom, this.zoneTo, this.zoneSeats, this.dutyCode, this.uid, this.online = true});
 
   final String key; // 기기 id (명단에서 온 승무원은 'roster:계정 id')
   final String name;
@@ -193,26 +194,39 @@ class CrewMember {
   final bool online; // 지금 앱을 켜 둔 승무원인지
   final int? zoneFrom;
   final int? zoneTo;
+  final String? zoneSeats; // 좌석 문자 (시연 브랜치)
+  final String? dutyCode;
+
+  DutyZone get zone => DutyZone(from: zoneFrom, to: zoneTo, seats: zoneSeats, duty: dutyCode);
 
   bool get hasZone => zoneFrom != null || zoneTo != null;
 
-  bool covers(int row) =>
-      hasZone && (zoneFrom == null || row >= zoneFrom!) && (zoneTo == null || row <= zoneTo!);
+  /// 이 승무원이 맡은 좌석인지 (구역이 없으면 아무 좌석도 맡지 않음)
+  bool coversSeat(String seat) => zone.owns(seat);
 
   factory CrewMember.fromPresence(String key, Map<String, dynamic> p) => CrewMember(
         key: key,
         name: (p['name'] as String?) ?? '',
         zoneFrom: (p['from'] as num?)?.toInt(),
         zoneTo: (p['to'] as num?)?.toInt(),
+        zoneSeats: p['seats'] as String?,
+        dutyCode: p['duty'] as String?,
         uid: p['uid'] as String?,
       );
 
-  Map<String, dynamic> toPayload() => {'name': name, 'from': zoneFrom, 'to': zoneTo, if (uid != null) 'uid': uid};
+  Map<String, dynamic> toPayload() => {
+        'name': name,
+        'from': zoneFrom,
+        'to': zoneTo,
+        if (zoneSeats != null) 'seats': zoneSeats,
+        if (dutyCode != null) 'duty': dutyCode,
+        if (uid != null) 'uid': uid,
+      };
 }
 
 /// 운영 페이지가 이 편에 배치한 승무원 한 명 (flight_crew_roster)
 class RosterMember {
-  const RosterMember({required this.userId, required this.crewId, required this.name, required this.isPurser, this.zoneFrom, this.zoneTo, this.employeeNo, this.photoPath});
+  const RosterMember({required this.userId, required this.crewId, required this.name, required this.isPurser, this.zoneFrom, this.zoneTo, this.employeeNo, this.photoPath, this.dutyCode, this.zoneSeats});
   final String userId;
   final String crewId;
   final String name;
@@ -221,6 +235,10 @@ class RosterMember {
   final int? zoneTo;
   final String? employeeNo; // v4.11
   final String? photoPath;
+  final String? dutyCode; // 시연 브랜치
+  final String? zoneSeats;
+
+  DutyZone get zone => DutyZone(from: zoneFrom, to: zoneTo, seats: zoneSeats, duty: dutyCode);
 
   factory RosterMember.fromJson(Map<String, dynamic> j) => RosterMember(
         userId: j['user_id'] as String,
@@ -231,5 +249,7 @@ class RosterMember {
         zoneTo: (j['zone_to'] as num?)?.toInt(),
         employeeNo: j['employee_no'] as String?,
         photoPath: j['photo_path'] as String?,
+        dutyCode: j['duty_code'] as String?,
+        zoneSeats: j['zone_seats'] as String?,
       );
 }

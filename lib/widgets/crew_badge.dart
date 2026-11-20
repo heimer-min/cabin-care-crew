@@ -433,7 +433,9 @@ class _Face extends StatelessWidget {
                                           child: Text(
                                             p.isPurser
                                                 ? '★ 사무장 · PURSER'
-                                                : '객실승무원 · CABIN CREW',
+                                                : p.isAssistantPurser
+                                                    ? '부사무장 · ASSISTANT PURSER'
+                                                    : '객실승무원 · CABIN CREW',
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w900,

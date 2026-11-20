@@ -29,9 +29,9 @@ class SeatMapScreen extends StatelessWidget {
         builder: (context, _) {
           final zones = _zones();
           final requests = store.allRequests;
-          Color? colorOf(int row) {
+          Color? colorOf(String seat) {
             for (final z in zones) {
-              if (z.member.covers(row)) return z.color;
+              if (z.member.coversSeat(seat)) return z.color;
             }
             return null;
           }
@@ -42,14 +42,14 @@ class SeatMapScreen extends StatelessWidget {
             if (r.status == RequestStatus.done) continue;
             if (active[r.seat] != RequestStatus.pending) active[r.seat] = r.status;
           }
-          final unassigned = requests.where((r) => colorOf(r.row) == null).toList();
+          final unassigned = requests.where((r) => colorOf(r.seat) == null).toList();
           final allSeats = store.zoneMembers.where((c) => !c.hasZone).toList();
           final roster = store.rosterMode;
 
           return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
             Text(
                 roster
-                    ? '운영 페이지에서 이 편에 배치한 승무원의 담당 구역입니다(★ 사무장). 앱을 켜 둔 승무원은 ● 접속 중으로 표시됩니다. 서비스 대응 횟수는 이 편의 요청을 좌석 열로 나눠 센 값입니다.'
+                    ? '이 편에 배치한 승무원의 듀티와 담당 구역입니다(★ 사무장). 앱을 켜 둔 승무원은 ● 접속 중으로 표시됩니다. 서비스 대응 횟수는 이 편의 요청을 담당 좌석(열·좌석 문자)으로 나눠 센 값입니다.'
                     : '지금 앱을 켜 둔 승무원의 담당 구역입니다. 서비스 대응 횟수는 이 편의 요청을 좌석 열로 나눠 센 값입니다.',
                 style: const TextStyle(fontSize: 12, color: Colors.black54)),
             const SizedBox(height: 12),
@@ -60,7 +60,7 @@ class SeatMapScreen extends StatelessWidget {
                 isMe: z.member.key == store.deviceId,
                 online: roster ? z.member.online : null,
                 range: _range(z.member),
-                requests: requests.where((r) => z.member.covers(r.row)),
+                requests: requests.where((r) => z.member.coversSeat(r.seat)),
               ),
             if (unassigned.isNotEmpty || zones.isEmpty)
               _ZoneCard(color: _noZone, title: '담당 없는 좌석', range: '구역 밖', requests: unassigned),
@@ -86,19 +86,19 @@ class SeatMapScreen extends StatelessWidget {
   List<({CrewMember member, Color color})> _zones() {
     final members = [...store.zoneMembers];
     if (!store.rosterMode && !members.any((m) => m.key == store.deviceId)) {
-      members.add(CrewMember(key: store.deviceId, name: store.crewName, zoneFrom: store.zoneFrom, zoneTo: store.zoneTo));
+      members.add(CrewMember(key: store.deviceId, name: store.crewName, zoneFrom: store.zoneFrom, zoneTo: store.zoneTo, zoneSeats: store.zoneSeats, dutyCode: store.dutyCode));
     }
     final zoned = members.where((m) => m.hasZone).toList()
-      ..sort((a, b) => (a.zoneFrom ?? 0).compareTo(b.zoneFrom ?? 0));
+      ..sort((a, b) {
+        final c = (a.zoneFrom ?? 0).compareTo(b.zoneFrom ?? 0);
+        return c != 0 ? c : (a.zoneSeats ?? '').compareTo(b.zoneSeats ?? '');
+      });
     return [for (var i = 0; i < zoned.length; i++) (member: zoned[i], color: _zoneColors[i % _zoneColors.length])];
   }
 
   static String _name(CrewMember m) => m.name.isEmpty ? '이름 없음' : m.name;
 
-  static String _range(CrewMember m) {
-    if (m.zoneFrom != null && m.zoneTo != null) return '${m.zoneFrom}–${m.zoneTo}열';
-    return m.zoneFrom != null ? '${m.zoneFrom}열~' : '~${m.zoneTo}열';
-  }
+  static String _range(CrewMember m) => m.zone.label;
 }
 
 class _ZoneCard extends StatelessWidget {
@@ -198,7 +198,7 @@ class _SectionMap extends StatelessWidget {
   const _SectionMap({required this.section, required this.colorOf, required this.active});
 
   final CabinSection section;
-  final Color? Function(int row) colorOf;
+  final Color? Function(String seat) colorOf;
   final Map<String, RequestStatus> active;
 
   static const _label = 24.0; // 양쪽 열 번호 칸
@@ -211,7 +211,7 @@ class _SectionMap extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
       child: Column(children: [
-        Text('${section.name} · ${section.firstRow}–${section.lastRow}열',
+        Text('${section.name} · ${section.firstRow}–${section.lastRow}열${section.skipRows.isEmpty ? '' : ' (${section.skipRows.join('·')}열 없음)'}',
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.navy)),
         const SizedBox(height: 8),
         LayoutBuilder(builder: (context, c) {
@@ -225,7 +225,7 @@ class _SectionMap extends StatelessWidget {
                 style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black45))),
             for (final r in section.rows) ...[
               SizedBox(height: seat <= 24 ? 3 : 5),
-              _row(seat, r, (letter) => _Seat(size: seat, letter: letter, color: colorOf(r), status: active['$r$letter'])),
+              _row(seat, r, (letter) => _Seat(size: seat, letter: letter, color: colorOf('$r$letter'), status: active['$r$letter'])),
             ],
           ]);
         }),

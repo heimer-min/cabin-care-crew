@@ -72,5 +72,20 @@ class Alerts {
     );
   }
 
+  /// (시연 브랜치) 부사무장 이코노미 지원: 일반석 요청이 접수된 채 오래 기다림 (UI_SPEC 7.3)
+  static Future<void> backup(CabinRequest r, int minutes, {required bool sound}) async {
+    HapticFeedback.heavyImpact();
+    if (!_ready) return;
+    await _plugin.show(
+      id: _nextId++,
+      title: '🆘 ${r.seat} 요청 $minutes분째 대기 — 지원',
+      body: r.isMulti ? r.itemsText : r.title,
+      notificationDetails: NotificationDetails(
+        android: _androidChannel,
+        iOS: DarwinNotificationDetails(presentSound: sound, threadIdentifier: 'requests'),
+      ),
+    );
+  }
+
   static void success() => HapticFeedback.mediumImpact();
 }
