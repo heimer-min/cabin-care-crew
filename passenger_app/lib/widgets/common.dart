@@ -21,7 +21,7 @@ class HeroHeader extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         decoration: const BoxDecoration(
-          gradient: LinearGradient(colors: [AppColors.navyDark, AppColors.navyLight], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          gradient: AppPalette.hero,
           borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
         ),
         padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 12, 16, 22),
@@ -32,25 +32,25 @@ class HeroHeader extends StatelessWidget {
               child: Text.rich(
                 TextSpan(children: [
                   const TextSpan(text: 'CABIN CARE '),
-                  const TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
+                  const TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
                   TextSpan(
                     text: '  ${L.t('brandSub')}',
-                    style: const TextStyle(color: Colors.white70, letterSpacing: 1.6, fontSize: 10),
+                    style: const TextStyle(color: AppPalette.onHeroSub, letterSpacing: 1.6, fontSize: 10),
                   ),
                 ]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13),
+                style: const TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13),
               ),
             ),
             if (trailing != null) const SizedBox(width: 8),
             ?trailing,
           ]),
           const SizedBox(height: 14),
-          Text(title, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, height: 1.3)),
+          Text(title, style: const TextStyle(color: AppPalette.onHero, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, height: 1.3)),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
-            Text(subtitle!, style: const TextStyle(color: Color(0xFFE0EBF4), fontSize: 13, height: 1.6)),
+            Text(subtitle!, style: const TextStyle(color: AppPalette.onHeroSub, fontSize: 13, height: 1.6)),
           ],
           if (bottom != null) ...[const SizedBox(height: 14), bottom!],
         ]),
@@ -67,8 +67,8 @@ class LangButton extends StatefulWidget {
 }
 
 const _kIslandBg = Color(0xF5132E4C);
-const _kPillBg = Color(0x29FFFFFF); // 흰색 16% (닫힌 알약)
-const _kPillLine = Color(0x66FFFFFF); // 흰색 40%
+const _kPillBg = AppPalette.pillBg; // 닫힌 알약 (밝은 머리 띠 위)
+const _kPillLine = AppPalette.pillLine;
 const _kOptionHeight = 52.0;
 
 class _LangButtonState extends State<LangButton> {
@@ -76,8 +76,8 @@ class _LangButtonState extends State<LangButton> {
 
   Widget _header(String lang, {required bool open}) {
     final label = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      const Text('LANGUAGE', maxLines: 1, style: TextStyle(color: Color(0xFFC9D8E6), fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-      Text(L.langName(lang), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
+      Text('LANGUAGE', maxLines: 1, style: TextStyle(color: open ? const Color(0xFFC9D8E6) : AppPalette.pillSub, fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+      Text(L.langName(lang), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: open ? Colors.white : AppPalette.pillText, fontSize: 12.5, fontWeight: FontWeight.w800)),
     ]);
     return Row(mainAxisSize: open ? MainAxisSize.max : MainAxisSize.min, children: [
         const Text('🌐', style: TextStyle(fontSize: 16)),
@@ -86,7 +86,7 @@ class _LangButtonState extends State<LangButton> {
         // (시연 브랜치) 웹(CanvasKit)은 자간 넣은 'LANGUAGE' 폭을 짧게 재서 'LANGUA'로 잘림 → 웹에서만 최소 폭
         if (open) Expanded(child: label) else Flexible(child: kIsWeb ? ConstrainedBox(constraints: const BoxConstraints(minWidth: 74), child: label) : label),
         const SizedBox(width: 6),
-        Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.white70),
+        Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 16, color: open ? Colors.white70 : AppPalette.pillSub),
       ]);
   }
 
@@ -497,12 +497,12 @@ void toast(BuildContext context, String msg) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
 
-/// 상태 표시줄(시계·배터리) 자리를 남색으로 덮는다. 화면을 내려도 내용이 그 아래로 비치지 않게
+/// 상태 표시줄(시계·배터리) 자리를 머리 띠 색으로 덮는다. 화면을 내려도 내용이 그 아래로 비치지 않게
 /// (Scaffold.appBar에 넣으면 body의 위 여백이 자동으로 빠져 HeroHeader가 바로 아래에서 시작)
 PreferredSizeWidget statusBarCover() => AppBar(
       toolbarHeight: 0,
-      backgroundColor: AppColors.navyDark,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
+      backgroundColor: AppPalette.heroA,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       elevation: 0,
       scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,

@@ -75,7 +75,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       builder: (context, _, _) => Scaffold(
         appBar: statusBarCover(),
         body: ListView(padding: EdgeInsets.zero, children: [
-          HeroHeader(leading: const BackButton(color: Colors.white), title: L.t('checkoutTitle')),
+          HeroHeader(leading: const BackButton(color: AppPalette.onHero), title: L.t('checkoutTitle')),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

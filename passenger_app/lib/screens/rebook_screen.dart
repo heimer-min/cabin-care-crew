@@ -50,7 +50,7 @@ class _RebookScreenState extends State<RebookScreen> {
         appBar: statusBarCover(),
         body: ListView(padding: EdgeInsets.zero, children: [
           HeroHeader(
-            leading: const BackButton(color: Colors.white),
+            leading: const BackButton(color: AppPalette.onHero),
             title: L.t('rebookTitle'),
             subtitle: L.t(cancelled ? 'rebookSub' : 'changeSub', {'route': route, 'flight': cancelled ? flight : '$flight ${L.time(old.depTime)}'}),
           ),

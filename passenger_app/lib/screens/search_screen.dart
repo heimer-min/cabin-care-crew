@@ -72,7 +72,7 @@ class _SearchScreenState extends State<SearchScreen> {
         appBar: statusBarCover(),
         body: ListView(padding: EdgeInsets.zero, children: [
           HeroHeader(
-            leading: const BackButton(color: Colors.white),
+            leading: const BackButton(color: AppPalette.onHero),
             title: L.t('whereTo'),
             bottom: _routePicker(),
           ),

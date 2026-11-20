@@ -89,7 +89,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
         appBar: statusBarCover(),
         body: ListView(padding: EdgeInsets.zero, children: [
           HeroHeader(
-            leading: const BackButton(color: Colors.white),
+            leading: const BackButton(color: AppPalette.onHero),
             title: L.t('svcTitle'),
             subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
           ),
@@ -362,9 +362,9 @@ class _PickSheetState extends State<_PickSheet> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: n > 0 ? const Color(0xFFEAF3FA) : Colors.white,
+        color: n > 0 ? AppPalette.selectedBg : Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: n > 0 ? AppColors.blue : const Color(0xFFD1DCE7), width: n > 0 ? 2 : 1),
+        border: Border.all(color: n > 0 ? AppPalette.selectedLine : const Color(0xFFD1DCE7), width: n > 0 ? 2 : 1),
       ),
       child: Row(children: [
         Expanded(
@@ -429,8 +429,8 @@ class _PickSheetState extends State<_PickSheet> {
           });
         },
         style: OutlinedButton.styleFrom(
-          backgroundColor: on ? const Color(0xFFEAF3FA) : Colors.white,
-          side: BorderSide(color: on ? AppColors.blue : const Color(0xFFD1DCE7), width: on ? 2 : 1),
+          backgroundColor: on ? AppPalette.selectedBg : Colors.white,
+          side: BorderSide(color: on ? AppPalette.selectedLine : const Color(0xFFD1DCE7), width: on ? 2 : 1),
           foregroundColor: const Color(0xFF1C2D40),
         ),
         child: Text('${on ? '✓ ' : ''}${L.item(x)}', style: TextStyle(fontWeight: on ? FontWeight.w800 : FontWeight.w600)),
@@ -460,7 +460,7 @@ class _PickSheetState extends State<_PickSheet> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: sel ? const Color(0xFF17365D) : const Color(0xFFDBE4ED), width: sel ? 2.5 : 1.5),
+                  border: Border.all(color: sel ? AppPalette.selectedLine : const Color(0xFFDBE4ED), width: sel ? 2.5 : 1.5),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Expanded(
@@ -626,7 +626,7 @@ class _ReviewState extends State<ReviewScreen> {
       builder: (context, _, _) => Scaffold(
         appBar: statusBarCover(),
         body: ListView(padding: EdgeInsets.zero, children: [
-          HeroHeader(leading: const BackButton(color: Colors.white), title: L.t('reviewTitle')),
+          HeroHeader(leading: const BackButton(color: AppPalette.onHero), title: L.t('reviewTitle')),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

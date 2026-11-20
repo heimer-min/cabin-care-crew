@@ -107,7 +107,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         appBar: statusBarCover(),
         body: Column(children: [
           HeroHeader(
-            leading: const BackButton(color: Colors.white),
+            leading: const BackButton(color: AppPalette.onHero),
             title: L.t('aiTitle'),
             subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
           ),

@@ -87,7 +87,7 @@ class _SeatScreenState extends State<SeatScreen> {
         body: CustomScrollView(slivers: [
           SliverToBoxAdapter(
             child: HeroHeader(
-              leading: const BackButton(color: Colors.white),
+              leading: const BackButton(color: AppPalette.onHero),
               title: L.t('pickSeat'),
               subtitle: '${f.flightNo} · ${L.date(f.flightDate)} · ${f.origin} → ${f.destination} ${L.time(f.depTime)}',
             ),

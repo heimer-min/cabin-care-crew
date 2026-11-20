@@ -504,7 +504,7 @@ class _TicketScreenState extends State<TicketScreen> {
         height: 58 + top,
         padding: EdgeInsets.only(top: top),
         decoration: const BoxDecoration(
-          gradient: LinearGradient(colors: [AppColors.navyDark, AppColors.navyLight], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          gradient: AppPalette.hero,
           borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
           boxShadow: [BoxShadow(color: Color(0x14FFFFFF), offset: Offset(0, 1))],
         ),
@@ -518,12 +518,12 @@ class _TicketScreenState extends State<TicketScreen> {
                   child: Text.rich(
                     TextSpan(children: [
                       const TextSpan(text: 'CABIN CARE '),
-                      const TextSpan(text: '✦', style: TextStyle(color: AppColors.gold)),
-                      TextSpan(text: '  ${L.t('brandSub')}', style: const TextStyle(color: Colors.white70, letterSpacing: 1.6, fontSize: 10)),
+                      const TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
+                      TextSpan(text: '  ${L.t('brandSub')}', style: const TextStyle(color: AppPalette.onHeroSub, letterSpacing: 1.6, fontSize: 10)),
                     ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13),
+                    style: const TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13),
                   ),
                 ),
                 const LangButton(),
