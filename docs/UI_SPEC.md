@@ -796,3 +796,13 @@
 - 승무원 앱(시연)은 main 앱과 **따로** 설치: 이름 `Cabin Crew 시연`, Android `com.cabincare.cabin_care_crew.demo`, iOS `com.cabincare.cabinCareCrew.demo`. 타입 C(로그인)로 빌드
 - QR 사이트(`sh tool/build_qr_site.sh` → `build/qr-site/`)는 다듬는 동안 Mac에서 띄워 같은 와이파이의 폰으로 시험(`http://<Mac IP>:5177/?tail=HL8250&seat=30C`, 미리보기 설정 `demo-qr-app`). 완성되면 `build/qr-site` 폴더를 Netlify **새 사이트**에 올리고 그 주소로 QR 6개 인쇄
 - 시연 QR 6개 모아 보기: `demo.html`(`qr-web/demo.html`)(좌석·듀티·탑승객 이름·링크·QR, 인쇄 가능)
+
+### 7.8 화면 색 팔레트 C — 하늘색 + 크림 (2026-11-21 사용자 결정)
+- 초안 세 가지(`docs/design/palette_drafts.html`) 중 **C**: 하늘색 `#99CCFF`와 크림 `#FFFFCC`를 함께 주색으로
+- 적용하는 곳
+  - **승무원 앱**: 요청 보드 머리 띠, 로그인 머리 띠, 설정의 오늘 비행 아이콘, **사원증** 머리 띠·사진 자리, 주 버튼, 화면 바탕
+  - **승객 QR 화면**: HTML 티켓 화면의 상단 배너·닫힌 언어 알약, Flutter 요청 화면(머리 띠·상태 표시줄·주 버튼·고른 항목·바탕)
+- **그대로 두는 곳**: 티켓 바깥 화면 바탕 `#0B0F15`(7.5), 등급별 탑승권 카드(`ticket_design.json`), 펼친 언어 메뉴(남색 유리), 승무원 앱 어두운 모드, 글자색(남색 계열)
+- 머리 띠: `linear-gradient(120deg, #99CCFF, #CFE6FF 55%, #FFFFCC)`, 그 위 글자 `#0B2540`(대비 9.2:1)·보조 글자 `#30506F`, ✦는 진한 금색 `#C49A00`. **흰 글자는 쓰지 않는다**(하늘색·크림 위에서 안 읽힘)
+- 주 버튼: 바탕 `#99CCFF` + 글자 `#0B2540`(굵게). 화면 바탕 `#FFFFF2`, 카드 흰색, 테두리 `#E3EEDB`, 고른 항목 바탕 `#EEF5FF`·테두리 `#5FA8F0`
+- **색 바꾸는 법**: 값은 세 곳에만 있다 — 앱 둘은 `packages/cabin_core/lib/theme.dart`의 `AppPalette`, HTML 티켓 화면은 `qr-web/index.html` 맨 위 `:root`의 `--hdr…` 변수, 기록용 `docs/design/palette.json`. 셋을 같은 값으로 고친 뒤 승무원 앱·QR 사이트를 다시 빌드

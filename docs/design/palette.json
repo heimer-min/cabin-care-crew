@@ -1,0 +1,19 @@
+{
+ "_설명": "화면 색 팔레트 C (2026-11-21 사용자 결정, 초안 docs/design/palette_drafts.html). 실제 값은 packages/cabin_core/lib/theme.dart AppPalette(승무원 앱·고객 앱)와 qr-web/index.html 맨 위 :root 변수(HTML 티켓 화면 배너)에 있음 — 바꿀 때 셋을 함께. 규칙 UI_SPEC 7.8",
+ "hero": ["#99CCFF", "#CFE6FF", "#FFFFCC"],
+ "onHero": "#0B2540",
+ "onHeroSub": "#30506F",
+ "accent": "#C49A00",
+ "pillBg": "rgba(255,255,255,.6)",
+ "pillText": "#0B2540",
+ "bg": "#FFFFF2",
+ "surface": "#FFFFFF",
+ "border": "#E3EEDB",
+ "ink": "#10263F",
+ "muted": "#5D6E7E",
+ "primary": "#99CCFF",
+ "onPrimary": "#0B2540",
+ "selectedBg": "#EEF5FF",
+ "selectedLine": "#5FA8F0",
+ "keep": {"ticketScreenBackground": "#0B0F15", "tickets": "docs/design/ticket_design.json", "languageMenuOpen": "rgba(19,46,76,.96)"}
+}

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>색 팔레트 시안</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9edf2;font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;color:#1c2d40}
+  main{max-width:1240px;margin:auto;padding:22px 16px 60px}
+  h1{font-size:22px;margin:0 0 6px;color:#142f4e}
+  .d{font-size:13px;color:#5d6d7e;line-height:1.7;margin:0 0 6px}
+  .sw{display:inline-flex;align-items:center;gap:6px;margin-right:12px;font-size:12px;font-weight:700}
+  .sw i{width:18px;height:18px;border-radius:5px;border:1px solid rgba(0,0,0,.15);display:inline-block}
+  section{background:#fff;border-radius:20px;padding:16px;margin-top:20px;border:1px solid #d7dee7}
+  .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:4px}
+  .head b{font-size:17px} .head span{font-size:12.5px;color:#5d6d7e}
+  .pal{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+  .pal div{font-size:10.5px;padding:4px 7px;border-radius:7px;border:1px solid rgba(0,0,0,.1)}
+  .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .cap{font-size:11.5px;color:#5d6d7e;text-align:center;margin-top:6px}
+  .ok{color:#21653f;font-weight:700} .bad{color:#b3261e;font-weight:700}
+  /* ---------- 폰 화면 공통 ---------- */
+  .phone{width:250px;height:470px;margin:auto;border-radius:24px;overflow:hidden;border:6px solid #1d2733;position:relative;font-size:12px}
+  .bar{padding:12px 14px 14px;border-radius:0 0 18px 18px}
+  .brand{font-size:10.5px;font-weight:800;letter-spacing:1.6px;display:flex;justify-content:space-between;align-items:center}
+  .brand em{font-style:normal;font-size:8px;letter-spacing:1px;opacity:.75;margin-left:4px}
+  .pill{font-size:8.5px;font-weight:800;padding:4px 8px;border-radius:12px;letter-spacing:0}
+  .ttl{font-size:17px;font-weight:800;margin:10px 0 3px;letter-spacing:-.3px}
+  .sub{font-size:10px}
+  .body{padding:10px 12px}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .tile{border-radius:12px;padding:9px;min-height:64px}
+  .tile b{display:block;font-size:11px;margin-top:6px} .tile small{font-size:9px}
+  .btn{display:block;text-align:center;border-radius:10px;padding:9px;font-weight:800;font-size:11.5px;margin-top:9px}
+  .card{border-radius:12px;padding:9px;margin-top:8px}
+  .seat{font-size:20px;font-weight:900}
+  .badge{font-size:8.5px;font-weight:800;padding:3px 7px;border-radius:10px}
+  .seg{display:flex;border-radius:9px;padding:3px;margin-top:9px} .seg span{flex:1;text-align:center;font-size:9.5px;padding:5px;border-radius:7px}
+  /* 티켓(작게) */
+  .tk{margin:16px auto 0;width:150px;height:270px;border-radius:7px;position:relative;padding:12px 11px;color:#fff;box-shadow:0 8px 18px rgba(0,0,0,.35)}
+  .tk .c{font-size:8px;letter-spacing:2px;font-weight:900}
+  .tk .r{display:flex;justify-content:space-between;font-size:19px;font-weight:900;margin-top:16px}
+  .tk .l{height:1px;opacity:.5;margin:14px 0;border-top:1px dashed}
+  .tk .f{font-size:7px;opacity:.75} .tk .v{font-size:10px;font-weight:800;margin-bottom:6px}
+  .tk .b{position:absolute;left:11px;right:11px;bottom:34px;text-align:center;font-size:8.5px;font-weight:900;padding:6px;border-radius:6px}
+  .tk .bc{position:absolute;left:11px;right:11px;bottom:12px;height:14px;background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 8px);opacity:.8}
+  .hint{text-align:center;font-size:8.5px;margin-top:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>색 팔레트 시안</h1>
+  <p class="d">팀원이 고른 두 색 <span class="sw"><i style="background:#99CCFF"></i>#99CCFF 밝은 하늘</span><span class="sw"><i style="background:#FFFFCC"></i>#FFFFCC 연한 크림</span> 을 메인 색으로 쓰는 방법 6가지입니다.
+  시안마다 <b>승객 QR 화면(티켓) · 요청 화면 · 승무원 보드</b> 세 화면에 칠했습니다. 탑승권 카드 자체(일등석 검정·금, 프레스티지 보라·로즈골드, 일반석 남색)는 등급 디자인이라 그대로 두고, <b>바깥(배너·바탕·버튼·카드)</b>만 바꿨습니다.</p>
+  <p class="d">두 색 모두 아주 밝아서 <b>흰 글씨를 올리면 거의 안 보입니다</b>(#99CCFF 위 흰 글씨 대비 1.6:1, #FFFFCC 위 1.1:1). 그래서 밝은 색 위에는 짙은 글씨를 썼고, 시안마다 <b>배너 글씨·버튼 글씨 대비</b>를 계산해 표시했습니다(4.5:1 이상이면 누구나 읽기 편함 — 웹 접근성 기준 AA).</p>
+  <div id="drafts"></div>
+</main>
+<script>
+const DRAFTS = [
+  { id: 'A', name: '하늘색 메인', desc: '배너·버튼을 하늘색 계열로. 글씨는 짙은 남색. 밝고 산뜻함',
+    hdr: 'linear-gradient(135deg,#7DB6F2,#99CCFF 60%,#B8DCFF)', hdrText: '#0B2540', hdrSub: '#24496E', pillBg: 'rgba(255,255,255,.55)', pillText: '#0B2540',
+    bg: '#F3F9FF', surface: '#FFFFFF', border: '#CFE3F7', text: '#10263F', muted: '#5B7290', accent: '#2F6FB0',
+    primary: '#2F6FB0', primaryText: '#FFFFFF', segBg: '#E1EEFB', segOn: '#FFFFFF', ticketBg: 'radial-gradient(90% 60% at 50% 45%,#DCEBFB,#B9D8F7)', hintText: '#3E5F82' },
+  { id: 'B', name: '크림 메인', desc: '배너·바탕을 따뜻한 크림으로. 글씨·버튼은 짙은 숯색. 부드럽고 아늑함',
+    hdr: 'linear-gradient(135deg,#FFF3B0,#FFFFCC 60%,#FFFDE3)', hdrText: '#3A300C', hdrSub: '#7A6A2A', pillBg: 'rgba(255,255,255,.7)', pillText: '#3A300C',
+    bg: '#FFFEF3', surface: '#FFFFFF', border: '#EEE6B8', text: '#2D2A1E', muted: '#7A735A', accent: '#B88A10',
+    primary: '#2D2A1E', primaryText: '#FFFFCC', segBg: '#F7F1CF', segOn: '#FFFFFF', ticketBg: 'radial-gradient(90% 60% at 50% 45%,#FFFDE8,#F5EEC4)', hintText: '#7A6A2A' },
+  { id: 'C', name: '하늘 + 크림 그라데이션', desc: '배너가 하늘색에서 크림으로 흐름. 바탕은 크림, 버튼은 하늘색 + 짙은 글씨. 두 색을 다 씀',
+    hdr: 'linear-gradient(120deg,#99CCFF,#CFE6FF 55%,#FFFFCC)', hdrText: '#0B2540', hdrSub: '#30506F', pillBg: 'rgba(255,255,255,.6)', pillText: '#0B2540',
+    bg: '#FFFFF2', surface: '#FFFFFF', border: '#E3EEDB', text: '#10263F', muted: '#5D6E7E', accent: '#C49A00',
+    primary: '#99CCFF', primaryText: '#0B2540', segBg: '#EEF5FF', segOn: '#FFFFCC', ticketBg: 'linear-gradient(170deg,#CFE6FF,#FFFDE0)', hintText: '#30506F' },
+  { id: 'D', name: '남색 유지 + 하늘·크림 포인트', desc: '지금 남색 배너는 그대로, 금색 포인트 자리에 하늘색, 강조 자리에 크림. 가장 적게 바뀌고 고급스러움 유지',
+    hdr: 'linear-gradient(135deg,#102B48,#305F83)', hdrText: '#FFFFFF', hdrSub: '#C9E2FF', pillBg: 'rgba(153,204,255,.22)', pillText: '#E6F2FF',
+    bg: '#F2F5F9', surface: '#FFFFFF', border: '#D8E2EC', text: '#10263F', muted: '#5B6C7E', accent: '#99CCFF',
+    primary: '#102B48', primaryText: '#FFFFCC', segBg: '#E3E9F0', segOn: '#FFFFFF', ticketBg: 'radial-gradient(90% 60% at 50% 45%,#1E2E48,#0B0F15)', hintText: '#99CCFF', dark: true },
+  { id: 'E', name: '깊은 하늘 그라데이션 + 크림 버튼', desc: '배너는 진한 하늘 → 밝은 하늘(흰 글씨가 읽히도록 왼쪽을 진하게), 주요 버튼은 크림 + 짙은 글씨',
+    hdr: 'linear-gradient(135deg,#1F5F9E,#4F93D6 55%,#99CCFF)', hdrText: '#FFFFFF', hdrSub: '#E6F2FF', pillBg: 'rgba(255,255,255,.2)', pillText: '#FFFFFF',
+    bg: '#F5FAFF', surface: '#FFFFFF', border: '#D3E5F7', text: '#10263F', muted: '#5B7290', accent: '#1F5F9E',
+    primary: '#FFFFCC', primaryText: '#2D2A1E', primaryBorder: '#E6DC8F', segBg: '#E3EFFB', segOn: '#FFFFFF', ticketBg: 'radial-gradient(90% 60% at 50% 45%,#2B5E95,#123259)', hintText: '#E6F2FF', dark: true },
+  { id: 'F', name: '야간 비행(다크) + 하늘·크림', desc: '전체를 어두운 밤하늘 톤으로, 포인트는 하늘색, 버튼·강조는 크림. 기내 조명이 어두울 때 눈이 편함',
+    hdr: 'linear-gradient(135deg,#0E1A2E,#1A2E4C)', hdrText: '#FFFFFF', hdrSub: '#99CCFF', pillBg: 'rgba(153,204,255,.16)', pillText: '#CFE6FF',
+    bg: '#0F1724', surface: '#18243A', border: '#26364F', text: '#EAF2FF', muted: '#9DB0C8', accent: '#99CCFF',
+    primary: '#FFFFCC', primaryText: '#1A1A10', segBg: '#1D2B44', segOn: '#2C4066', ticketBg: 'radial-gradient(90% 60% at 50% 45%,#1E2E48,#0B0F15)', hintText: '#99CCFF', dark: true, darkBody: true },
+];
+
+// 명암 대비 (WCAG)
+function lum(hex) {
+  const n = parseInt(hex.replace('#', ''), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// 그라데이션의 가장 밝은/어두운 색 중 글씨에 불리한 쪽으로 계산
+const worst = (grad, text) => Math.min(...(grad.match(/#[0-9A-Fa-f]{6}/g) || [grad]).map(c => ratio(c, text)));
+const R = v => `<span class="${v >= 4.5 ? 'ok' : 'bad'}">${v.toFixed(1)}:1</span>`;
+
+const status = { pending: ['#FFF1DC', '#8A5A00', '접수됨'], prog: ['#E7F0FA', '#215A8C', '준비 중'], done: ['#E4F4EA', '#21653F', '완료'] };
+
+function header(d, title, sub, right = '🌐 한국어 ▾') {
+  return `<div class="bar" style="background:${d.hdr};color:${d.hdrText}">
+    <div class="brand">CABIN CARE <span style="color:${d.dark ? '#FFFFCC' : d.accent}">✦</span><em>AIRLINE</em><span style="flex:1"></span><span class="pill" style="background:${d.pillBg};color:${d.pillText}">${right}</span></div>
+    ${title ? `<div class="ttl">${title}</div><div class="sub" style="color:${d.hdrSub}">${sub}</div>` : ''}</div>`;
+}
+function screenTicket(d) {
+  return `<div class="phone" style="background:${d.ticketBg}">
+    ${header(d)}
+    <div class="tk" style="background:linear-gradient(135deg,#102B48,#305F83)">
+      <div class="c" style="color:#C9AA73">ECONOMY CLASS</div>
+      <div class="r"><span>ICN</span><span>CDG</span></div>
+      <div class="l"></div>
+      <div class="f">탑승객 이름</div><div class="v">박지아</div>
+      <div class="f">편명 · 날짜</div><div class="v">KE901 · 11월 27일</div>
+      <div class="b" style="background:#fff;color:#102B48">기내 서비스 요청</div>
+      <div class="bc" style="color:#fff"></div>
+    </div>
+    <div class="hint" style="color:${d.hintText}">✨ 카드를 손가락으로 움직여 보세요</div>
+  </div>`;
+}
+function screenService(d) {
+  const tile = (e, t, s) => `<div class="tile" style="background:${d.surface};border:1px solid ${d.border};color:${d.text}"><span style="font-size:18px">${e}</span><b>${t}</b><small style="color:${d.muted}">${s}</small></div>`;
+  return `<div class="phone" style="background:${d.bg}">
+    ${header(d, '무엇을 도와드릴까요?', 'KE901 · 좌석 30C', '←')}
+    <div class="body">
+      <div class="card" style="background:${d.surface};border:1px solid ${d.border};color:${d.text};margin-top:0">
+        <div style="font-size:8.5px;letter-spacing:1.4px;font-weight:800;color:${d.accent}">MY LIST</div>
+        <div style="font-weight:800;margin-top:3px">☕ 음료 및 다과 · 커피 ×2</div>
+        <span class="btn" style="background:${d.primary};color:${d.primaryText};${d.primaryBorder ? `border:1px solid ${d.primaryBorder}` : ''}">요청 확인하기 →</span>
+      </div>
+      <div class="tiles" style="margin-top:8px">${tile('☕', '음료 및 다과', '물·주스·커피 등')}${tile('🛏️', '편의용품', '담요·베개 등')}${tile('🍽️', '기내식 문의', '메뉴 및 식사')}${tile('🛍️', '면세품 문의', '상품 및 재고')}</div>
+    </div>
+  </div>`;
+}
+function screenCrew(d) {
+  const card = (seat, item, st, btn) => `<div class="card" style="background:${d.surface};border:1px solid ${d.border};color:${d.text}">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span class="seat" style="color:${d.darkBody ? '#FFFFCC' : '#102B48'}">${seat}</span><span class="badge" style="background:${status[st][0]};color:${status[st][1]}">${status[st][2]}</span></div>
+      <div style="font-weight:700;margin-top:2px">${item}</div>
+      <div style="font-size:9px;color:${d.muted};margin-top:2px">오후 2:05 요청 · 1분 전</div>
+      ${btn ? `<span class="btn" style="background:${d.primary};color:${d.primaryText};${d.primaryBorder ? `border:1px solid ${d.primaryBorder}` : ''}">${btn}</span>` : ''}
+    </div>`;
+  return `<div class="phone" style="background:${d.bg}">
+    <div class="bar" style="background:${d.hdr};color:${d.hdrText}">
+      <div class="brand">CABIN CARE <span style="color:${d.dark ? '#FFFFCC' : d.accent}">✦</span><em>CREW</em><span style="flex:1"></span>⚙️</div>
+      <div class="ttl">요청 보드</div><div class="sub" style="color:${d.hdrSub}">✈ KE901 · 11/27 · 👤 김민정<br>💺 PURSER · 1–2열</div>
+    </div>
+    <div class="body">
+      <div class="seg" style="background:${d.segBg};color:${d.text}"><span style="background:${d.segOn};font-weight:800">접수됨 2</span><span>준비 중 1</span><span>완료 0</span></div>
+      ${card('1A', '☕ 음료 및 다과 · 커피 ×2', 'pending', '✋ 확인 · 준비 시작')}
+      ${card('35H', '🛏️ 편의용품 · 담요', 'prog', '')}
+    </div>
+  </div>`;
+}
+
+drafts.innerHTML = DRAFTS.map(d => {
+  const hdrC = worst(d.hdr, d.hdrText), btnC = ratio(d.primary, d.primaryText);
+  const chips = [['배너', d.hdr.match(/#[0-9A-Fa-f]{6}/g).join(' → ')], ['바탕', d.bg], ['카드', d.surface], ['글씨', d.text], ['포인트', d.accent], ['주요 버튼', d.primary]];
+  return `<section>
+    <div class="head"><b>${d.id}. ${d.name}</b><span>${d.desc}</span></div>
+    <div class="head"><span>배너 글씨 대비 ${R(hdrC)} · 버튼 글씨 대비 ${R(btnC)}</span></div>
+    <div class="pal">${chips.map(([k, v]) => `<div style="background:${v.split(' ')[0]};color:${lum(v.split(' ')[0]) > 0.4 ? '#10263F' : '#fff'}">${k} ${v}</div>`).join('')}</div>
+    <div class="row">
+      <div>${screenTicket(d)}<div class="cap">승객 QR 화면 (티켓 바깥)</div></div>
+      <div>${screenService(d)}<div class="cap">요청 화면</div></div>
+      <div>${screenCrew(d)}<div class="cap">승무원 보드</div></div>
+    </div>
+  </section>`;
+}).join('');
+</script>
+</body>
+</html>
