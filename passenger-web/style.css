@@ -173,3 +173,50 @@ button:not(:disabled):active,.tile:active{transform:scale(.97);filter:brightness
 .soldout{background:#eef1f4;color:#68798b;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:800;white-space:nowrap}
 .meal-item.off .meal-card{cursor:default}
 .meal-off{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;background:rgba(238,241,244,.72);color:#3b4b5c;font-size:13px;font-weight:800}
+/* ---------- (시연 브랜치) 첫 화면 탑승권 — UI_SPEC 7.5 ---------- */
+.pass-view{display:none;padding:18px 18px 34px}
+body.pass-mode .pass-view{display:block}
+body.pass-mode .hero h1,body.pass-mode .hero p,body.pass-mode .seat-chip,body.pass-mode .progress,body.pass-mode .content{display:none}
+body.pass-mode .hero{padding-bottom:18px}
+.to-pass{display:block;margin:10px 0 0;font-size:13px}
+.bp-stage{perspective:900px}
+.bp{position:relative;border-radius:28px;padding:22px 22px 18px;color:#fff;overflow:hidden;transition:transform .4s ease;touch-action:none;user-select:none;-webkit-user-select:none;
+  box-shadow:0 14px 30px rgba(20,47,78,.28);--sx:20%;--sy:15%}
+.bp.drag{transition:none}
+.bp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 6px,transparent 6px 14px);pointer-events:none}
+.bp-eco{background:linear-gradient(150deg,#2f6b78 0%,#3d5f86 55%,#59578f 100%)}
+.bp-prem{background:linear-gradient(150deg,#3b3122 0%,#2a2219 60%,#4a3b26 100%);border:1.5px solid rgba(201,170,115,.55)}
+.bp-sheen{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,255,255,.22),transparent 45%)}
+.bp-top{display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative}
+.bp-brand{font-weight:900;letter-spacing:.18em;font-size:12px;white-space:nowrap}
+.bp-brand i{color:var(--g);font-style:normal}
+.bp-brand small{font-size:10px;letter-spacing:.16em;opacity:.85;margin-left:4px}
+.bp-prem .bp-brand small{color:var(--g);opacity:1}
+.bp-pill{background:rgba(255,255,255,.88);color:#29435c;border-radius:20px;padding:6px 11px;font-size:12px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.bp-prem .bp-pill{background:#efe7d6;color:#4a3b26}
+.bp-pill b{width:8px;height:8px;border-radius:50%;background:#2fae63;display:inline-block}
+.bp-route{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:10px;margin-top:22px;position:relative}
+.bp-r{text-align:right}
+.bp-code{font-size:40px;font-weight:900;letter-spacing:-.02em;line-height:1}
+.bp-city{font-size:12px;opacity:.85;margin-top:8px;max-width:120px}
+.bp-time{font-size:19px;font-weight:800;margin-top:10px}
+.bp-mid{padding-top:14px;text-align:center}
+.bp-line{height:2px;background:rgba(255,255,255,.55);position:relative}
+.bp-line span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--g);font-size:16px;line-height:1}
+.bp-dur{font-size:12px;opacity:.85;margin-top:10px}
+.bp-dots{border-top:3px dotted rgba(255,255,255,.35);margin:18px 2px}
+.bp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;position:relative}
+.bp-grid small,.bp-foot small{display:block;font-size:11px;font-weight:800;opacity:.8;margin-bottom:5px}
+.bp-prem .bp-grid small,.bp-prem .bp-foot small{color:var(--g);opacity:.95}
+.bp-grid b{font-size:19px;font-weight:900;word-break:break-word}
+.bp-seat{display:inline-block;border:1.5px solid rgba(255,255,255,.55);background:rgba(255,255,255,.12);border-radius:10px;padding:4px 12px}
+.bp-prem .bp-seat{background:linear-gradient(180deg,#e8cf98,#c9aa73);color:#3b3122;border:0}
+.bp-foot{display:flex;justify-content:space-between;align-items:center;position:relative}
+.bp-foot span{display:flex;align-items:center;gap:8px}
+.bp-foot span small{margin:0}
+.bp-foot em{font-style:normal;font-size:10px;font-weight:900;letter-spacing:.16em;border:1px solid var(--g);color:var(--g);border-radius:6px;padding:3px 7px}
+.bp-foot b{font-size:24px;font-weight:900;letter-spacing:.14em}
+.bp-hint{text-align:center;font-size:13px;color:#68798b;margin:12px 0 4px}
+.bp-go{font-size:16px;padding:17px}
+.bp-go:disabled{background:#d9dee5;color:#8a96a3;opacity:1}
+.bp-wait{text-align:center;font-size:13px;color:#68798b;margin:12px 0 0}

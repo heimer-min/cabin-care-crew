@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#102B48">
+<title>CABIN CARE</title>
+<!--
+  (시연 브랜치) 좌석 QR 첫 화면 — 탑승권. UI_SPEC 7.5
+  디자인은 디자인 스튜디오(docs/design/ticket_studio.html)와 같은 HTML/CSS 코드로 그린다 → 스튜디오에서 본 모습 그대로.
+  값은 docs/design/ticket_design.json. [기내 서비스 요청]을 누르면 Flutter 요청 화면(app/)으로 갔다가 돌아온다.
+-->
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#0B0F15;color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;-webkit-tap-highlight-color:transparent}
+  :root{color-scheme:light only}
+  /* ---------- 상단 배너 ---------- */
+  .hdr{position:relative;z-index:20;box-shadow:0 1px 0 rgba(255,255,255,.08);height:calc(58px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#102B48,#305F83);border-radius:0 0 22px 22px;color:#fff;font-weight:800;letter-spacing:2px;font-size:13px}
+  .hdrIn{width:100%;max-width:560px;padding:0 16px 0 20px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .brand{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .hdr i{font-style:normal;color:#c9aa73} .hdr small{font-size:10px;letter-spacing:1.6px;color:rgba(255,255,255,.7);margin-left:6px}
+  /* 언어 알약 → 다이내믹 아일랜드처럼 펼쳐짐 */
+  .langWrap{position:relative;width:var(--pw,118px);height:40px}
+  .island{letter-spacing:0;position:absolute;right:0;top:0;width:var(--pw,118px);height:40px;border-radius:20px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);overflow:hidden;
+    transition:width .42s cubic-bezier(.2,1.25,.4,1),height .42s cubic-bezier(.2,1.25,.4,1),border-radius .42s,background-color .3s,box-shadow .3s;z-index:30}
+  .island.open{width:236px;height:var(--ih,420px);border-radius:26px;background:rgba(19,46,76,.96);border-color:rgba(255,255,255,.36);box-shadow:0 12px 26px rgba(10,27,48,.32)}
+  .ihead{height:38px;display:flex;align-items:center;gap:6px;padding:0 10px 0 9px;cursor:pointer;letter-spacing:0;white-space:nowrap}
+  .ihead .g{font-size:16px} .ihead em{display:block;font-style:normal;font-size:8.5px;letter-spacing:1.2px;color:#c9d8e6;font-weight:800} .ihead b{display:block;font-size:12.5px}
+  .ihead .car{margin-left:4px;font-size:11px;color:rgba(255,255,255,.75);transition:transform .3s} .island.open .car{transform:rotate(180deg)}
+  .ilist{opacity:0;transition:opacity .2s;padding:4px 7px 8px} .island.open .ilist{opacity:1;transition:opacity .25s .15s}
+  .opt{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 10px;border-radius:14px;cursor:pointer;letter-spacing:0}
+  .opt b{display:block;font-size:14px} .opt small{display:block;font-size:11px;color:#c9d8e6;font-weight:600}
+  .opt.cur{background:rgba(255,255,255,.12)} .opt .ck{color:#c9aa73;font-size:15px}
+  .scrim{position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.18);display:none} .scrim.on{display:block}
+  /* ---------- 첫 화면: 티켓 + 아래 안내 ---------- */
+  .first{position:relative}
+  .halo{perspective:900px;position:absolute}
+  .hint2{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:rgba(255,255,255,.62)}
+  /* ---------- 탑승권 (디자인 스튜디오와 같은 규칙) ---------- */
+  .bp{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:transform .45s cubic-bezier(.2,1.4,.4,1);--x:0;--y:0;--a:0}
+  .bp.drag{transition:none}
+  .ly{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+  .content{position:relative;display:flex;flex-direction:column;min-height:0;padding:0 22px}
+  .main{display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;padding:10px 0 6px}
+  .stub{position:relative;display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;margin:0;padding:10px 0 12px;gap:8px}
+  .code-area{display:flex;justify-content:center;align-items:center}
+  .bars{height:38px;width:100%;background:repeating-linear-gradient(90deg,var(--value) 0 2px,transparent 2px 4px,var(--value) 4px 5px,transparent 5px 8px,var(--value) 8px 11px,transparent 11px 13px);opacity:.85;border-radius:3px}
+  .perf{position:absolute;left:-8px;right:-8px;top:0;height:0;border-top:1.6px dashed var(--dots);opacity:.75}
+  .top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;letter-spacing:2px;color:var(--brand)}
+  .cls{font-size:13px;letter-spacing:3.4px;font-weight:900;color:var(--accent)}
+  .pill{font-size:11px;font-weight:800;letter-spacing:0;padding:5px 10px;border-radius:20px;background:#e4f4ea;color:#21653f;display:flex;align-items:center;gap:5px}
+  .pill.sched{background:#e7f0fa;color:#215a8c}
+  .route{display:grid;grid-template-columns:auto 1fr auto;gap:10px}
+  .code{font-size:34px;font-weight:900;line-height:1;color:var(--value)}
+  .city{font-size:12px;margin-top:6px;color:var(--sub)} .time{font-size:15px;font-weight:700;margin-top:2px;color:var(--value)}
+  .r{text-align:right} .mid{padding-top:14px;text-align:center;font-size:11px;color:var(--sub)}
+  .line{height:1px;position:relative;margin-bottom:6px;background:var(--sub);opacity:.7} .line i{position:absolute;left:50%;top:-8px;transform:translateX(-50%);font-style:normal;font-size:15px;color:var(--accent)}
+  .dots{height:0;border-top:1.6px dashed var(--dots);margin:4px 0;opacity:.6}
+  .grid{display:grid;grid-template-columns:1.15fr 1.2fr .75fr;gap:10px 12px;row-gap:12px}
+  .lbl{font-size:10.5px;font-weight:700;letter-spacing:1.1px;margin-bottom:4px;color:var(--label)}
+  .grid .lbl{font-size:9.5px}
+  .val{font-size:17px;font-weight:800;color:var(--value)}
+  .big .val{font-size:19px;letter-spacing:-.2px}
+  .val,.lbl,.city,.time,.code{white-space:nowrap}
+  .seat{display:inline-block;padding:0 9px;border-radius:8px;font-size:17px;font-weight:900;background:linear-gradient(135deg,var(--chip1),var(--chip2));color:var(--chipText);border:1px solid var(--accent)}
+  .foot{display:flex;align-items:center;gap:10px}
+  .foot .pnr{margin-left:auto;font-size:18px;font-weight:800;letter-spacing:3px;color:var(--accent)}
+  .prio{font-size:9.5px;font-weight:900;letter-spacing:1.6px;padding:2px 7px;border-radius:6px;border:1px solid var(--accent);color:var(--accent)}
+  .emboss .code,.emboss .val{text-shadow:calc(var(--x)*-2px) calc(var(--y)*-2px) 0 rgba(255,255,255,.35),calc(var(--x)*2px + 1px) calc(var(--y)*2px + 2px) 3px rgba(0,0,0,.6)}
+  .para .content{transform:translate(calc(var(--x)*-6px),calc(var(--y)*-4px))}
+  .spark{position:absolute;width:3px;height:3px;border-radius:50%;opacity:0;pointer-events:none}
+  .corner{position:absolute;width:34px;height:34px;pointer-events:none}
+  .req{display:block;width:100%;border-radius:12px;padding:12px;font:inherit;font-size:16px;font-weight:900;letter-spacing:.5px;position:relative;z-index:2;cursor:pointer;
+    background:linear-gradient(135deg,var(--btn1),var(--btn2));color:var(--btnText);border:0;box-shadow:0 4px 14px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.5)}
+  .req:active{filter:brightness(.92)}
+  .req.off{opacity:.42;filter:grayscale(.6);cursor:default}
+  .reqnote{font-size:11.5px;text-align:center;color:var(--sub);margin-top:6px;white-space:normal}
+  /* ---------- 내 요청 (아래로 스크롤) ---------- */
+  .my{max-width:440px;margin:0 auto 28px;padding:0 16px;color:#1c2d40}
+  .myBox{background:#F9FBFD;border:1px solid #dce5ed;border-radius:15px;padding:14px}
+  .myHead{display:flex;justify-content:space-between;align-items:center}
+  .myHead span{font-size:11px;letter-spacing:1.6px;font-weight:800;color:#295d88}
+  .linkb{border:0;background:none;font:inherit;font-size:12px;color:#68798b;text-decoration:underline;cursor:pointer;padding:0}
+  .item{display:flex;justify-content:space-between;gap:10px;padding:8px 0}
+  .item b{font-size:13.5px} .item small{display:block;font-size:12px;color:#7a8a9b;margin-top:2px}
+  .side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  .badge{font-size:11px;font-weight:800;padding:5px 10px;border-radius:20px;white-space:nowrap}
+  .s-pending{background:#fff1dc;color:#8a5a00} .s-in_progress{background:#e7f0fa;color:#215a8c} .s-done{background:#e4f4ea;color:#21653f}
+  .cancel{border:0;background:none;font:inherit;font-size:12px;color:#8a6116;text-decoration:underline;cursor:pointer;padding:0}
+  .moreb{display:block;margin:6px auto 0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:700;color:#295d88;cursor:pointer}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);opacity:0;background:#1c2d40;color:#fff;font-size:14px;padding:12px 18px;border-radius:12px;transition:.3s;z-index:40;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.7);font-size:14px;text-align:center;padding:0 30px}
+</style>
+</head>
+<body>
+<header class="hdr"><div class="hdrIn">
+  <span class="brand">CABIN CARE <i>✦</i><small id="brandSub">AIRLINE</small></span>
+  <div class="langWrap" id="langWrap"><div class="island" id="island">
+    <div class="ihead" id="ihead"><span class="g">🌐</span><span><em>LANGUAGE</em><b id="langCur">한국어</b></span><span class="car">▾</span></div>
+    <div class="ilist" id="ilist"></div>
+  </div></div>
+</div></header>
+<div class="scrim" id="scrim"></div>
+<section class="first" id="first"><div class="msg" id="msg">…</div></section>
+<section class="my" id="my"></section>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="i18n.js"></script>
+<script src="sky.js"></script>
+<script>
+// ===== 등급별 디자인 (docs/design/ticket_design.json 과 같은 값) =====
+const COMMON = { radius: 10, cut: 69, fs: 0.88, ratio: 1.8, maxW: 400, gapT: 45, gapB: 117, gapX: 48, notchR: 12 };
+const DESIGN = {
+  first: {name:'FIRST CLASS',group:'1',bg1:'#000000',bg2:'#000000',bg3:'#050505',bgAngle:135,glow:0,border:'solid',bw:2.2,bA:'#F6E7BE',bB:'#B68C3C',bC:'#F1D592',bD:'#8C6A2A',inner:false,innerGap:3,innerColor:'#D9B970',innerAmt:1,triple:true,corners:'bracket',cornerColor:'#D9B970',value:'#E8CC86',label:'#A88B4A',sub:'#C2A869',accent:'#F1D592',brand:'#E8CC86',dots:'#D9B970',chip1:'#F6E7BE',chip2:'#B68C3C',chipText:'#120c03',prio:true,gloss:0.8,holo:0,sparks:9,sparkColor:'#ffe296',aurora:0.35,au1:'#50ffc8',au2:'#aa5aff',au3:'#ff78be',prism:0,velvet:0,emboss:true,parallax:true,lenti:'FIRST',btn1:'#F6E7BE',btn2:'#B68C3C',btnText:'#120c03',halo:0.45,haloColor:'#D9B970'},
+  prestige: {name:'PRESTIGE CLASS',group:'2',bg1:'#140B2E',bg2:'#2C1752',bg3:'#1B0F3A',bgAngle:135,glow:0.9,glowColor:'#6a3c8f',glowX:90,glowY:0,border:'gradient',bw:3.4,bA:'#FBE3D6',bB:'#C88B70',bC:'#F2C7AF',bD:'#9E6450',inner:true,innerGap:4.5,innerColor:'#E7B9A0',innerAmt:1,triple:true,corners:'none',cornerColor:'#E7B9A0',value:'#ffffff',label:'#D9B2C8',sub:'#E2CFE0',accent:'#F2C7AF',brand:'#ffffff',dots:'#E7B9A0',chip1:'#FBE3D6',chip2:'#C88B70',chipText:'#2C1752',prio:true,gloss:0.55,holo:0,sparks:0,sparkColor:'#ffd6e8',aurora:0.7,au1:'#50ffc8',au2:'#aa5aff',au3:'#ff78be',prism:0.75,velvet:0.4,emboss:true,parallax:true,lenti:'',btn1:'#FBE3D6',btn2:'#C88B70',btnText:'#2C1752',halo:0.5,haloColor:'#E7B9A0'},
+  economy: {name:'ECONOMY CLASS',group:'4',bg1:'#102B48',bg2:'#1E4976',bg3:'#305F83',bgAngle:135,glow:0,border:'none',bw:0,inner:false,triple:false,corners:'none',value:'#ffffff',label:'#B9CCDD',sub:'#C9D8E6',accent:'#C9AA73',brand:'#ffffff',dots:'#ffffff',chip1:'#3a5f86',chip2:'#2a4e75',chipText:'#ffffff',prio:false,gloss:0.5,holo:0.45,sparks:0,sparkColor:'#ffffff',aurora:0,au1:'#50ffc8',au2:'#aa5aff',au3:'#ff78be',prism:0,velvet:0,emboss:false,parallax:false,lenti:'',btn1:'#FFFFFF',btn2:'#DCE7F2',btnText:'#102B48',halo:0.45,haloColor:'#7FB2E5'},
+};
+const SCREEN_BG = '#0B0F15'; // 아주 짙은 남색 (2026-11-21 사용자 결정)
+// 움직이는 밤하늘 (sky.js, UI_SPEC 7.5-2): 'none' | 'meteor'(유성우) | 'clouds'(구름 위 창밖) | 'day'(맑은 낮 하늘)
+//   또는 직접 만든 영상·이미지 파일: 'media/파일이름.mp4' (qr-web/media/ 에 넣음, 소리 없는 MP4 반복 영상 추천 — UI_SPEC 7.5-2)
+const SKY_SCREEN = 'none';                                  // 티켓 바깥 화면 바탕 (움직임 없음)
+// 티켓 안 (등급별, 2026-11-21 사용자 결정): 일등석 유성우 · 프레스티지 구름 위 밤하늘 · 일반석 없음
+const SKY_TICKET = { first: 'meteor', prestige: 'clouds', economy: 'none' };
+const SKY_TICKET_AMT = { first: 0.85, prestige: 0.7, economy: 0 };
+
+// ===== 탑승권 칸 문구 (7개 언어). 나머지(상태·항목·날짜)는 i18n.js =====
+const TX = {
+  ko: { name:'탑승객 이름', seat:'좌석', flight:'편명', date:'날짜', group:'탑승 그룹', board:'탑승 시작', type:'기종', term:'터미널', icn:'인천 T2', pnr:'예약번호', req:'기내 서비스 요청', later:'비행이 시작되면 좌석에서 기내 서비스를 요청할 수 있습니다.', hint:'✨ 카드를 손가락으로 움직여 보세요', active:'운항 중', sched:'예정', closed:'종료', my:'MY REQUESTS', sent:'요청이 전달되었습니다', noFlight:'운항 정보를 찾을 수 없습니다.', dur:(h,m)=>`${h}시간 ${m}분`, sub:'AIRLINE', cities:{ICN:'인천',CDG:'파리/샤를 드골'} },
+  en: { name:'Passenger', seat:'Seat', flight:'Flight', date:'Date', group:'Group', board:'Boarding', type:'Aircraft', term:'Terminal', icn:'Incheon T2', pnr:'Booking ref.', req:'Request in-flight service', later:'Once the flight starts, you can request in-flight service from your seat.', hint:'✨ Drag the card with your finger', active:'In flight', sched:'Scheduled', closed:'Ended', my:'MY REQUESTS', sent:'Your request has been sent', noFlight:'Flight information not found.', dur:(h,m)=>`${h}h ${m}m`, sub:'AIRLINE', cities:{ICN:'Incheon',CDG:'Paris-CDG'} },
+  ja: { name:'ご搭乗者名', seat:'座席', flight:'便名', date:'日付', group:'搭乗グループ', board:'搭乗開始', type:'機材', term:'ターミナル', icn:'仁川 T2', pnr:'予約番号', req:'機内サービスを依頼', later:'フライトが始まると、座席から機内サービスを依頼できます。', hint:'✨ カードを指で動かしてみてください', active:'運航中', sched:'予定', closed:'終了', my:'MY REQUESTS', sent:'リクエストを送信しました', noFlight:'運航情報が見つかりません。', dur:(h,m)=>`${h}時間${m}分`, sub:'AIRLINE', cities:{ICN:'仁川',CDG:'パリ/シャルル・ド・ゴール'} },
+  zh: { name:'乘客姓名', seat:'座位', flight:'航班', date:'日期', group:'登机组', board:'登机时间', type:'机型', term:'航站楼', icn:'仁川 T2', pnr:'订座编号', req:'请求机上服务', later:'航班开始后，即可在座位上请求机上服务。', hint:'✨ 用手指移动卡片试试', active:'飞行中', sched:'计划', closed:'已结束', my:'MY REQUESTS', sent:'请求已发送', noFlight:'找不到航班信息。', dur:(h,m)=>`${h}小时${m}分`, sub:'AIRLINE', cities:{ICN:'仁川',CDG:'巴黎/戴高乐'} },
+  fr: { name:'Passager', seat:'Siège', flight:'Vol', date:'Date', group:'Groupe', board:'Embarquement', type:'Appareil', term:'Terminal', icn:'Incheon T2', pnr:'Réf. réservation', req:'Service à bord', later:'Dès le début du vol, vous pourrez demander un service à bord depuis votre siège.', hint:'✨ Faites bouger la carte avec le doigt', active:'En vol', sched:'Prévu', closed:'Terminé', my:'MY REQUESTS', sent:'Votre demande a été envoyée', noFlight:'Vol introuvable.', dur:(h,m)=>`${h} h ${m} min`, sub:'AIRLINE', cities:{ICN:'Incheon',CDG:'Paris-Charles de Gaulle'} },
+  de: { name:'Passagier', seat:'Sitz', flight:'Flug', date:'Datum', group:'Gruppe', board:'Boarding', type:'Flugzeug', term:'Terminal', icn:'Incheon T2', pnr:'Buchungscode', req:'Service an Bord anfragen', later:'Sobald der Flug beginnt, können Sie vom Sitz aus Bordservice anfragen.', hint:'✨ Bewegen Sie die Karte mit dem Finger', active:'Im Flug', sched:'Geplant', closed:'Beendet', my:'MY REQUESTS', sent:'Ihre Anfrage wurde gesendet', noFlight:'Fluginformationen nicht gefunden.', dur:(h,m)=>`${h} Std. ${m} Min.`, sub:'AIRLINE', cities:{ICN:'Incheon',CDG:'Paris-Charles de Gaulle'} },
+  es: { name:'Pasajero', seat:'Asiento', flight:'Vuelo', date:'Fecha', group:'Grupo', board:'Embarque', type:'Avión', term:'Terminal', icn:'Incheon T2', pnr:'Código de reserva', req:'Solicitar servicio a bordo', later:'Cuando comience el vuelo, podrás solicitar servicio a bordo desde tu asiento.', hint:'✨ Mueve la tarjeta con el dedo', active:'En vuelo', sched:'Programado', closed:'Finalizado', my:'MY REQUESTS', sent:'Tu solicitud se ha enviado', noFlight:'No se encontró el vuelo.', dur:(h,m)=>`${h} h ${m} min`, sub:'AIRLINE', cities:{ICN:'Incheon',CDG:'París-Charles de Gaulle'} },
+};
+const L = window.I18N;
+// Flutter 요청 화면과 언어를 같이 쓰도록 (Flutter shared_preferences = localStorage 'flutter.<키>', 값은 JSON 문자열)
+const FLUTTER_LANG = 'flutter.cabin-care-passenger-lang';
+try { const f = JSON.parse(localStorage.getItem(FLUTTER_LANG) || 'null'); if (f && f !== L.lang) L.set(f); } catch {}
+const T = () => TX[L.lang] || TX.ko;
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+// ===== QR 값 =====
+const P = new URLSearchParams(location.search);
+const TAIL = (P.get('tail') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
+const SEAT = (P.get('seat') || '').toUpperCase().replace(/\s/g, '');
+const row = parseInt(SEAT, 10) || 99;
+const TIER = row <= 2 ? 'first' : row <= 12 ? 'prestige' : 'economy';
+const D = { ...COMMON, ...DESIGN[TIER] };
+
+// ===== 햅틱 (UI_SPEC 7.5-3) =====
+// 안드로이드(크롬·삼성 인터넷): navigator.vibrate. 아이폰 사파리는 웹 진동을 막아 두어, iOS 18+의 '스위치' 요소 햅틱을 씀(탭할 때만)
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let hapLabel = null;
+function haptic(ms = 10) {
+  try {
+    if (!IOS && navigator.vibrate) { navigator.vibrate(ms); return; }
+    if (IOS) {
+      if (!hapLabel) {
+        hapLabel = document.createElement('label');
+        hapLabel.style.cssText = 'position:fixed;left:-99px;top:-99px;opacity:0;pointer-events:none';
+        const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', '');
+        hapLabel.appendChild(i); document.body.appendChild(hapLabel);
+      }
+      hapLabel.click();
+    }
+  } catch {}
+}
+// 기울이는 동안: 기울기가 클수록 더 촘촘한 작은 '틱' (안드로이드. 아이폰은 막혀 있음)
+let lastTick = 0;
+function tiltTick(x, y) {
+  if (IOS) return;
+  const m = Math.min(1, Math.hypot(x, y));
+  if (m < 0.08) return;
+  const now = performance.now(), every = 170 - 130 * m; // 170ms(살짝) → 40ms(끝까지)
+  if (now - lastTick >= every) { lastTick = now; haptic(m > 0.6 ? 7 : 4); }
+}
+
+// ===== 서버 =====
+const C = window.CABIN_CONFIG || {};
+const db = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+let flight = null, seatInfo = null, aircraft = null, tz = {}, mine = [], openMore = false;
+const HIDE_KEY = 'cabin-qr-hidden-done:' + TAIL + ':' + SEAT;
+const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]')); } catch { return new Set(); } };
+
+async function loadFlight() {
+  const { data } = await db.from('flights').select('*').eq('tail_no', TAIL).in('status', ['active', 'scheduled']).order('dep_time', { ascending: true }).limit(20);
+  const rows = data || [];
+  const before = flight && flight.status;
+  flight = rows.find(r => r.status === 'active') || rows[0] || null;
+  if (flight) {
+    const codes = [flight.origin, flight.destination].filter(c => c && !tz[c]);
+    if (codes.length) { const { data: a } = await db.from('airports').select('code, tz').in('code', codes); (a || []).forEach(r => tz[r.code] = r.tz); }
+  }
+  render();
+  if (before !== (flight && flight.status)) loadMine();
+}
+async function loadOnce() {
+  const [s, a] = await Promise.all([
+    db.from('demo_seats').select('passenger_name, pnr').eq('seat', SEAT).limit(1),
+    db.from('aircraft').select('model').eq('tail_no', TAIL).limit(1),
+  ]);
+  seatInfo = (s.data || [])[0] || null;
+  aircraft = ((a.data || [])[0] || {}).model || null;
+}
+async function loadMine() {
+  if (!flight || flight.status !== 'active') { mine = []; renderMine(); return; }
+  let q = db.from('requests').select('*').eq('flight_uid', flight.id).eq('seat', SEAT);
+  if (flight.started_at) q = q.gte('created_at', flight.started_at);
+  const { data } = await q.order('created_at', { ascending: false }).limit(50);
+  mine = data || [];
+  renderMine();
+}
+let reqChannel = null;
+function watch() {
+  db.channel('qr-flights-' + TAIL).on('postgres_changes', { event: '*', schema: 'public', table: 'flights', filter: 'tail_no=eq.' + TAIL }, () => loadFlight()).subscribe();
+}
+function watchRequests() {
+  if (reqChannel) { db.removeChannel(reqChannel); reqChannel = null; }
+  if (!flight) return;
+  reqChannel = db.channel('qr-req-' + flight.id + '-' + SEAT)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'requests', filter: 'flight_uid=eq.' + flight.id }, () => loadMine())
+    .subscribe();
+}
+
+// ===== 그리기 =====
+const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+function clock(iso, code) {
+  if (!iso) return '--:--';
+  try { return new Intl.DateTimeFormat('en-GB', { timeZone: tz[code] || 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)); } catch { return '--:--'; }
+}
+const cornerSvg = c => `<path d="M3 20 V3 H20" fill="none" stroke="${c}" stroke-width="2"/><path d="M8 26 V8 H26" fill="none" stroke="${c}" stroke-opacity=".5" stroke-width="1"/>`;
+
+// 화면 규칙: 비율 1.80 고정, 여백은 최소값, 가로 최대 400 (UI_SPEC 7.5)
+function layout() {
+  const hdrH = document.querySelector('.hdr').offsetHeight;
+  const vw = innerWidth, vh = innerHeight - hdrH;
+  const availW = vw - D.gapX * 2, availH = vh - D.gapT - D.gapB;
+  let W = Math.min(availW, D.maxW, availH / D.ratio), scroll = false;
+  if (W * D.ratio < 380) { W = Math.max(120, Math.min(availW, D.maxW, 340)); scroll = true; }
+  const H = W * D.ratio;
+  const top = D.gapT + (scroll ? 0 : Math.max(0, availH - H) / 2);
+  return { W, H, top, firstH: scroll ? top + H + D.gapB : vh, left: (vw - W) / 2 };
+}
+
+let card = null, sparks = [], drag = null, skies = [];
+function render() {
+  const first = document.getElementById('first');
+  if (!flight) { first.innerHTML = `<div class="msg">${esc(T().noFlight)}</div>`; first.style.height = (innerHeight - 60) + 'px'; return; }
+  const t = T(), d = D, lay = layout();
+  first.style.height = lay.firstH + 'px';
+  first.style.background = `radial-gradient(90% 55% at 50% 48%, #26292F, ${SCREEN_BG} 75%)`;
+  const W = lay.W, H = lay.H;
+  const bwe = d.border === 'none' ? 0 : d.bw;
+  const innerW = W - bwe * 2, innerH = H - bwe * 2;
+  const z = Math.min(1.08, innerW / 326) * d.fs;
+  const active = flight.status === 'active';
+  const borderBg = d.border === 'gradient'
+    ? `linear-gradient(${d.bgAngle}deg,${d.bg1},${d.bg2},${d.bg3}) padding-box,linear-gradient(135deg,${d.bA},${d.bB} 30%,${d.bC} 55%,${d.bD} 80%,${d.bA}) border-box`
+    : `linear-gradient(${d.bgAngle}deg,${d.bg1},${d.bg2},${d.bg3})`;
+  const border = d.border === 'none' ? 'none' : d.border === 'solid' ? `${d.bw}px solid ${d.bA}` : `${d.bw}px solid transparent`;
+  const vars = ['value','label','sub','accent','brand','dots','chip1','chip2','chipText','btn1','btn2','btnText'].map(k => `--${k}:${d[k]}`).join(';');
+  const corners = d.corners === 'bracket' ? ['left:8px;top:8px', 'right:8px;top:8px;transform:scaleX(-1)', 'left:8px;bottom:8px;transform:scaleY(-1)', 'right:8px;bottom:8px;transform:scale(-1,-1)']
+    .map(p => `<svg class="corner" viewBox="0 0 34 34" style="${p}">${cornerSvg(d.cornerColor)}</svg>`).join('') : '';
+  const inner = d.inner ? `<div class="ly" style="inset:${d.innerGap}px;border-radius:${Math.max(4, d.radius - d.innerGap)}px;border:.8px solid ${hexA(d.innerColor, d.innerAmt)}"></div>` : '';
+  const triple = d.inner && d.triple ? `<div class="ly" style="inset:${d.innerGap + 3.5}px;border-radius:${Math.max(4, d.radius - d.innerGap - 3.5)}px;border:.6px solid ${hexA(d.innerColor, d.innerAmt * .7)}"></div>` : '';
+  const sp = Array.from({ length: d.sparks }, (_, i) => {
+    const r1 = (Math.sin(i * 12.9898) * 43758.5453) % 1, r2 = (Math.sin(i * 78.233) * 12345.678) % 1;
+    return `<span class="spark" data-p="${(i * 2.39).toFixed(2)}" style="left:${(Math.abs(r1) * 94 + 3).toFixed(1)}%;top:${(Math.abs(r2) * 90 + 5).toFixed(1)}%;background:#fff;box-shadow:0 0 6px 2px ${hexA(d.sparkColor, .9)}"></span>`;
+  }).join('');
+  const Lh = css => `<div class="ly" style="${css}"></div>`;
+  // 움직이는 배경 한 겹: 코드로 그린 하늘(캔버스) 또는 영상·이미지 파일
+  const skyLayer = (kind, css, cls) => {
+    if (!kind || kind === 'none') return '';
+    if (kind.startsWith('media/')) {
+      const src = esc(kind);
+      return /\.(gif|webp|avif|png|jpe?g)$/i.test(kind)
+        ? `<img class="${cls}" src="${src}" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none;border-radius:inherit;${css}">`
+        : `<video class="${cls}" src="${src}" autoplay muted loop playsinline style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none;border-radius:inherit;${css}"></video>`;
+    }
+    return `<canvas class="${cls}" data-kind="${kind}" style="position:absolute;left:0;top:0;width:100%;height:100%;${css}"></canvas>`;
+  };
+  const fx = [
+    d.velvet ? Lh(`mix-blend-mode:screen;opacity:${d.velvet};background:repeating-linear-gradient(calc(60deg + var(--x)*20deg),rgba(255,255,255,.035) 0 1px,transparent 1px 3px),radial-gradient(70% 60% at calc(50% + var(--x)*-40%) calc(40% + var(--y)*-40%),rgba(255,170,220,.3),transparent 70%)`) : '',
+    d.holo ? Lh(`mix-blend-mode:color;opacity:${d.holo};background:linear-gradient(calc(120deg + var(--x)*40deg),#ff8fd8,#ffe78a,#8fffd2,#8fd3ff,#c59bff,#ff8fd8)`) : '',
+    d.aurora ? Lh(`mix-blend-mode:screen;filter:blur(18px);opacity:${d.aurora};background:radial-gradient(40% 50% at calc(25% + var(--x)*-30%) calc(30% + var(--y)*-20%),${hexA(d.au1,.5)},transparent 70%),radial-gradient(45% 55% at calc(70% + var(--x)*-25%) calc(60% + var(--y)*-25%),${hexA(d.au2,.55)},transparent 70%),radial-gradient(35% 45% at calc(55% + var(--x)*35%) calc(20% + var(--y)*30%),${hexA(d.au3,.45)},transparent 70%)`) : '',
+    d.prism ? Lh(`mix-blend-mode:screen;opacity:${d.prism};background:conic-gradient(from calc(var(--x)*120deg) at calc(50% + var(--x)*-30%) calc(50% + var(--y)*-30%),rgba(255,0,80,.22),rgba(255,200,0,.22),rgba(0,255,140,.22),rgba(0,140,255,.22),rgba(200,0,255,.22),rgba(255,0,80,.22))`) : '',
+    d.lenti ? `<div class="ly" style="display:flex;align-items:center;justify-content:center;font-size:${56 * z}px;font-weight:900;letter-spacing:${10 * z}px;color:${hexA(d.accent,.18)};opacity:var(--a)">${esc(d.lenti)}</div>` : '',
+    sp,
+    d.gloss ? Lh(`opacity:calc(${d.gloss} * var(--g,0));background:radial-gradient(circle at calc(50% + var(--x)*-55%) calc(50% + var(--y)*-55%),rgba(255,255,255,.3),rgba(255,255,255,.05) 35%,transparent 60%),linear-gradient(115deg,transparent calc(38% + var(--x)*30%),rgba(255,255,255,.16) calc(46% + var(--x)*30%),transparent calc(54% + var(--x)*30%))`) : '',
+  ].join('');
+  const f = flight;
+  const dep = f.dep_time ? new Date(new Date(f.dep_time).getTime() - 40 * 60000).toISOString() : null;
+  const min = f.dep_time && f.arr_time ? Math.round((new Date(f.arr_time) - new Date(f.dep_time)) / 60000) : 0;
+  const [y, m, dd] = (f.flight_date || '').split('-').map(Number);
+  const city = c => esc((t.cities && t.cities[c]) || c || '');
+  const cell = (l, v, cls = '') => `<div class="${cls}"><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></div>`;
+  const pill = active ? `<span class="pill">● ${esc(t.active)}</span>` : `<span class="pill sched">${esc(t.sched)}</span>`;
+  const halo = `drop-shadow(0 14px 22px rgba(0,0,0,.45))${d.halo ? ` drop-shadow(0 0 ${Math.round(8 + d.halo * 22)}px ${hexA(d.haloColor, 0.25 + d.halo * 0.5)})` : ''}`;
+
+  first.innerHTML = `
+    ${skyLayer(SKY_SCREEN, '', 'skyS')}
+    <div class="halo" style="left:${lay.left}px;top:${lay.top}px;width:${W}px;height:${H}px;filter:${halo}">
+      <div class="bp ${d.emboss ? 'emboss' : ''} ${d.parallax ? 'para' : ''}" id="card" style="width:${W}px;height:${H}px;border-radius:${d.radius}px;background:${borderBg};border:${border};${vars}">
+${skyLayer(SKY_TICKET[TIER], `opacity:${SKY_TICKET_AMT[TIER]}`, 'skyT')}
+        ${d.glow ? Lh(`opacity:${d.glow};background:radial-gradient(110% 80% at ${d.glowX}% ${d.glowY}%,${d.glowColor} 0%,transparent 55%)`) : ''}
+        ${inner}${triple}${corners}
+        <div class="content" style="zoom:${z};width:${innerW / z}px;height:${innerH / z}px">
+          <div class="main" style="flex:${d.cut} 1 0">
+            <div class="top"><span class="cls">${esc(d.name)}</span>${pill}</div>
+            <div class="route">
+              <div><div class="code">${esc(f.origin || '---')}</div><div class="city">${city(f.origin)}</div><div class="time">${clock(f.dep_time, f.origin)}</div></div>
+              <div class="mid"><div class="line"><i>✈</i></div>${esc(min ? t.dur(Math.floor(min / 60), min % 60) : '')}</div>
+              <div class="r"><div class="code">${esc(f.destination || '---')}</div><div class="city">${city(f.destination)}</div><div class="time">${clock(f.arr_time, f.destination)}</div></div>
+            </div>
+            <div class="dots"></div>
+            <div class="grid">
+              ${cell(t.name, (seatInfo && seatInfo.passenger_name) || '—', 'big')}
+              <div><div class="lbl">${esc(t.seat)}</div><span class="seat">${esc(SEAT || '—')}</span></div><div></div>
+              ${cell(t.flight, f.flight_no)}${cell(t.date, m ? L.dateW(y, m, dd) : '—')}${cell(t.group, d.group)}
+              ${cell(t.board, clock(dep, f.origin))}${cell(t.type, aircraft || '—')}${cell(t.term, f.origin === 'ICN' ? t.icn : '—')}
+            </div>
+          </div>
+          <div class="stub" style="flex:${100 - d.cut} 1 0">
+            <div class="perf"></div>
+            <div class="foot"><span class="lbl" style="margin:0">${esc(t.pnr)}</span>${d.prio ? '<span class="prio">PRIORITY</span>' : ''}<span class="pnr">${esc((seatInfo && seatInfo.pnr) || '—')}</span></div>
+            <div><button class="req ${active ? '' : 'off'}" id="reqBtn" ${active ? '' : 'disabled'}>${esc(t.req)}</button>${active ? '' : `<div class="reqnote">${esc(t.later)}</div>`}</div>
+            <div class="code-area"><div class="bars"></div></div>
+          </div>
+        </div>${fx}
+      </div>
+    </div>
+    <div class="hint2" style="top:${lay.top + H}px;height:${D.gapB}px">${esc(t.hint)}</div>`;
+  card = document.getElementById('card');
+  sparks = [...card.querySelectorAll('.spark')];
+  // 반원 홈: 진짜로 파낸 구멍 (홈 자리에는 테두리도 없음)
+  const ny = bwe + innerH * d.cut / 100, r = D.notchR;
+  const mask = `radial-gradient(circle ${r}px at 0 ${ny}px,transparent ${r - 0.5}px,#000 ${r}px) left/51% 100% no-repeat,radial-gradient(circle ${r}px at 100% ${ny}px,transparent ${r - 0.5}px,#000 ${r}px) right/51% 100% no-repeat`;
+  card.style.webkitMask = mask; card.style.mask = mask;
+  skies.forEach(k => k.stop());
+  skies = [...first.querySelectorAll('canvas.skyT, canvas.skyS')].map(c => CabinSky(c, c.dataset.kind, { amount: 1 }));
+  bindTilt();
+  tilt(0, 0);
+  const btn = document.getElementById('reqBtn');
+  if (btn && active) btn.onclick = goService;
+  document.title = 'CABIN CARE · ' + (f.flight_no || '') + ' ' + SEAT;
+}
+
+// 손가락으로 끌면 최대 12° 기울고 효과가 따라감 (스튜디오와 같음)
+// 끈 방향의 반대쪽이 들린다(오른쪽→왼쪽으로 끌면 오른쪽이 들림, 사용자 결정 2026-11-21). 글자 패럴랙스도 같이 뒤집혀 '안쪽에 있는 느낌'은 그대로
+function tilt(x, y) {
+  if (!card) return;
+  card.style.transform = `rotateY(${x * 12}deg) rotateX(${-y * 12}deg)`;
+  card.style.setProperty('--x', x); card.style.setProperty('--y', y);
+  card.style.setProperty('--g', Math.min(1, Math.hypot(x, y) * 1.6));
+  card.style.setProperty('--a', Math.max(0, Math.min(1, (Math.abs(x) - 0.45) * 2.5)));
+  skies.forEach(k => k.setTilt(x, y));
+  sparks.forEach(e => { const v = Math.sin(+e.dataset.p + x * 5 + y * 4); e.style.opacity = (x || y) ? Math.pow(Math.max(0, v), 6).toFixed(2) : 0; });
+}
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function bindTilt() {
+  card.addEventListener('pointerdown', e => {
+    if (e.target.closest('#reqBtn') || still) return; // 버튼 누르기가 먼저
+    drag = [e.clientX, e.clientY]; card.setPointerCapture(e.pointerId); card.classList.add('drag');
+  });
+  card.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const r = card.getBoundingClientRect(), w = r.width * .35, h = r.height * .35;
+    const x = Math.max(-1, Math.min(1, (e.clientX - drag[0]) / w)), y = Math.max(-1, Math.min(1, (e.clientY - drag[1]) / h));
+    tilt(x, y);
+    tiltTick(x, y);
+  });
+  const end = () => { drag = null; card.classList.remove('drag'); tilt(0, 0); };
+  card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+}
+
+// ===== 내 요청 (티켓 아래) =====
+const qty = q => q > 1 ? ' ×' + q : '';
+function title(r) {
+  const lines = Array.isArray(r.items) && r.items.length ? r.items : null;
+  if (lines && lines.length > 1) return lines.map(l => L.opt(l.item) + qty(l.quantity)).join(' · ');
+  const l = lines ? lines[0] : r;
+  return `${L.svc(l.category)[0]} · ${L.opt(l.item)}${qty(l.quantity)}`;
+}
+const hm = iso => new Intl.DateTimeFormat(L.locale(), { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+function renderMine() {
+  const box = document.getElementById('my');
+  const hid = hidden();
+  const vis = mine.filter(r => !hid.has(r.id));
+  if (!vis.length) { box.innerHTML = ''; return; }
+  const shown = openMore ? vis : vis.slice(0, 1);
+  const hasDone = vis.some(r => r.status === 'done');
+  box.innerHTML = `<div class="myBox">
+    <div class="myHead"><span>${esc(T().my)}</span>${hasDone ? `<button class="linkb" id="clearDone">${esc(L.t('clearDone'))}</button>` : ''}</div>
+    ${shown.map(r => `<div class="item"><div><b>${esc(title(r))}</b><small>${hm(r.created_at)}${r.handled_by ? ' · ' + esc(L.t('by')) + ' ' + esc(r.handled_by) : ''}</small></div>
+      <div class="side"><span class="badge s-${r.status}">${esc(L.status(r.status))}</span>${r.status === 'pending' ? `<button class="cancel" data-id="${esc(r.id)}">${esc(L.t('cancel'))}</button>` : ''}</div></div>`).join('')}
+    ${vis.length > 1 ? `<button class="moreb" id="more">${esc(openMore ? L.t('moreOpen') : L.t('moreClosed', { n: vis.length - 1 }))}</button>` : ''}
+  </div>`;
+  const more = document.getElementById('more'); if (more) more.onclick = () => { openMore = !openMore; renderMine(); };
+  const cd = document.getElementById('clearDone');
+  if (cd) cd.onclick = () => { const s = hidden(); vis.filter(r => r.status === 'done').forEach(r => s.add(r.id)); try { localStorage.setItem(HIDE_KEY, JSON.stringify([...s])); } catch {} renderMine(); };
+  box.querySelectorAll('[data-id]').forEach(b => b.onclick = async () => {
+    haptic(8);
+    const r = mine.find(x => x.id === b.dataset.id); if (!r) return;
+    if (!confirm(L.t('cancelAsk', { x: title(r) }))) return;
+    const { data } = await db.from('requests').delete().eq('id', r.id).eq('status', 'pending').select();
+    if (!data || !data.length) alert(L.t('aCancelLate'));
+    loadMine();
+  });
+}
+
+// ===== 요청 화면(Flutter)으로 / 돌아오면 안내 =====
+function goService() {
+  haptic(15);
+  setTimeout(() => location.href = `app/?tail=${encodeURIComponent(TAIL)}&seat=${encodeURIComponent(SEAT)}&go=service`, 60);
+}
+function toast(msg) { const e = document.getElementById('toast'); e.textContent = msg; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2600); }
+addEventListener('pageshow', () => {
+  // Flutter 요청 화면이 보낸 뒤 남긴 표시 (shared_preferences 'flutter.qrSent' = 보낸 시각)
+  try {
+    const v = JSON.parse(localStorage.getItem('flutter.qrSent') || 'null');
+    if (v && Date.now() - v < 60000) { localStorage.removeItem('flutter.qrSent'); toast(T().sent); }
+    const f = JSON.parse(localStorage.getItem(FLUTTER_LANG) || 'null');
+    if (f && f !== L.lang) { L.set(f); applyLang(); }
+  } catch {}
+  loadFlight();
+});
+
+// ===== 언어 아일랜드 =====
+const island = document.getElementById('island'), scrim = document.getElementById('scrim');
+function applyLang() {
+  document.getElementById('langCur').textContent = L.LANGS.find(x => x[0] === L.lang)[1];
+  document.getElementById('brandSub').textContent = T().sub;
+  // 닫힌 알약 폭 = 안의 내용 폭 (펼친 상태에서 재면 넓어짐)
+  const ih = document.getElementById('ihead');
+  const w = [...ih.children].reduce((a, c) => a + c.offsetWidth, 0) + 6 * (ih.children.length - 1) + 9 + 10 + 2;
+  document.documentElement.style.setProperty('--pw', Math.max(96, Math.ceil(w)) + 'px');
+  const EN = { ko: 'Korean', en: '', ja: 'Japanese', zh: 'Chinese', fr: 'French', de: 'German', es: 'Spanish' };
+  document.getElementById('ilist').innerHTML = L.LANGS.map(([c, n]) => `<div class="opt ${c === L.lang ? 'cur' : ''}" data-l="${c}"><span><b>${esc(n)}</b>${EN[c] ? `<small>${EN[c]}</small>` : ''}</span>${c === L.lang ? '<span class="ck">✓</span>' : ''}</div>`).join('');
+  document.documentElement.style.setProperty('--ih', (38 + L.LANGS.length * 52 + 14) + 'px');
+  document.querySelectorAll('.opt').forEach(o => o.onclick = () => {
+    haptic(8);
+    L.set(o.dataset.l);
+    try { localStorage.setItem(FLUTTER_LANG, JSON.stringify(o.dataset.l)); } catch {}
+    closeIsland(); applyLang(); render(); renderMine();
+  });
+}
+function closeIsland() { island.classList.remove('open'); scrim.classList.remove('on'); }
+document.getElementById('ihead').onclick = () => { haptic(8); const o = !island.classList.contains('open'); island.classList.toggle('open', o); scrim.classList.toggle('on', o); };
+scrim.onclick = closeIsland;
+
+// ===== 시작 =====
+let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(render, 120); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadFlight(); });
+(async () => {
+  applyLang();
+  if (!TAIL || !SEAT) { document.getElementById('first').innerHTML = `<div class="msg">${esc(T().noFlight)}</div>`; return; }
+  await loadOnce();
+  await loadFlight();
+  watch();
+  watchRequests();
+  loadMine();
+  // 티켓을 보는 동안 요청 화면(Flutter)을 숨겨서 한 번 그려 둠 → 엔진·코드·한글 글꼴이 미리 받아져 버튼을 누르면 빨리 열림
+  setTimeout(() => { const i = document.createElement('iframe'); i.src = `app/?tail=${encodeURIComponent(TAIL)}&seat=${encodeURIComponent(SEAT)}&go=service&preload=1`; i.style.cssText = 'position:fixed;width:390px;height:844px;opacity:0;pointer-events:none;border:0;left:-10000px;top:0'; i.setAttribute('aria-hidden', 'true'); document.body.appendChild(i); }, 2500);
+})();
+</script>
+</body>
+</html>

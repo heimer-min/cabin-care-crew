@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#142f4e">
 <title>CABIN CARE | 기내 서비스 요청</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <main class="app">
@@ -21,6 +21,9 @@
     <p>좌석에서 편리하게 요청을 작성하세요.<br>승무원이 이해하기 쉽도록 내용을 정리해 드립니다.</p>
   </header>
 
+  <!-- (시연 브랜치) 첫 화면 탑승권 — pass.js, UI_SPEC 7.5 -->
+  <section id="passView" class="pass-view"></section>
+
   <!-- 진행 표시 (누를 수 있는 탭처럼 보이지 않도록 막대 형태) -->
   <div class="progress" aria-hidden="true">
     <div class="progress-top"><b id="stepName">서비스 선택</b><span id="stepCount">1 / 3 단계</span></div>
@@ -28,6 +31,7 @@
   </div>
 
   <div class="content">
+    <button type="button" class="link-btn to-pass" id="toPass">← 탑승권</button>
     <!-- 전송 직후 안내 (몇 초 뒤 사라짐) -->
     <div id="sentBanner" class="ok sent hidden" role="status"><span id="sentTitle">✓ 요청이 전달되었습니다</span> <span id="sentText"></span><small>승무원이 확인하면 아래 '내 요청'에 바로 표시됩니다.</small></div>
     <!-- 내 요청 현황 (실시간) -->
@@ -127,7 +131,8 @@
 <script src="config.js"></script>
 <script src="flags.js?v=2"></script>
 <script src="i18n.js?v=7"></script>
-<script src="api.js?v=10"></script>
-<script src="app.js?v=14"></script>
+<script src="api.js?v=11"></script>
+<script src="app.js?v=15"></script>
+<script src="pass.js?v=1"></script>
 </body>
 </html>

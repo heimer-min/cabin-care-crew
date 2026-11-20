@@ -25,6 +25,22 @@
         const rows = ok(await db.from('flights').select('*').eq('tail_no', tail).eq('status', 'active').limit(1));
         return rows[0] || null;
       },
+      // (시연 브랜치) 탑승권: 그 기체의 운항 중 또는 예정 운항편 (운항 중 먼저, 없으면 null)
+      async boardingFlight(tail) {
+        const rows = ok(await db.from('flights').select('*').eq('tail_no', tail).in('status', ['active', 'scheduled'])
+          .order('dep_time', { ascending: true }).limit(20));
+        return rows.find(r => r.status === 'active') || rows[0] || null;
+      },
+      // (시연 브랜치) 시연 좌석의 탑승객 이름·예약번호 (demo_seats, 없으면 null)
+      async demoSeat(seat) {
+        try { return ok(await db.from('demo_seats').select('seat, passenger_name, pnr').eq('seat', seat).limit(1))[0] || null; }
+        catch (e) { console.warn(e); return null; }
+      },
+      // 공항 시간대 {ICN: 'Asia/Seoul', CDG: 'Europe/Paris'}
+      async airportTz(codes) {
+        const rows = ok(await db.from('airports').select('code, tz').in('code', codes));
+        return Object.fromEntries(rows.map(r => [r.code, r.tz]));
+      },
       // 그 기체의 비행 시작·종료를 실시간으로 알림.
       // (재)연결될 때마다도 한 번 알린다 — 휴대폰 화면이 꺼져 연결이 끊긴 동안 놓친 변경을 보충하기 위해
       watchFlight(tail, onChange) {
@@ -78,6 +94,9 @@
     return {
       mode: 'local',
       async unavailable() { return { items: new Set(), meals: new Set() }; },
+      async boardingFlight(tail) { return this.activeFlight(tail); },
+      async demoSeat() { return null; },
+      async airportTz() { return {}; },
       async create(r) {
         const now = new Date().toISOString();
         const f = await this.activeFlight(r.tail_no);

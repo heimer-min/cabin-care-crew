@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CABIN CARE | 시연 QR 6개</title>
+<!-- (시연 브랜치) QR 사이트(qr-web)와 함께 배포되는 페이지. 시연 좌석 QR 6개를 한눈에: 듀티·좌석·탑승객 이름(demo_seats)·링크·QR. UI_SPEC 7.6 -->
+<style>
+  :root{--n:#142f4e;--g:#c9aa73}
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef2f6;color:#1c2d40;font-family:system-ui,-apple-system,sans-serif}
+  main{max-width:980px;margin:auto;padding:22px 16px 40px}
+  h1{font-size:22px;margin:0 0 4px;color:var(--n)} h1 span{color:var(--g)}
+  .desc{font-size:13px;color:#68798b;line-height:1.7;margin:0 0 14px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px;font-size:13px}
+  .bar input{flex:1;min-width:220px;padding:9px 11px;border:1px solid #ccd9e5;border-radius:10px;font:inherit}
+  .bar button{padding:9px 14px;border-radius:10px;border:0;background:var(--n);color:#fff;font-weight:700;cursor:pointer}
+  .warn{background:#fff8e9;color:#735626;border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+  .card{background:#fff;border-radius:16px;padding:14px;border:1px solid #dce5ed;display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:center}
+  .duty{display:inline-block;font-size:11px;font-weight:900;letter-spacing:.08em;background:#e9edf2;color:#5b6c7e;border-radius:6px;padding:2px 7px}
+  .seat{font-size:30px;font-weight:900;color:var(--n);margin:6px 0 2px}
+  .cabin{font-size:12px;color:#68798b}
+  .name{font-size:16px;font-weight:800;margin-top:8px}
+  .card a{font-size:12px;color:#295d88;word-break:break-all;display:block;margin-top:6px}
+  .qr svg{width:112px;height:112px;display:block}
+  @media print{.bar,.warn{display:none} body{background:#fff} .card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+  <h1>CABIN CARE <span>✦</span> 시연 QR 6개</h1>
+  <p class="desc">KE901 인천 → 파리 · 기체 HL8250. 듀티 구역마다 좌석 하나씩입니다. 탑승객 이름은 시연 DB의 <code>demo_seats</code> 표에서 읽습니다.</p>
+  <div class="bar">승객 웹 주소 <input id="base"> <button id="apply">적용</button> <button onclick="print()">인쇄</button></div>
+  <div class="warn hidden" id="warn">⚠️ 지금 주소(localhost)는 이 컴퓨터에서만 열립니다. 폰으로 찍어 보려면 Mac 주소(예: http://192.168.50.98:5177/)나 배포 주소를 넣으세요.</div>
+  <div class="grid" id="grid"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+  const SEATS = [
+    ['1A', 'PURSER', '일등석'], ['8K', 'AP', '프레스티지석'], ['30C', 'YAL', '일반석 A존 왼쪽'],
+    ['35H', 'YAR', '일반석 A존 오른쪽'], ['46B', 'YBL', '일반석 B존 왼쪽'], ['52J', 'YBR', '일반석 B존 오른쪽'],
+  ];
+  const TAIL = 'HL8250';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const base = document.getElementById('base');
+  base.value = location.origin + location.pathname.replace(/demo\.html$/, ''); // 이 페이지가 있는 곳 = QR 사이트 (티켓 화면)
+  let names = {};
+
+  function render() {
+    const b = base.value.trim().replace(/\/?$/, '/');
+    document.getElementById('warn').classList.toggle('hidden', !/localhost|127\.0\.0\.1/.test(b));
+    document.getElementById('grid').innerHTML = SEATS.map(([seat, duty, cabin]) => {
+      const url = `${b}?tail=${TAIL}&seat=${seat}`;
+      const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+      const n = names[seat] || {};
+      return `<div class="card"><div><span class="duty">${duty}</span><div class="seat">${seat}</div><div class="cabin">${cabin}</div>
+        <div class="name">${esc(n.passenger_name || '—')} <small style="color:#8a96a3;font-weight:600">${esc(n.pnr || '')}</small></div>
+        <a href="${esc(url)}" target="_blank">${esc(url)}</a></div><div class="qr">${qr.createSvgTag({ cellSize: 3, margin: 0 })}</div></div>`;
+    }).join('');
+  }
+  document.getElementById('apply').onclick = render;
+  render();
+  (async () => {
+    const c = window.CABIN_CONFIG || {};
+    if (!c.SUPABASE_URL) return;
+    const db = supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY);
+    const { data } = await db.from('demo_seats').select('seat, passenger_name, pnr');
+    names = Object.fromEntries((data || []).map(r => [r.seat, r]));
+    render();
+  })();
+</script>
+<style>.hidden{display:none}</style>
+</body>
+</html>

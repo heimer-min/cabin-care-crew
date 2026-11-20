@@ -446,6 +446,7 @@ document.addEventListener('pointerdown', e => {
 function setText(sel, key, html) { const e = $(sel); if (e) e[html ? 'innerHTML' : 'textContent'] = L.t(key); }
 function applyLang() {
   document.title = L.t('title');
+  if (window.BoardingPass) window.BoardingPass.render();
   setText('.hero h1', 'h1', 1); setText('.hero p', 'hero', 1);
   setText('#sentTitle', 'sent'); setText('#sentBanner small', 'sentSub'); setText('#clearDone', 'clearDone');
   setText('#p1 h2', 's1h'); setText('#p1 .desc', 's1d'); setText('#retryFlight', 'retry');
@@ -512,6 +513,7 @@ async function loadFlight() {
   FLIGHT_ROW = f;
   flightChecked = true;
   renderFlight();
+  if (window.BoardingPass) window.BoardingPass.refresh(); // (시연 브랜치) 탑승권의 운항 상태·요청 버튼
   if (!changed) return;
   // 운항편이 바뀌면 내 요청 목록·실시간 구독도 그 운항편으로
   if (unsubRequests) { unsubRequests(); unsubRequests = null; }
