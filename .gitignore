@@ -59,3 +59,6 @@ app.*.map.json
 /tool/.crew_accounts.json
 /tool/.admin_accounts.json
 /ADMIN_ACCOUNTS.local.md
+# 실제 시연(KE901 파리) 승무원 계정 (로컬 전용, 절대 올리지 않음)
+/DEMO_CREW_ACCOUNTS.local.md
+/tool/.demo_crew_accounts.json
