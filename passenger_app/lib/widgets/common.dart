@@ -66,7 +66,7 @@ class LangButton extends StatefulWidget {
   State<LangButton> createState() => _LangButtonState();
 }
 
-const _kIslandBg = Color(0xF5132E4C);
+const _kIslandBg = AppPalette.menuBg; // 펼친 메뉴 (색은 cabin_core AppPalette)
 const _kPillBg = AppPalette.pillBg; // 닫힌 알약 (밝은 머리 띠 위)
 const _kPillLine = AppPalette.pillLine;
 const _kOptionHeight = 52.0;
@@ -76,8 +76,8 @@ class _LangButtonState extends State<LangButton> {
 
   Widget _header(String lang, {required bool open}) {
     final label = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text('LANGUAGE', maxLines: 1, style: TextStyle(color: open ? const Color(0xFFC9D8E6) : AppPalette.pillSub, fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-      Text(L.langName(lang), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: open ? Colors.white : AppPalette.pillText, fontSize: 12.5, fontWeight: FontWeight.w800)),
+      Text('LANGUAGE', maxLines: 1, style: TextStyle(color: AppPalette.pillSub, fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+      Text(L.langName(lang), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppPalette.pillText, fontSize: 12.5, fontWeight: FontWeight.w800)),
     ]);
     return Row(mainAxisSize: open ? MainAxisSize.max : MainAxisSize.min, children: [
         const Text('🌐', style: TextStyle(fontSize: 16)),
@@ -86,7 +86,7 @@ class _LangButtonState extends State<LangButton> {
         // (시연 브랜치) 웹(CanvasKit)은 자간 넣은 'LANGUAGE' 폭을 짧게 재서 'LANGUA'로 잘림 → 웹에서만 최소 폭
         if (open) Expanded(child: label) else Flexible(child: kIsWeb ? ConstrainedBox(constraints: const BoxConstraints(minWidth: 74), child: label) : label),
         const SizedBox(width: 6),
-        Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 16, color: open ? Colors.white70 : AppPalette.pillSub),
+        Icon(open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 16, color: AppPalette.pillSub),
       ]);
   }
 
@@ -137,7 +137,7 @@ class _LangButtonState extends State<LangButton> {
                       decoration: BoxDecoration(
                         color: Color.lerp(_kPillBg, _kIslandBg, c),
                         borderRadius: BorderRadius.circular(radius),
-                        border: Border.all(color: Color.lerp(_kPillLine, const Color(0x5CFFFFFF), c)!),
+                        border: Border.all(color: Color.lerp(_kPillLine, AppPalette.menuLine, c)!),
                         boxShadow: [BoxShadow(color: Color.fromRGBO(10, 27, 48, 0.32 * c), blurRadius: 26 * c, offset: Offset(0, 12 * c))],
                       ),
                       child: Stack(clipBehavior: Clip.hardEdge, children: [
@@ -164,7 +164,7 @@ class _LangButtonState extends State<LangButton> {
                             child: Transform.translate(
                               offset: Offset(0, -10 * (1 - fade.value.clamp(0.0, 1.0))),
                               child: Column(children: [
-                                Divider(height: 1, thickness: 1, color: Colors.white.withValues(alpha: 0.14)),
+                                const Divider(height: 1, thickness: 1, color: AppPalette.menuLine),
                                 Expanded(
                                   child: ListView(
                                     padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
@@ -238,7 +238,7 @@ class _LangOption extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 1.5),
           child: Material(
-            color: selected ? Colors.white.withValues(alpha: 0.15) : Colors.transparent,
+            color: selected ? AppPalette.menuCur : Colors.transparent,
             borderRadius: BorderRadius.circular(16),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -253,14 +253,14 @@ class _LangOption extends StatelessWidget {
                       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(
                           nativeName,
-                          style: TextStyle(color: Colors.white, fontSize: 14, height: 1.2, fontWeight: selected ? FontWeight.w800 : FontWeight.w600),
+                          style: TextStyle(color: AppPalette.menuText, fontSize: 14, height: 1.2, fontWeight: selected ? FontWeight.w800 : FontWeight.w600),
                         ),
                         if (englishName != null)
-                          Text(englishName!, style: const TextStyle(color: Color(0xFFAEC4DA), fontSize: 11, height: 1.2, fontWeight: FontWeight.w500)),
+                          Text(englishName!, style: const TextStyle(color: AppPalette.menuSub, fontSize: 11, height: 1.2, fontWeight: FontWeight.w500)),
                       ]),
                     ),
                   ),
-                  if (selected) const Icon(Icons.check_rounded, size: 18, color: AppColors.gold),
+                  if (selected) const Icon(Icons.check_rounded, size: 18, color: AppPalette.menuCheck),
                 ]),
               ),
             ),

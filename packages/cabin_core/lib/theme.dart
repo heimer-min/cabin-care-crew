@@ -30,11 +30,19 @@ class AppPalette {
   static const onHeroSub = Color(0xFF30506F); // 머리 띠 위 보조 글자
   static const accent = Color(0xFFC49A00); // ✦ 표시 (밝은 바탕용 진한 금색)
 
-  // 언어 알약(닫힌 모양) — 펼친 메뉴는 남색 유리 그대로
+  // 언어 알약(닫힌 모양)
   static const pillBg = Color(0x99FFFFFF); // 흰색 60%
   static const pillLine = Color(0xB3FFFFFF); // 흰색 70%
   static const pillText = Color(0xFF0B2540);
   static const pillSub = Color(0xFF30506F);
+
+  // 펼친 언어 메뉴 (크림빛 유리)
+  static const menuBg = Color(0xF7FFFFF2); // 크림 97%
+  static const menuLine = Color(0xFFCFE3F7); // 테두리·구분선 (연하늘)
+  static const menuText = Color(0xFF0B2540);
+  static const menuSub = Color(0xFF5D6E7E); // 영어 이름
+  static const menuCur = Color(0xFFFFFFCC); // 지금 고른 언어 바탕 (크림)
+  static const menuCheck = Color(0xFFC49A00); // ✓ (진한 금색)
 
   // 화면
   static const bg = Color(0xFFFFFFF2); // 화면 바탕(아주 옅은 크림)
