@@ -499,7 +499,7 @@ class _TicketScreenState extends State<TicketScreen> {
     );
   }
 
-  /// 상단 배너: CABIN CARE ✦ AIRLINE + 언어 알약 (바는 화면 전체, 안은 가운데 560)
+  /// 상단 배너: CABIN CARE (토끼 얼굴) AIRLINE + 언어 알약 (바는 화면 전체, 안은 가운데 560)
   Widget _qrHeader(double top) => Container(
         height: 58 + top,
         padding: EdgeInsets.only(top: top),
@@ -518,8 +518,8 @@ class _TicketScreenState extends State<TicketScreen> {
                   child: Text.rich(
                     TextSpan(children: [
                       const TextSpan(text: 'CABIN CARE '),
-                      const TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
-                      TextSpan(text: '  ${L.t('brandSub')}', style: const TextStyle(color: AppPalette.onHeroSub, letterSpacing: 1.6, fontSize: 10)),
+                      BrandFace.span(size: 19), // 토끼 승무원 얼굴 (예전 ✦)
+                      TextSpan(text: ' ${L.t('brandSub')}', style: const TextStyle(color: AppPalette.onHeroSub, letterSpacing: 1.6, fontSize: 10)),
                     ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

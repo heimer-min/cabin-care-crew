@@ -325,7 +325,7 @@ void main() {
     expect(find.text('무엇을 도와드릴까요?'), findsOneWidget);
   });
 
-  for (final seat in ['1A', '8K', '30C']) {
+  for (final seat in ['1A', '8J', '30C']) {
     testWidgets('(시연) 비행 전 탑승권 $seat: 요청 버튼 꺼짐 + 안내, 작은 폰에서도 넘침 없음', (tester) async {
       tester.view.physicalSize = const Size(360 * 3, 640 * 3);
       tester.view.devicePixelRatio = 3;

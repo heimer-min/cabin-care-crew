@@ -6,7 +6,7 @@ void main() {
   test('1–2열 일등석, 7–12열 프레스티지, 28열부터 일반석', () {
     expect(passTierOf('1A'), PassTier.first);
     expect(passTierOf('2K'), PassTier.first);
-    expect(passTierOf('8K'), PassTier.prestige);
+    expect(passTierOf('8J'), PassTier.prestige);
     expect(passTierOf('12F'), PassTier.prestige);
     expect(passTierOf('30C'), PassTier.economy);
     expect(PassLook.of(PassTier.first).className, 'FIRST CLASS');

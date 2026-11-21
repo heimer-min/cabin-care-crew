@@ -37,9 +37,9 @@ class HeroHeader extends StatelessWidget {
               child: Text.rich(
                 TextSpan(children: [
                   const TextSpan(text: 'CABIN CARE '),
-                  const TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
+                  BrandFace.span(size: 19), // 토끼 승무원 얼굴 (예전 ✦, UI_SPEC 7.8)
                   TextSpan(
-                    text: '  ${L.t('brandSub')}',
+                    text: ' ${L.t('brandSub')}',
                     style: const TextStyle(color: AppPalette.onHeroSub, letterSpacing: 1.6, fontSize: 10),
                   ),
                 ]),

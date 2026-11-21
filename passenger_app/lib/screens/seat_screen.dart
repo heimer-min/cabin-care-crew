@@ -207,7 +207,7 @@ class _SeatScreenState extends State<SeatScreen> {
         return Column(children: [
           rowOf((l) => SizedBox(width: size, child: Text(l, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black45, fontWeight: FontWeight.w700))), const SizedBox()),
           for (final r in sec.rows)
-            rowOf((l) => _seatButton('$r$l', l, size),
+            rowOf((l) => sec.hasSeat(r, l) ? _seatButton('$r$l', l, size) : SizedBox(width: size, height: size), // 실제 배치도처럼 빠진 좌석
                 Text('$r', textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black45, fontWeight: FontWeight.w700))),
         ]);
       }),

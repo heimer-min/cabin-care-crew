@@ -9,6 +9,7 @@ import '../services/ai_client.dart';
 import '../services/passenger_repository.dart';
 import '../widgets/common.dart';
 import '../widgets/expand_route.dart';
+import '../widgets/my_requests.dart';
 import 'ai_chat_screen.dart';
 
 const _maxLines = 10;
@@ -92,6 +93,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              MyRequestsPanel(repo: widget.repo, booking: b), // (시연 브랜치) 내 요청·처리 단계 (UI_SPEC 7.5)
               if (_ai != null) ...[_aiEntry(), const SizedBox(height: 14)],
               if (_cart.isNotEmpty) ...[_cartBox(), const SizedBox(height: 14)],
               _tiles(),
