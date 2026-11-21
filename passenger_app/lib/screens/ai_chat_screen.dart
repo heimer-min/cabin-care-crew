@@ -112,13 +112,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
             leading: const BackButton(color: AppPalette.onHero),
             title: L.t('aiTitle'),
             subtitle: L.t('svcSub', {'flight': b.flight?.flightNo ?? '', 'seat': b.seat}),
+            figure: AiCharacter.header(), // (시연 브랜치) 토끼 승무원 (UI_SPEC 7.5)
           ),
           Expanded(
-            child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(14, 14, 14, 10), children: [
+            child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(14, 10, 14, 10), children: [
               _aiBubble(Text(L.t('aiHello'), style: const TextStyle(fontSize: 14, height: 1.5))),
               if (_msgs.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(left: 6, top: 2, bottom: 6),
+                  padding: const EdgeInsets.only(left: 42, top: 2, bottom: 6),
                   child: Wrap(spacing: 8, runSpacing: 8, children: [
                     for (final k in ['aiEx1', 'aiEx2', 'aiEx3'])
                       ActionChip(
@@ -192,22 +193,26 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ),
       );
 
-  Widget _aiBubble(Widget child, {Color? color}) => Align(
+  // (시연 브랜치) 말풍선 왼쪽에 캐릭터 얼굴, 말풍선 위 '✨ AI' 글자는 뺌 (UI_SPEC 7.5)
+  Widget _aiBubble(Widget child, {Color? color}) => Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AiCharacter.avatar(),
+          const SizedBox(width: 8),
+          Flexible(child: Align(
         alignment: Alignment.centerLeft,
         child: Container(
-          margin: const EdgeInsets.only(right: 40, top: 6, bottom: 6),
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          margin: const EdgeInsets.only(right: 40),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           decoration: BoxDecoration(
             color: color ?? Colors.white,
             border: Border.all(color: AppColors.line),
             borderRadius: const BorderRadius.only(topLeft: Radius.circular(4), topRight: Radius.circular(16), bottomLeft: Radius.circular(16), bottomRight: Radius.circular(16)),
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            const Text('✨ AI', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.gold, letterSpacing: 1)),
-            const SizedBox(height: 2),
-            child,
-          ]),
+          child: child,
         ),
+      )),
+        ]),
       );
 
   /// '커피' → 지금 언어의 항목 이름, '첫 번째 식사 · 비빔밥' → 메뉴 이름
@@ -224,7 +229,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       // 품절이라 서버가 뺀 것 — 이름은 앱이 번역 (UI_SPEC 4.6.5)
       if (a.unavailable.isNotEmpty)
         Container(
-          margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
+          margin: const EdgeInsets.only(left: 42, right: 40, top: 2, bottom: 8),
           padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
           decoration: BoxDecoration(color: const Color(0xFFFFF4E2), borderRadius: BorderRadius.circular(12)),
           child: Text(L.t('aiSoldOut', {'x': a.unavailable.map(_offName).join(', ')}),
@@ -232,7 +237,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ),
       if (a.needsCrew)
         Container(
-          margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
+          margin: const EdgeInsets.only(left: 42, right: 40, top: 2, bottom: 8),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: const Color(0xFFFFF1F0), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFD32F2F), width: 1.5)),
           child: Text(L.t('aiEmergency'), style: const TextStyle(color: Color(0xFFB71C1C), fontWeight: FontWeight.w800, fontSize: 14)),
@@ -241,7 +246,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         Opacity(
           opacity: replaced ? 0.5 : 1,
           child: Container(
-            margin: const EdgeInsets.only(right: 40, top: 2, bottom: 8),
+            margin: const EdgeInsets.only(left: 42, right: 40, top: 2, bottom: 8),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: AppColors.blue, width: 1.5)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

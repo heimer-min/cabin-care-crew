@@ -95,6 +95,10 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
+  # (시연 브랜치) AI 도우미 캐릭터 — 토끼 승무원 (UI_SPEC 7.5, docs/design/character_poses.md)
+  assets:
+    - assets/character/
+
   # (시연 브랜치) 웹에서 이모지를 컬러로: 앱이 쓰는 이모지 11개만 담은 Noto Color Emoji 부분 글꼴 (14KB, OFL 1.1 — assets/fonts/README.md)
   fonts:
     - family: CabinEmoji

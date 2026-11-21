@@ -9,7 +9,7 @@ import '../l10n.dart';
 
 /// 남색 그라디언트 헤더 (승객 웹·승무원 앱과 같은 모양, 아래만 둥근 모서리)
 class HeroHeader extends StatelessWidget {
-  const HeroHeader({super.key, required this.title, this.subtitle, this.trailing, this.leading, this.bottom});
+  const HeroHeader({super.key, required this.title, this.subtitle, this.trailing, this.leading, this.bottom, this.figure});
 
   final String title;
   final String? subtitle;
@@ -17,8 +17,13 @@ class HeroHeader extends StatelessWidget {
   final Widget? leading; // 브랜드 줄 왼쪽 (뒤로 가기)
   final Widget? bottom;
 
+  /// (시연 브랜치) 제목 왼쪽에 서 있는 캐릭터 그림 — 머리 띠 안에 들어감 (UI_SPEC 7.5)
+  final Widget? figure;
+  static const _figureH = 124.0, _figureGap = 104.0;
+
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final box = Container(
         width: double.infinity,
         decoration: const BoxDecoration(
           gradient: AppPalette.hero,
@@ -46,14 +51,54 @@ class HeroHeader extends StatelessWidget {
             if (trailing != null) const SizedBox(width: 8),
             ?trailing,
           ]),
-          const SizedBox(height: 14),
-          Text(title, style: const TextStyle(color: AppPalette.onHero, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, height: 1.3)),
-          if (subtitle != null) ...[
-            const SizedBox(height: 6),
-            Text(subtitle!, style: const TextStyle(color: AppPalette.onHeroSub, fontSize: 13, height: 1.6)),
-          ],
+          SizedBox(height: figure == null ? 14 : 4),
+          Container(
+            // 캐릭터가 있으면 제목은 그 오른쪽, 캐릭터 키에 맞춰 아래쪽 정렬
+            constraints: BoxConstraints(minHeight: figure == null ? 0 : _figureH - 22),
+            padding: EdgeInsets.only(left: figure == null ? 0 : _figureGap),
+            alignment: Alignment.bottomLeft,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(title, style: const TextStyle(color: AppPalette.onHero, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, height: 1.3)),
+              if (subtitle != null) ...[
+                const SizedBox(height: 6),
+                Text(subtitle!, style: const TextStyle(color: AppPalette.onHeroSub, fontSize: 13, height: 1.6)),
+              ],
+            ]),
+          ),
           if (bottom != null) ...[const SizedBox(height: 14), bottom!],
         ]),
+      );
+    if (figure == null) return box;
+    // 캐릭터는 머리 띠 안에서 아래 끝에 서고, 둥근 모서리 밖으로 나가지 않게 같이 잘라 낸다
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
+      child: Stack(children: [box, Positioned(left: 14, bottom: 0, height: _figureH, child: figure!)]),
+    );
+  }
+}
+
+/// (시연 브랜치) AI 도우미 캐릭터 — 토끼 승무원 (UI_SPEC 7.5)
+class AiCharacter {
+  static const bust = 'assets/character/bust.png'; // 귀~상반신 (배경 없음)
+  static const face = 'assets/character/face.png'; // 얼굴
+
+  /// 머리 띠 제목 왼쪽에 서는 상반신 (그림자 살짝)
+  static Widget header() => DecoratedBox(
+        decoration: const BoxDecoration(boxShadow: [BoxShadow(color: Color(0x14102B48), blurRadius: 10, offset: Offset(0, 4))], shape: BoxShape.circle),
+        child: Image.asset(bust, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+      );
+
+  /// 말풍선 옆 작은 얼굴 동그라미
+  static Widget avatar({double size = 34}) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(colors: [AppPalette.heroB, Color(0xFFFFFFDD)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: const [BoxShadow(color: Color(0x2E0B2540), blurRadius: 4, offset: Offset(0, 1))],
+        ),
+        child: ClipOval(child: Image.asset(face, fit: BoxFit.cover, filterQuality: FilterQuality.medium)),
       );
 }
 
