@@ -36,6 +36,11 @@ AI 답은 참고용이고, 실제 요청은 항상 승객이 확인 버튼을 �
 - **AI API 서버**: 저장소의 `ai-server/`(Python FastAPI) → 젯슨에서 Docker로 실행. 하는 일: 로그인한 회원만, 메시지 500자·분당 10회 제한, 시스템 프롬프트(서비스 목록·기내식·운항편을 넣음), **AI 출력 검증**(JSON 형식, 목록에 있는 항목만).
 - **비밀값 없음**: API 서버는 Supabase 공개 키로 토큰만 확인한다. secret 키는 쓰지 않는다.
 - **대화 맥락 (v4.12)**: 앱이 최근 대화 8개를 `history`로 보내고, 서버가 검사·재대조해 앞 대화로 모델에 넘긴다. 대화 규칙(바뀐 요청 전체를 낸다)은 앞 대화가 있을 때만 지시문에 붙인다(개발 기록 33-4장).
+- **좌석 QR 승객 (v4.13)**: 토큰 대신 `tail_no`+`seat`. 그 기체가 운항 중일 때만(공개 키로 `flights` 조회, 15초 캐시), 좌석은 DB `valid_seat`(시연 DB와 포트폴리오 DB의 좌석 배치가 달라도 각자 규칙으로). 로그인이 없으므로 횟수 제한을 세 겹으로: 좌석 10·접속 주소 20·기체 60(1분). 접속 주소는 Funnel이 젯슨 안(127.0.0.1)에서 넘겨줄 때만 `X-Forwarded-For`의 마지막 값을 믿는다.
+- **항공편 정보 (v4.13)**: `[PASSENGER FLIGHT] KE901 ICN (Incheon, Seoul) -> CDG (Paris Charles de Gaulle), aircraft B777-300ER, flight time 14 h 30 min, departs 12:05 PM (오후 12:05) ICN local time, arrives 6:35 PM (오후 6:35) CDG local time, seat 30C` — 시각은 공항 시간대(DB `airports.tz`, 10분 캐시)로 서버가 계산.
+- **서버 두 개, 모델 하나 (v4.13)**: 포트폴리오 DB와 시연 DB가 따로라 젯슨에 API 서버를 두 개 띄운다. 고객 앱용 `cabin-ai`(:8787 → Funnel `https://hi-xavier.taild87456.ts.net`, 포트폴리오 DB)와 QR 웹 시연용 `cabin-ai-demo`(:8788 → Funnel `:8443`, 시연 DB). Ollama 모델은 하나를 같이 쓰므로 GPU 메모리는 그대로이고, 서버 하나는 메모리 50MB 정도. 같은 순간에 두 쪽에서 물으면 순서대로 답한다. 각 DB의 `app_config.ai_url`이 자기 서버 주소를 가리킨다. `/health`의 `supabase` 값으로 어느 DB인지 확인.
+- **서버마다 목록 (v4.13)**: 고객 앱용은 `catalog.json`(main 목록, `dart run tool/export_catalog.dart`), 시연용은 `catalog_demo.json`(시연 브랜치 목록, `python3 ai-server/catalog_from_dart.py <시연 service_catalog.dart> ai-server/catalog_demo.json`). 컨테이너는 `CATALOG_FILE`로 고른다. `deploy.sh --demo`는 origin/demo-paris 목록과 다르면 경고.
+- **의약품 요청 (v4.13, 시연 목록)**: 지시문 규칙으로는 "두통약 주세요"를 응급으로 보내서(통증 = 응급) 서버가 정한다 — 약 낱말이 있고 위급 증상 낱말이 없을 때만 응급 표시를 끄고 '의약품 요청' + 서버 문장. 약 대신 넣은 '기타 …' 항목은 뺀다.
 - **꺼져 있어도 앱은 그대로**: 젯슨·터널이 응답하지 않으면 AI 버튼만 `현재 이용할 수 없습니다`로 바뀌고 기존 요청 화면은 정상(UI_SPEC 4.5 규칙).
 
 ## 4. 모델 후보 (젯슨에서 직접 속도·한국어 비교 후 결정)

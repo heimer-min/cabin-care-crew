@@ -55,6 +55,20 @@ sh ai-server/deploy.sh
 ```
 컨테이너 이름 `cabin-ai`, 포트 8787(집 안에서만), 재부팅 자동 시작. 코드를 고치면 `deploy.sh`만 다시 실행합니다.
 
+**AI 서버는 두 개입니다 (v4.13).** AI 모델(Ollama)은 하나를 같이 쓰고, 서버만 각자 다른 Supabase를 봅니다.
+
+| 서버 | 포트 | 공개 주소 | 보는 DB | 배포 |
+|---|---|---|---|---|
+| `cabin-ai` (고객 앱) | 8787 | `https://hi-xavier.taild87456.ts.net` | 포트폴리오 (이 폴더 config.dart) | `sh ai-server/deploy.sh` |
+| `cabin-ai-demo` (QR 웹 시연) | 8788 | `https://hi-xavier.taild87456.ts.net:8443` | 시연용 (시연 브랜치 `origin/demo-paris`의 config.dart) | `sh ai-server/deploy.sh --demo` |
+
+**지시문을 고치며 바로 시험하기 (v4.13)** — Mac 프로젝트 폴더에서 `sh ai-server/dev.sh`. 이 Mac에서 AI 서버를 띄우고(파일을 저장하면 자동으로 다시 읽음) 모델은 젯슨 Ollama를 SSH 터널로 빌려 씁니다. 브라우저에 **AI 시험 화면** `http://localhost:8790/playground`가 열립니다: 승객처럼 말하기(좌석 QR 기체·좌석·언어, 앞 대화 함께), 요청 카드·버린 항목·품절·응급·시간·받은 JSON, `같은 조건으로 3번 더`(답이 흔들리는지), `지시문 보기`(모델이 받는 지시문 그대로), 서버 고르기(이 Mac / 젯슨 시연용 / 젯슨 고객 앱용). 기본은 시연 DB, `--portfolio`면 포트폴리오 DB. 끝내기는 Ctrl-C. 젯슨의 두 서버는 그대로 돌고, 마음에 들면 `bench.py`로 예전 지시문과 나란히 점검한 뒤 배포합니다.
+
+서비스 목록은 서버마다 따로입니다: 고객 앱용 `catalog.json`(`dart run tool/export_catalog.dart`), 시연용 `catalog_demo.json`(시연 브랜치 목록이 바뀌면 `python3 ai-server/catalog_from_dart.py <시연 브랜치의 service_catalog.dart> ai-server/catalog_demo.json` → `deploy.sh --demo`).
+
+코드를 고쳤으면 `sh ai-server/deploy.sh --all`(두 개 차례로). 한쪽을 배포해도 다른 쪽은 멈추지 않습니다. 끝에 나오는 `/health`의 `"supabase"` 값(프로젝트 주소 앞 이름)으로 어느 DB인지 확인합니다.
+시연용 공개 주소는 처음 한 번 `ssh -t hi_xavier@192.168.50.2 'sudo tailscale funnel --bg --https=8443 8788'`로 열었고(재부팅 유지), 시연 DB의 `app_config.ai_url`은 `supabase/demo/ai_url.sql`로 등록합니다.
+
 ## 6. 점검
 - 모델 정답률·속도(질문 12개 + 품절 상황 2개 = 14개, 젯슨에서 실행, 지금 14/14). 모델 없이 검증 코드만 시험: Mac에서 `python3 ai-server/test_assistant.py`:
 ```bash
