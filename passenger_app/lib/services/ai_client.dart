@@ -28,7 +28,8 @@ class AiAnswer {
       );
 }
 
-enum AiError implements Exception { unavailable, tooMany, login, other }
+/// notFlying: 좌석 QR 승객인데 그 기체가 운항 중이 아님(서버 403 NOT_FLYING, 시연 브랜치)
+enum AiError implements Exception { unavailable, tooMany, login, notFlying, other }
 
 /// 앞 대화를 서버 `history` 모양으로 (v4.12, UI_SPEC 4.6.5 '대화 이어 가기')
 /// turns: 화면의 말풍선 순서대로 (승객 말이면 answer 없음). 오류 말풍선은 넣지 않는다. 최근 [max]개만.
@@ -75,17 +76,22 @@ class AiClient {
 
   /// 질문·요청 보내기. 항공편 정보는 서버가 내 예약으로 직접 조회(booking id만 보냄)
   /// history: 앞 대화([aiHistory]) — 서버가 모델에 앞 대화로 넘긴다(v4.12). 서버는 저장하지 않음
-  Future<AiAnswer> ask(String message, {required String lang, String? bookingId, List<Map<String, dynamic>> history = const []}) async {
+  /// (시연 브랜치) 좌석 QR 승객은 로그인 없이 tailNo·seat를 보냄 → 서버가 그 기체의 운항 중 편을 찾는다 (UI_SPEC 7.5)
+  Future<AiAnswer> ask(String message,
+      {required String lang, String? bookingId, String? tailNo, String? seat, List<Map<String, dynamic>> history = const []}) async {
     final url = _url;
+    final qr = tailNo != null && seat != null;
     final token = _db.auth.currentSession?.accessToken;
     if (url == null) throw AiError.unavailable;
-    if (token == null) throw AiError.login;
+    if (!qr && token == null) throw AiError.login;
     try {
       final res = await http
           .post(
             Uri.parse('$url/v1/assist'),
-            headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
-            body: jsonEncode({'message': message, 'lang': lang, 'booking_id': bookingId, 'history': history}),
+            headers: {'Content-Type': 'application/json', if (!qr) 'Authorization': 'Bearer $token'},
+            body: jsonEncode(qr
+                ? {'message': message, 'lang': lang, 'tail_no': tailNo, 'seat': seat, 'history': history}
+                : {'message': message, 'lang': lang, 'booking_id': bookingId, 'history': history}),
           )
           .timeout(const Duration(seconds: 60));
       switch (res.statusCode) {
@@ -93,6 +99,8 @@ class AiClient {
           return AiAnswer.fromJson(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
         case 401:
           throw AiError.login;
+        case 403 when qr:
+          throw AiError.notFlying; // NOT_FLYING — 비행 시작 전·종료 뒤
         case 429:
           throw AiError.tooMany;
         default:

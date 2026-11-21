@@ -41,11 +41,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
   void initState() {
     super.initState();
     _loadOff();
-    // (시연 브랜치) QR 모드(로그인 없음)는 AI 서버가 아직 받지 않음 → 카드는 보이되 '현재 이용할 수 없습니다' (UI_SPEC 7.5)
-    if (widget.repo.qr != null) {
-      _aiOk = _ai == null ? null : false;
-      return;
-    }
+    // (시연 브랜치) 좌석 QR도 회원과 같이 /health로 켬 — 서버가 기체·좌석으로 받음 (UI_SPEC 7.5)
     _ai?.available().then((ok) {
       if (mounted) setState(() => _aiOk = ok);
     });

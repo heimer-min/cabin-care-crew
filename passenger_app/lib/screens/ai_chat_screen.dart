@@ -69,11 +69,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _toBottom();
     _Msg reply;
     try {
-      reply = _Msg.ai(await widget.ai.ask(text, lang: L.lang.value, bookingId: widget.booking.id, history: history));
+      final qr = widget.repo.qr; // 좌석 QR이면 기체·좌석으로 (로그인 없음)
+      reply = _Msg.ai(await widget.ai.ask(text, lang: L.lang.value, bookingId: qr == null ? widget.booking.id : null, tailNo: qr?.tail, seat: qr?.seat, history: history));
     } on AiError catch (e) {
       reply = _Msg.error(L.t(switch (e) {
         AiError.tooMany => 'aiTooMany',
         AiError.login => 'aiLogin',
+        AiError.notFlying => 'aiOff',
         _ => 'aiDown',
       }));
     }

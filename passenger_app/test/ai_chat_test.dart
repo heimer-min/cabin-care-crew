@@ -15,7 +15,8 @@ class _FakeAi extends Fake implements AiClient {
       {'category': 'drink', 'category_label': '음료 및 다과', 'item': item, 'quantity': q, 'meal': null};
 
   @override
-  Future<AiAnswer> ask(String message, {required String lang, String? bookingId, List<Map<String, dynamic>> history = const []}) async {
+  Future<AiAnswer> ask(String message,
+      {required String lang, String? bookingId, String? tailNo, String? seat, List<Map<String, dynamic>> history = const []}) async {
     sent.add(history);
     return AiAnswer.fromJson(sent.length == 1
         ? {'reply': '커피 2잔을 요청할까요?', 'items': [_line('커피', 2)], 'needs_crew': false}
