@@ -63,7 +63,20 @@
   "halo": 0.45,
   "haloColor": "#D9B970",
   "skyT": "meteor",
-  "skyTAmt": 0.85
+  "skyTAmt": 0.85,
+  "meteor": {
+   "style": "dream",
+   "rate": 1.4,
+   "speed": 0.25,
+   "life": 2.3,
+   "len": 1.7,
+   "width": 1,
+   "glow": 9,
+   "head": 0.3,
+   "curve": 0,
+   "dust": 1.35,
+   "color": "aqua"
+  }
  },
  "prestige": {
   "name": "PRESTIGE CLASS",
