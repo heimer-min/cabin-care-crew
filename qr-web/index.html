@@ -117,7 +117,7 @@
 </div></header>
 <div class="scrim" id="scrim"></div>
 <section class="first" id="first"><div class="msg" id="msg">…</div></section>
-<section class="my" id="my"></section>
+<!-- 내 요청 목록은 요청 화면(app/) 맨 위에서만 보여 준다 (2026-11-22 사용자 결정, UI_SPEC 7.5) -->
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
@@ -225,7 +225,10 @@ async function loadOnce() {
   seatInfo = (s.data || [])[0] || null;
   aircraft = ((a.data || [])[0] || {}).model || null;
 }
+// 티켓 화면에서는 내 요청 목록을 그리지 않음 (요청 화면에만, 2026-11-22) → 읽지도 않는다
+const SHOW_MINE = !!document.getElementById('my');
 async function loadMine() {
+  if (!SHOW_MINE) return;
   if (!flight || flight.status !== 'active') { mine = []; renderMine(); return; }
   let q = db.from('requests').select('*').eq('flight_uid', flight.id).eq('seat', SEAT);
   if (flight.started_at) q = q.gte('created_at', flight.started_at);
@@ -238,6 +241,7 @@ function watch() {
   db.channel('qr-flights-' + TAIL).on('postgres_changes', { event: '*', schema: 'public', table: 'flights', filter: 'tail_no=eq.' + TAIL }, () => loadFlight()).subscribe();
 }
 function watchRequests() {
+  if (!SHOW_MINE) return; // 티켓 화면엔 내 요청 목록 없음
   if (reqChannel) { db.removeChannel(reqChannel); reqChannel = null; }
   if (!flight) return;
   reqChannel = db.channel('qr-req-' + flight.id + '-' + SEAT)
@@ -407,6 +411,7 @@ function title(r) {
 const hm = iso => new Intl.DateTimeFormat(L.locale(), { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 function renderMine() {
   const box = document.getElementById('my');
+  if (!box) return;
   const hid = hidden();
   const vis = mine.filter(r => !hid.has(r.id));
   if (!vis.length) { box.innerHTML = ''; return; }
