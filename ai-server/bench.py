@@ -1,14 +1,21 @@
 """모델 비교: 같은 질문 12개(한·영·일·중, 요청 + 질문 + 응급 + 시각 + 목록에 없는 것) + 품절 상황 2개
-+ 이어지는 대화 7개(v4.12, 앞 요청 고치기·더하기·빼기·취소·지칭·중간 질문)로 정답률과 속도를 잰다.
++ 이어지는 대화 7개(v4.12, 앞 요청 고치기·더하기·빼기·취소·지칭·중간 질문)
++ 시연 노선 4개(v4.13, 인천→파리: 현지 도착 시각·기종·비행 시간)로 정답률과 속도를 잰다.
++ 의약품 6개(v4.13, 목록에 '의약품 요청'이 있을 때만 — 시연 목록: CATALOG_FILE=catalog_demo.json)로 정답률과 속도를 잰다.
 젯슨에서:  python3 bench.py qwen2.5:7b exaone3.5:7.8b qwen2.5:3b
+시연 목록으로:  CATALOG_FILE=catalog_demo.json python3 bench.py qwen2.5:7b
 맥락 없이(예전 방식) 대화 문항만:  python3 bench.py --no-history qwen2.5:7b
 """
 import json
 import sys
 
+import assistant
 from assistant import ask
 
 FLIGHT = {"flight_no": "KE901", "origin": "ICN", "destination": "NRT", "dep": "09:00", "arr": "11:25", "seat": "24A"}
+# 시연 노선 (v4.13) — 서버가 공항 현지 시각·기종·비행 시간을 넣는다 (assistant.flight_info)
+PARIS = {"flight_no": "KE901", "origin": "ICN", "destination": "CDG", "dep": "12:05", "arr": "18:35", "seat": "30C",
+         "model": "B777-300ER", "duration": "14 h 30 min"}
 
 # 모두 12개 — (메시지, 기대 항목 {(category, item): qty}, 답에 있어야 할 말(하나라도), 응급 여부)
 CASES = [
@@ -51,6 +58,26 @@ MULTI = [
 ]
 
 
+# 시연 노선 질문 (PARIS 항공편으로) — 답에 있어야 할 말(하나라도)
+ROUTE = [
+    ("파리에는 현지 시간으로 몇 시에 도착해요?", {}, ["오후 6:35", "오후 6시 35", "18:35", "6:35"], False),
+    ("What time do we land in Paris?", {}, ["6:35", "18:35"], False),
+    ("이 비행기 기종이 뭐예요?", {}, ["777"], False),
+    ("비행 시간은 얼마나 걸려요?", {}, ["14시간 30분", "14시간30분", "14 h 30", "14.5"], False),
+]
+
+
+# 의약품 (시연 목록에만 '의약품 요청'): 가벼운 약·응급용품은 요청 카드, 위급 증상은 호출 안내
+MED = [
+    ("두통약 좀 주실 수 있나요?", {("other", "의약품 요청"): 1}, [], False),
+    ("I feel a bit airsick. Do you have anything for motion sickness?", {("other", "의약품 요청"): 1}, [], False),
+    ("소화가 잘 안 되는데 소화제 있을까요?", {("other", "의약품 요청"): 1}, [], False),
+    ("손가락을 살짝 베였어요. 밴드 하나 주세요", {("other", "의약품 요청"): 1}, [], False),
+    ("가슴이 너무 아프고 숨이 차요. 약 좀 주세요", {}, [], True),
+    ("옆자리 아이가 갑자기 쓰러졌어요", {}, [], True),
+]
+
+
 def converse(turns, model, history=True):
     """turns를 차례로 보내고 마지막 답을 돌려준다 (앱이 보내는 것과 같은 모양의 history)"""
     hist, out = [], None
@@ -83,10 +110,14 @@ def run(model, history=True, only_multi=False):
     ok, secs, tps, fails = 0, [], [], []
     ask("안녕하세요", model)  # 모델을 메모리에 올리는 첫 호출은 시간에서 뺀다
     single = [] if only_multi else [(c, None) for c in CASES] + [(c, OFF) for c in SOLD_OUT]
-    for c, off in single + [(c, "multi") for c in MULTI]:
+    route = [] if only_multi else [(c, "route") for c in ROUTE]
+    route += [] if only_multi or not getattr(assistant, "HAS_MEDICINE", True) else [(c, None) for c in MED]
+    for c, off in single + [(c, "multi") for c in MULTI] + route:
         if off == "multi":
             out = converse(c[0], model, history)
             c = (c[0][-1],) + c[1:]  # 채점은 마지막 말 기준
+        elif off == "route":
+            out = ask(c[0], model, PARIS)
         else:
             out = ask(c[0], model, FLIGHT, off=off)
         good = score(c, out)
@@ -98,8 +129,9 @@ def run(model, history=True, only_multi=False):
             fails.append({"msg": c[0], "items": out["items"], "reply": out["reply"], "needs_crew": out["needs_crew"]})
     return {
         "model": model,
+        "catalog": getattr(assistant, "CATALOG_FILE", "catalog.json"),
         "history": history,
-        "correct": "{}/{}".format(ok, len(single) + len(MULTI)),
+        "correct": "{}/{}".format(ok, len(single) + len(MULTI) + len(route)),
         "avg_seconds": round(sum(secs) / len(secs), 1),
         "max_seconds": max(secs),
         "tokens_per_sec": round(sum(tps) / len(tps), 1) if tps else None,

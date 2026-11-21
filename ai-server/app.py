@@ -1,25 +1,31 @@
 """CABIN CARE AI API 서버 (v3.3, docs/DESIGN_V33.md)
 
-POST /v1/assist   {message, lang?, booking_id?, history?}  + Authorization: Bearer <Supabase 로그인 토큰>
+POST /v1/assist   두 가지 길
+  ① 회원(고객 앱): {message, lang?, booking_id?, history?}  + Authorization: Bearer <Supabase 로그인 토큰>
+  ② 좌석 QR(v4.13, 승객 웹·QR 웹): {message, lang?, tail_no, seat, history?}  — 로그인 없음
   history(v4.12): 최근 대화 8개까지 [{role: user|assistant, text, items?, needs_crew?}] — 저장하지 않음
   → {reply, items[], needs_crew, timing}
-GET  /health      → {ok, model, ollama}
+GET  /health      → {ok, model, ollama, supabase}
 
-- 로그인한 회원만: 토큰을 Supabase /auth/v1/user 로 확인(공개 키만 사용, secret 키 없음)
-- 항공편 정보는 앱이 보낸 값이 아니라, 회원 본인 토큰으로 예약을 조회해 넣는다(RLS로 본인 것만)
+- 회원: 토큰을 Supabase /auth/v1/user 로 확인(공개 키만 사용, secret 키 없음).
+  항공편 정보는 앱이 보낸 값이 아니라, 회원 본인 토큰으로 예약을 조회해 넣는다(RLS로 본인 것만)
+- 좌석 QR: 그 기체가 지금 '운항 중'(active)일 때만 받는다(QR로 보내는 요청과 같은 규칙). 좌석은 DB의 valid_seat로 확인.
+  횟수 제한은 좌석당 1분 10회 + 접속 주소(IP)당 1분 20회 + 기체당 1분 60회
+- 시각은 공항 현지 시각(DB airports.tz), 기종(aircraft.model)·비행 시간도 지시문에 (v4.13)
 - 메시지 500자, 회원당 1분 10회 제한
 - AI 출력은 assistant.validate 로 서비스 목록과 대조
 - 품절·제공 중단(catalog_status, 누구나 읽기)을 30초마다 받아 AI에게 알리고 출력에서도 뺀다 (v4.4)
 """
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -28,10 +34,14 @@ import assistant
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")  # 공개(publishable) 키
 MODEL = os.environ.get("MODEL", "qwen2.5:7b")
-RATE_PER_MIN = int(os.environ.get("RATE_PER_MIN", "10"))
+RATE_PER_MIN = int(os.environ.get("RATE_PER_MIN", "10"))          # 회원당·좌석당
+QR_IP_PER_MIN = int(os.environ.get("QR_IP_PER_MIN", "20"))        # 좌석 QR: 접속 주소당
+QR_TAIL_PER_MIN = int(os.environ.get("QR_TAIL_PER_MIN", "60"))    # 좌석 QR: 기체당 (젯슨 하나를 지키는 마지막 줄)
+# 시험 화면 (v4.13, dev.sh만 켬): GET /playground, /playground/prompt, 답에 dropped·flight를 함께. 젯슨 배포에서는 꺼짐
+PLAYGROUND = os.environ.get("PLAYGROUND") == "1"
 
 app = FastAPI(title="CABIN CARE AI", docs_url=None, redoc_url=None)
-# 토큰이 있어야 쓸 수 있으므로 출처는 열어 둔다(웹 빌드로 시험할 때 필요)
+# 회원 토큰이나 운항 중인 기체·좌석이 있어야 쓸 수 있으므로 출처는 열어 둔다(웹 빌드·QR 웹에서 부름)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
 
 
@@ -39,6 +49,9 @@ class AssistIn(BaseModel):
     message: str = Field(..., min_length=1, max_length=500)
     lang: str = Field("ko", max_length=5)
     booking_id: Optional[str] = Field(None, max_length=64)
+    # 좌석 QR (v4.13) — 로그인 없이 기체 번호 + 좌석
+    tail_no: Optional[str] = Field(None, max_length=12)
+    seat: Optional[str] = Field(None, max_length=5)
     # 앞 대화 (v4.12) — 모양·크기는 assistant.clean_history가 다시 검사
     history: List[Dict[str, Any]] = Field(default_factory=list, max_length=20)
 
@@ -79,19 +92,61 @@ def user_of(authorization):
     return uid, token
 
 
-# ---------- 회원당 횟수 제한 ----------
+# ---------- 횟수 제한 (1분 창) ----------
 _hits = {}
 _hits_lock = threading.Lock()
 
 
-def rate_limit(uid):
+def rate_limit(*limits):
+    """limits: (열쇠, 1분 최대) 여러 개 — 하나라도 넘으면 429, 모두 통과해야 한 번으로 센다"""
     now = time.time()
     with _hits_lock:
-        recent = [t for t in _hits.get(uid, []) if now - t < 60]
-        if len(recent) >= RATE_PER_MIN:
-            raise HTTPException(429, "TOO_MANY")
-        recent.append(now)
-        _hits[uid] = recent
+        if len(_hits) > 5000:  # 오래된 열쇠 정리 (접속 주소가 많아져도 메모리가 늘지 않게)
+            for k in [k for k, v in _hits.items() if not v or now - v[-1] >= 60]:
+                del _hits[k]
+        recents = []
+        for key, limit in limits:
+            recent = [t for t in _hits.get(key, []) if now - t < 60]
+            if len(recent) >= limit:
+                raise HTTPException(429, "TOO_MANY")
+            recents.append((key, recent))
+        for key, recent in recents:
+            recent.append(now)
+            _hits[key] = recent
+
+
+def client_ip(request):
+    """접속 주소. Tailscale Funnel은 젯슨 안(127.0.0.1)에서 넘겨주므로 그때만 X-Forwarded-For의 마지막 값
+    (승객이 직접 넣은 값은 앞에 붙고, Funnel이 본 주소가 마지막에 붙는다)"""
+    peer = request.client.host if request.client else ""
+    if peer in ("127.0.0.1", "::1"):
+        parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+        if parts:
+            return parts[-1]
+    return peer
+
+
+# ---------- 공항 시간대 (DB airports.tz, 누구나 읽기, 10분 캐시) ----------
+_tz = {"at": 0.0, "value": {}}
+_tz_lock = threading.Lock()
+
+
+def airport_tz():
+    now = time.time()
+    with _tz_lock:
+        if now - _tz["at"] < 600:
+            return _tz["value"]
+    try:
+        value = {r["code"]: r["tz"] for r in _supabase_get("/rest/v1/airports?select=code,tz", SUPABASE_KEY)}
+    except Exception:
+        with _tz_lock:
+            return _tz["value"]  # 못 받으면 마지막 값 (비었으면 assistant.AIRPORT_TZ)
+    with _tz_lock:
+        _tz["at"], _tz["value"] = now, value
+    return value
+
+
+FLIGHT_COLS = "flight_no,origin,destination,dep_time,arr_time,aircraft(model)"
 
 
 # ---------- 내 티켓의 항공편 (본인 토큰으로 조회 → 남의 예약은 RLS로 안 보임) ----------
@@ -100,26 +155,66 @@ def flight_of(booking_id, token):
         return None
     try:
         rows = _supabase_get(
-            "/rest/v1/bookings?select=seat,flight:flights(flight_no,origin,destination,dep_time,arr_time)&id=eq."
+            "/rest/v1/bookings?select=seat,flight:flights(" + FLIGHT_COLS + ")&id=eq."
             + urllib.request.quote(booking_id), token)
     except Exception:
         return None
     if not rows or not rows[0].get("flight"):
         return None
-    f = rows[0]["flight"]
+    return assistant.flight_info(rows[0]["flight"], rows[0]["seat"], airport_tz())
 
-    def hhmm(iso):
-        # 'YYYY-MM-DDTHH:MM:SS+00:00' → 한국 시간(UTC+9) HH:MM (시연 노선은 모두 UTC+9)
-        if not iso:
-            return "--:--"
-        h, m = int(iso[11:13]), int(iso[14:16])
-        off = iso[19:] if len(iso) > 19 else "+00:00"
-        if off.startswith("+00") or off == "Z":
-            h = (h + 9) % 24
-        return "{:02d}:{:02d}".format(h, m)
 
-    return {"flight_no": f["flight_no"], "origin": f.get("origin") or "", "destination": f.get("destination") or "",
-            "dep": hhmm(f.get("dep_time")), "arr": hhmm(f.get("arr_time")), "seat": rows[0]["seat"]}
+# ---------- 좌석 QR: 운항 중인 편 · 좌석 확인 (v4.13) ----------
+TAIL_RE = re.compile(r"^[A-Z0-9-]{2,10}$")
+SEAT_RE = re.compile(r"^[1-9][0-9]{0,2}[A-Z]$")
+_seat_ok = {}            # 좌석 → 좌석 규칙(valid_seat) 결과 (좌석 배치는 잘 안 바뀜, 서버를 다시 켜면 비움)
+_active = {}             # 기체 → (운항 중인 편 행 또는 None, 만료 시각) — 15초
+_qr_lock = threading.Lock()
+
+
+def qr_seat(tail_no, seat):
+    """주소 모양만 먼저 본다 (DB를 부르기 전, 횟수 제한 전에)"""
+    tail = (tail_no or "").strip().upper()
+    seat = (seat or "").strip().upper()
+    if not TAIL_RE.match(tail) or not SEAT_RE.match(seat):
+        raise HTTPException(400, "BAD_SEAT")
+    return tail, seat
+
+
+def qr_flight(tail, seat):
+    """그 기체의 운항 중인 편 + 좌석 → 지시문용 항공편 정보. 운항 중이 아니면 403 NOT_FLYING"""
+    now = time.time()
+    with _qr_lock:
+        ok = _seat_ok.get(seat)
+        hit = _active.get(tail)
+    try:
+        if ok is None:
+            req = urllib.request.Request(SUPABASE_URL + "/rest/v1/rpc/valid_seat", data=json.dumps({"s": seat}).encode(),
+                                         headers={"apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY,
+                                                  "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                ok = json.load(r) is True
+            with _qr_lock:
+                if len(_seat_ok) > 2000:
+                    _seat_ok.clear()
+                _seat_ok[seat] = ok
+        if not ok:
+            raise HTTPException(400, "BAD_SEAT")
+        if not hit or hit[1] <= now:
+            rows = _supabase_get("/rest/v1/flights?select=" + FLIGHT_COLS + "&status=eq.active&tail_no=eq."
+                                 + urllib.request.quote(tail) + "&limit=1", SUPABASE_KEY)
+            hit = (rows[0] if rows else None, now + 15)
+            with _qr_lock:
+                if len(_active) > 500:
+                    _active.clear()
+                _active[tail] = hit
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "DB_UNAVAILABLE")
+    if not hit[0]:
+        raise HTTPException(403, "NOT_FLYING")
+    return assistant.flight_info(hit[0], seat, airport_tz())
 
 
 # ---------- 품절·제공 중단 (운영 페이지 catalog_status, 공개 읽기, 30초 캐시) ----------
@@ -153,20 +248,51 @@ def health():
         ollama = MODEL in names
     except Exception:
         ollama = False
-    return {"ok": ollama, "model": MODEL, "ollama": ollama}
+    # 어느 Supabase를 보는지 (시연용 프로젝트로 배포했는지 확인할 때) — 프로젝트 주소의 앞 이름만
+    ref = SUPABASE_URL.split("//")[-1].split(".")[0] if SUPABASE_URL else None
+    return {"ok": ollama, "model": MODEL, "ollama": ollama, "supabase": ref}
 
 
 @app.post("/v1/assist")
-def assist(body: AssistIn, authorization: Optional[str] = Header(None)):
-    uid, token = user_of(authorization)
-    rate_limit(uid)
-    flight = flight_of(body.booking_id, token)
+def assist(body: AssistIn, request: Request, authorization: Optional[str] = Header(None)):
+    if authorization or not (body.tail_no or body.seat):
+        # ① 회원 (고객 앱) — 토큰이 없고 좌석 QR 값도 없으면 401
+        uid, token = user_of(authorization)
+        rate_limit(("user:" + uid, RATE_PER_MIN))
+        flight = flight_of(body.booking_id, token)
+    else:
+        # ② 좌석 QR — 모양 확인 → 접속 주소 제한 → 운항 중·좌석 확인 → 좌석·기체 제한
+        tail, seat = qr_seat(body.tail_no, body.seat)
+        rate_limit(("ip:" + client_ip(request), QR_IP_PER_MIN))
+        flight = qr_flight(tail, seat)
+        rate_limit(("seat:" + tail + ":" + seat, RATE_PER_MIN), ("tail:" + tail, QR_TAIL_PER_MIN))
     try:
         out = assistant.ask(body.message.strip(), MODEL, flight, body.lang, off=unavailable(), history=body.history)
     except Exception:
         raise HTTPException(503, "AI_UNAVAILABLE")
-    out.pop("dropped", None)
+    if PLAYGROUND:
+        out["flight"] = flight  # 시험 화면: 모델이 본 항공편 정보 (dropped = 목록과 안 맞아 버린 항목)
+    else:
+        out.pop("dropped", None)
     return out
+
+
+# ---------- 시험 화면 (dev.sh로 Mac에서 띄울 때만) ----------
+if PLAYGROUND:
+    from fastapi.responses import FileResponse, PlainTextResponse
+
+    @app.get("/playground")
+    def playground():
+        return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "playground.html"))
+
+    @app.get("/playground/prompt", response_class=PlainTextResponse)
+    def playground_prompt(tail_no: str = "", seat: str = "", conversation: bool = False):
+        # 모델이 받는 지시문 그대로 (좌석 QR 기준 항공편 포함)
+        flight = None
+        if tail_no or seat:
+            tail, s = qr_seat(tail_no, seat)
+            flight = qr_flight(tail, s)
+        return assistant.system_prompt(flight, conversation)
 
 
 @app.on_event("startup")

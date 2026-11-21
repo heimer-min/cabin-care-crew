@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 시험 화면</title>
+<!-- CABIN CARE AI 시험 화면 (v4.13) — sh ai-server/dev.sh 로 띄운 Mac 서버가 /playground 로 보여 준다.
+     승객 화면과 같은 요청(좌석 QR: tail_no·seat, 앞 대화 history 8개)을 보내고, 화면에 안 나오는 것(버린 항목·모델이 본 항공편·지시문·시간)까지 보여 준다. -->
+<style>
+  :root { --bg:#f3f5f8; --card:#fff; --line:#d9e1ea; --ink:#1c2d40; --sub:#5b6c7e; --navy:#17365d; --blue:#2f6fb3;
+          --ok:#e7f5ec; --okt:#1e7a3f; --warn:#fff4e5; --warnt:#a35a00; --bad:#fdecec; --badt:#c62828; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--navy); color:#fff; padding:12px 16px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  header label { font-size:12px; opacity:.85; display:flex; align-items:center; gap:4px; }
+  header input, header select { font:inherit; font-size:13px; padding:4px 6px; border-radius:6px; border:0; }
+  header input { width:84px; }
+  header button { font:inherit; font-size:13px; padding:5px 10px; border-radius:6px; border:1px solid #fff6; background:transparent; color:#fff; cursor:pointer; }
+  main { max-width:860px; margin:0 auto; padding:12px 16px 140px; }
+  .flight { font-size:12px; color:var(--sub); margin:4px 0 12px; word-break:break-word; }
+  .msg { margin:10px 0; display:flex; }
+  .msg.user { justify-content:flex-end; }
+  .bubble { max-width:85%; padding:9px 12px; border-radius:14px; background:var(--card); border:1px solid var(--line); white-space:pre-wrap; word-break:break-word; }
+  .user .bubble { background:var(--navy); color:#fff; border-color:var(--navy); }
+  .tools { font-size:12px; margin-top:4px; text-align:right; }
+  .tools button, .chip { font:inherit; font-size:12px; padding:3px 9px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; }
+  .meta { font-size:12px; color:var(--sub); margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; }
+  .tag { padding:1px 7px; border-radius:6px; background:#eef2f6; }
+  .items { margin-top:8px; border-top:1px dashed var(--line); padding-top:6px; }
+  .item { display:inline-block; margin:2px 4px 2px 0; padding:2px 8px; border-radius:6px; background:var(--ok); color:var(--okt); font-size:13px; }
+  .item.drop { background:var(--bad); color:var(--badt); text-decoration:line-through; }
+  .item.off { background:var(--warn); color:var(--warnt); }
+  .crew { margin-top:8px; padding:6px 8px; border-radius:8px; background:var(--bad); color:var(--badt); font-weight:600; }
+  .err { color:var(--badt); }
+  details { margin-top:6px; font-size:12px; }
+  pre { white-space:pre-wrap; word-break:break-word; background:#f6f8fa; padding:8px; border-radius:6px; max-height:360px; overflow:auto; margin:4px 0 0; }
+  .repeat { margin-top:8px; border-top:1px solid var(--line); padding-top:6px; font-size:13px; }
+  .repeat div { padding:3px 0; border-bottom:1px dotted var(--line); }
+  footer { position:fixed; left:0; right:0; bottom:0; background:#fffffff2; border-top:1px solid var(--line); padding:8px 16px 12px; }
+  .wrap { max-width:860px; margin:0 auto; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; }
+  .chip { white-space:nowrap; }
+  form { display:flex; gap:8px; }
+  form input { flex:1; min-width:0; font:inherit; padding:10px 12px; border-radius:10px; border:1px solid var(--line); }
+  form button { font:inherit; padding:0 16px; border-radius:10px; border:0; background:var(--navy); color:#fff; cursor:pointer; }
+  form button:disabled { opacity:.5; }
+  .opts { font-size:12px; color:var(--sub); margin-top:6px; display:flex; gap:12px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 시험 화면</h1>
+  <label>서버 <select id="server">
+    <option value="">이 Mac (고친 지시문 바로)</option>
+    <option value="https://hi-xavier.taild87456.ts.net:8443">젯슨 시연용 :8443</option>
+    <option value="https://hi-xavier.taild87456.ts.net">젯슨 고객 앱용</option>
+  </select></label>
+  <label>기체 <input id="tail" value="HL8250"></label>
+  <label>좌석 <input id="seat" value="30C" style="width:56px"></label>
+  <label>언어 <select id="lang"><option>ko</option><option>en</option><option>ja</option><option>zh</option><option>fr</option><option>de</option><option>es</option></select></label>
+  <button id="prompt" type="button">지시문 보기</button>
+  <button id="reset" type="button">새 대화</button>
+</header>
+<main>
+  <div class="flight" id="flight">질문을 보내면 모델이 본 항공편 정보가 여기 나옵니다.</div>
+  <div id="log"></div>
+</main>
+<footer><div class="wrap">
+  <div class="chips" id="chips"></div>
+  <form id="f"><input id="m" maxlength="500" placeholder="승객처럼 말해 보세요 (500자)" autocomplete="off"><button id="send">보내기</button></form>
+  <div class="opts">
+    <label><input type="checkbox" id="hist" checked> 앞 대화 함께 보내기 (앱과 같음, 최근 8개)</label>
+    <span id="status"></span>
+  </div>
+</div></footer>
+<script>
+const $ = id => document.getElementById(id);
+const EXAMPLES = ["커피 두 잔이랑 담요 하나요", "하나는 사이다로 바꿔 주세요", "파리에는 현지 시간으로 몇 시에 도착해요?", "이 비행기 기종이 뭐예요?",
+  "비행 시간은 얼마나 걸려요?", "비빔밥에 뭐가 들어가요?", "I'm allergic to eggs. Which meal is safe?", "맥주 한 잔 주세요", "가슴이 너무 아파요", "Two waters and an eye mask, please"];
+let history = [];   // 앱과 같은 모양 [{role, text, items?, needs_crew?}]
+let busy = false;
+
+function base() { return $("server").value || ""; }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function line(i) { return (i.category_label || i.category) + " · " + i.item + (i.quantity > 1 ? " ×" + i.quantity : "") + (i.meal ? " (" + i.meal + ")" : ""); }
+
+async function call(message, hist) {
+  const body = { message, lang: $("lang").value, tail_no: $("tail").value.trim(), seat: $("seat").value.trim() };
+  if (hist) body.history = hist;
+  const t0 = performance.now();
+  const r = await fetch(base() + "/v1/assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const ms = performance.now() - t0;
+  let data = {};
+  try { data = await r.json(); } catch (_) {}
+  return { status: r.status, data, ms };
+}
+
+function render(res) {
+  const d = res.data || {};
+  if (res.status !== 200) {
+    const why = { 403: "운항 중이 아님 (승무원이 비행 시작해야 함)", 400: "좌석·기체 모양이 틀림", 429: "횟수 제한", 401: "로그인 필요", 503: "AI 또는 DB 연결 안 됨", 422: "입력 형식 오류" }[res.status] || "";
+    return `<span class="err">오류 ${res.status} ${esc(d.detail && (d.detail.toString?.() ?? ""))} ${why ? "— " + why : ""}</span>`;
+  }
+  let h = esc(d.reply || "(빈 답)");
+  const items = (d.items || []).map(i => `<span class="item">${esc(line(i))}</span>`).join("");
+  const drop = (d.dropped || []).map(i => `<span class="item drop" title="서비스 목록과 안 맞아 서버가 버림">${esc((i.category || "?") + " · " + (i.item || "?") + " ×" + (i.quantity ?? "?"))}</span>`).join("");
+  const off = (d.unavailable || []).map(n => `<span class="item off" title="품절이라 뺌">${esc(n)} 품절</span>`).join("");
+  if (items || drop || off) h += `<div class="items">${items}${off}${drop}</div>`;
+  if (d.needs_crew) h += `<div class="crew">⚠️ 응급 — 승무원 호출 안내 카드</div>`;
+  const t = d.timing || {};
+  h += `<div class="meta"><span class="tag">${(res.ms / 1000).toFixed(1)}초</span>` +
+       (t.tokens_per_sec ? `<span class="tag">${t.tokens_per_sec} tok/s</span>` : "") +
+       (items ? `<span class="tag">요청 카드 ${(d.items || []).length}줄</span>` : `<span class="tag">항목 없음</span>`) + `</div>`;
+  h += `<details><summary>받은 JSON</summary><pre>${esc(JSON.stringify(d, null, 2))}</pre></details>`;
+  return h;
+}
+
+function showFlight(d) {
+  const f = d && d.flight;
+  if (!f) { if (d && "flight" in d) $("flight").textContent = "모델이 본 항공편: 없음 (unknown — 지어내지 말라고 알려 줌)"; return; }
+  $("flight").textContent = `모델이 본 항공편: ${f.flight_no} ${f.origin}→${f.destination} · 출발 ${f.dep}(현지) · 도착 ${f.arr}(현지) · 기종 ${f.model || "?"} · ${f.duration || "?"} · 좌석 ${f.seat}`;
+}
+
+function addUser(text, hist) {
+  const el = document.createElement("div");
+  el.className = "msg user";
+  el.innerHTML = `<div><div class="bubble">${esc(text)}</div><div class="tools"><button type="button">같은 조건으로 3번 더</button></div></div>`;
+  el.querySelector("button").onclick = () => repeat(text, hist, el);
+  $("log").appendChild(el);
+}
+
+function addBot(html) {
+  const el = document.createElement("div");
+  el.className = "msg";
+  el.innerHTML = `<div class="bubble">${html}</div>`;
+  $("log").appendChild(el);
+  el.scrollIntoView({ block: "end" });
+  return el;
+}
+
+// 같은 질문·같은 앞 대화로 여러 번 → 답이 흔들리는지 (대화에는 쌓지 않음)
+async function repeat(text, hist, after) {
+  if (busy) return;
+  setBusy(true);
+  const box = addBot(`<b>반복 시험</b> “${esc(text)}” (같은 앞 대화로, 대화에는 쌓지 않음)<div class="repeat"></div>`);
+  for (let n = 1; n <= 3; n++) {
+    let row;
+    try {
+      const res = await call(text, hist);
+      const d = res.data || {};
+      row = res.status === 200
+        ? `${n}. ${esc(d.reply)} <span class="tag">${(res.ms / 1000).toFixed(1)}초</span> ${(d.items || []).map(i => `<span class="item">${esc(line(i))}</span>`).join("")}${d.needs_crew ? ' <span class="item drop">응급</span>' : ""}`
+        : `${n}. <span class="err">오류 ${res.status}</span>`;
+    } catch (e) { row = `${n}. <span class="err">연결 실패</span>`; }
+    box.querySelector(".repeat").insertAdjacentHTML("beforeend", `<div>${row}</div>`);
+  }
+  setBusy(false);
+}
+
+function setBusy(b) { busy = b; $("send").disabled = b; $("status").textContent = b ? "답을 기다리는 중…" : ""; }
+
+async function send(text) {
+  text = text.trim();
+  if (!text || busy) return;
+  const hist = $("hist").checked ? history.slice(-8) : null;
+  addUser(text, hist);
+  $("m").value = "";
+  setBusy(true);
+  const wait = addBot("…");
+  try {
+    const res = await call(text, hist);
+    wait.querySelector(".bubble").innerHTML = render(res);
+    showFlight(res.data);
+    if (res.status === 200) {
+      const d = res.data;
+      history.push({ role: "user", text }, { role: "assistant", text: d.reply, items: d.items, needs_crew: d.needs_crew });
+    }
+  } catch (e) {
+    wait.querySelector(".bubble").innerHTML = `<span class="err">서버에 연결할 수 없음 (${esc(base() || "이 Mac")})</span>`;
+  }
+  setBusy(false);
+  $("m").focus();
+}
+
+$("f").onsubmit = e => { e.preventDefault(); send($("m").value); };
+$("reset").onclick = () => { history = []; $("log").innerHTML = ""; $("flight").textContent = "새 대화"; };
+$("prompt").onclick = async () => {
+  if (base()) { addBot("지시문 보기는 ‘이 Mac’ 서버에서만 됩니다."); return; }
+  const q = new URLSearchParams({ tail_no: $("tail").value.trim(), seat: $("seat").value.trim(), conversation: history.length > 0 });
+  const r = await fetch("/playground/prompt?" + q);
+  addBot(`<b>모델이 받는 지시문</b> (앞 대화 ${history.length ? "있음 → 대화 규칙 포함" : "없음"})<pre>${esc(await r.text())}</pre>`);
+};
+for (const x of EXAMPLES) {
+  const b = document.createElement("button");
+  b.className = "chip"; b.type = "button"; b.textContent = x;
+  b.onclick = () => send(x);
+  $("chips").appendChild(b);
+}
+$("m").focus();
+</script>
+</body>
+</html>

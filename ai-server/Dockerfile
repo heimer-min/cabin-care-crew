@@ -3,6 +3,8 @@ FROM python:3.11-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY assistant.py app.py catalog.json ./
-# 호스트 네트워크로 실행(docker run --network host) → Ollama(127.0.0.1:11434)에 바로 접근, 포트 8787
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8787", "--workers", "1"]
+COPY assistant.py app.py catalog.json catalog_demo.json ./
+# 호스트 네트워크로 실행(docker run --network host) → Ollama(127.0.0.1:11434)에 바로 접근
+# 포트는 PORT(고객 앱용 8787, 시연용 8788 — deploy.sh가 정함)
+ENV PORT=8787
+CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1"]

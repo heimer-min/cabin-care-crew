@@ -11,19 +11,29 @@ API 서버(app.py)와 모델 비교(bench.py)가 함께 쓴다. 파이썬 3.8 �
 - 대화 맥락(v4.12): 앱이 최근 대화(history)를 보내면 clean_history로 크기·모양을 검사하고 요청 후보를 목록과 다시 대조해
   앞 대화로 넘긴다. 도우미 답은 모델이 낸 것과 같은 JSON 모양으로 다시 만들어, 모델이 앞 요청을 고쳐 '전체'를 다시 내게 한다.
 """
+import datetime
 import json
 import os
 import time
 import urllib.request
 
+try:  # 파이썬 3.9+ (API 서버 컨테이너 3.11). 젯슨 기본 파이썬 3.8(bench.py)에는 없어서 아래 _FixedZone으로 대신
+    from zoneinfo import ZoneInfo
+except ImportError:
+    ZoneInfo = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 
-with open(os.path.join(HERE, "catalog.json"), encoding="utf-8") as f:
+# 서버마다 목록 파일 (v4.13): 고객 앱용 catalog.json(main 목록), 시연용 catalog_demo.json(시연 브랜치 목록, 의약품 요청 포함)
+CATALOG_FILE = os.environ.get("CATALOG_FILE", "catalog.json")
+with open(os.path.join(HERE, CATALOG_FILE), encoding="utf-8") as f:
     CATALOG = json.load(f)
 
 SERVICES = {s["id"]: s for s in CATALOG["services"]}
 MEAL_VALUES = {m["value"] for m in CATALOG["meals"]}
+MEDICINE = "의약품 요청"  # 이 항목이 목록에 있을 때만 약 규칙을 지시문에 붙인다 (시연 목록)
+HAS_MEDICINE = any(MEDICINE in s["items"] for s in CATALOG["services"])
 
 # 모델이 반드시 이 모양의 JSON으로 답하게 한다 (Ollama structured outputs)
 SCHEMA = {
@@ -72,6 +82,86 @@ def ampm(hhmm):
     return "{}:{:02d} {} ({} {}:{:02d})".format(h12, m, "AM" if h < 12 else "PM", "오전" if h < 12 else "오후", h12, m)
 
 
+# ---------- 항공편 정보 (v4.13) — 공항 현지 시각·기종·비행 시간 ----------
+# 공항 도시 이름(영어, 지시문용). 앱의 packages/cabin_core/lib/airports.dart와 같은 공항. 없으면 코드만 쓴다
+AIRPORT_CITY = {"ICN": "Incheon, Seoul", "GMP": "Gimpo, Seoul", "CJU": "Jeju", "NRT": "Tokyo Narita",
+                "KIX": "Osaka Kansai", "CDG": "Paris Charles de Gaulle"}
+# DB airports.tz를 못 읽었을 때 쓰는 값 (DB가 기준)
+AIRPORT_TZ = {"ICN": "Asia/Seoul", "GMP": "Asia/Seoul", "CJU": "Asia/Seoul", "NRT": "Asia/Tokyo",
+              "KIX": "Asia/Tokyo", "CDG": "Europe/Paris"}
+
+
+def _parse_time(iso):
+    """Supabase의 timestamptz 문자열 → 시간대가 붙은 datetime (못 읽으면 None)"""
+    if not iso:
+        return None
+    s = str(iso).strip().replace(" ", "T").replace("Z", "+00:00")
+    # 파이썬 3.9 fromisoformat은 소수 초 자리 수가 3·6이어야 해서 소수 초는 버린다 (분까지만 씀)
+    if "." in s[19:20]:
+        end = 20
+        while end < len(s) and s[end].isdigit():
+            end += 1
+        s = s[:19] + s[end:]
+    if len(s) >= 3 and s[-3] in "+-" and s[-2:].isdigit():
+        s += ":00"  # '+00' → '+00:00'
+    try:
+        t = datetime.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+
+
+def local_hhmm(iso, tz_name):
+    """'2026-11-27T17:35:00+00:00', 'Europe/Paris' → '18:35' (그 공항 벽시계 시각). 시간대를 모르면 한국 시간"""
+    t = _parse_time(iso)
+    if t is None:
+        return "--:--"
+    u = t.astimezone(datetime.timezone.utc)
+    return (u + _offset(u, tz_name or "Asia/Seoul")).strftime("%H:%M")
+
+
+def _last_sunday(year, month):
+    d = datetime.datetime(year, month + 1, 1) - datetime.timedelta(days=1) if month < 12 else datetime.datetime(year, 12, 31)
+    return d - datetime.timedelta(days=(d.weekday() + 1) % 7)
+
+
+def _offset(t, tz_name):
+    """UTC 시각 t에서 그 시간대의 UTC와의 차이. zoneinfo(tzdata)가 있으면 그것, 없으면 시연 노선용 고정 규칙"""
+    if ZoneInfo is not None:
+        try:
+            return t.astimezone(ZoneInfo(tz_name)).utcoffset()
+        except Exception:
+            pass
+    u = t.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    if tz_name.startswith("Europe/"):
+        # 유럽 중부(파리) 겨울 +1 · 여름 +2 (3월 마지막 일요일 01:00 UTC ~ 10월 마지막 일요일 01:00 UTC)
+        start = _last_sunday(u.year, 3).replace(hour=1)
+        end = _last_sunday(u.year, 10).replace(hour=1)
+        return datetime.timedelta(hours=2 if start <= u < end else 1)
+    return datetime.timedelta(hours=9)  # 한국·일본 (서머타임 없음), 모르는 시간대도 한국 시간
+
+
+def flight_info(f, seat, tzs=None):
+    """운항편 행(flights + aircraft(model)) → 지시문에 넣을 항공편 정보. tzs: {공항 코드: 시간대} (DB airports)"""
+    tzs = tzs or {}
+    origin, dest = f.get("origin") or "", f.get("destination") or ""
+    dep, arr = _parse_time(f.get("dep_time")), _parse_time(f.get("arr_time"))
+    duration = None
+    if dep and arr and arr > dep:
+        mins = int((arr - dep).total_seconds() // 60)
+        duration = "{} h {:02d} min".format(mins // 60, mins % 60)
+    model = (f.get("aircraft") or {}).get("model") if isinstance(f.get("aircraft"), dict) else None
+    return {"flight_no": f.get("flight_no") or "", "origin": origin, "destination": dest,
+            "dep": local_hhmm(f.get("dep_time"), tzs.get(origin) or AIRPORT_TZ.get(origin)),
+            "arr": local_hhmm(f.get("arr_time"), tzs.get(dest) or AIRPORT_TZ.get(dest)),
+            "seat": seat or "", "model": model or None, "duration": duration}
+
+
+def _airport(code):
+    city = AIRPORT_CITY.get(code)
+    return "{} ({})".format(code, city) if city else code
+
+
 LANG_NAME = {"ko": "Korean", "en": "English", "ja": "Japanese", "zh": "Chinese", "fr": "French", "de": "German", "es": "Spanish"}
 
 
@@ -102,12 +192,50 @@ CONVERSATION RULES: earlier turns of this chat may come before the current messa
 """
 
 
+# ---------- 의약품 요청 (시연 목록, v4.13) ----------
+# 지시문 규칙으로는 7B 모델이 "두통약 주세요"를 응급으로 보냈다(개발 기록 33-6) → 품절처럼 서버가 정한다.
+# 가벼운 약·응급용품을 달라는 말이고 위급 증상 낱말이 없으면: 응급 표시를 끄고 '의약품 요청' 카드 + 서버 문장.
+# 위급 증상 낱말이 하나라도 있으면 손대지 않는다(모델이 응급으로 보면 그대로 호출 안내) — 애매하면 안전한 쪽.
+import re  # noqa: E402
+
+MILD_MEDICINE = re.compile(
+    r"(두통|진통|해열|멀미|소화|위장|감기|비상|상비)\s*약|진통제|해열제|소화제|멀미약|밴드|반창고|연고|파스|(?<![예절계요치조공규])약\s*(좀|있|주|하나|이)"
+    r"|\bpain\s*killers?\b|\baspirin|\bibuprofen|\btylenol|\bparacetamol|\bmedicines?\b|\bmedications?\b|\bpills?\b|motion[- ]sickness|\bairsick|\bantacids?\b"
+    r"|band[- ]?aid|bandage|plaster"
+    r"|頭痛薬|薬|酔い止め|絆創膏|药|晕机|创可贴|médicament|pansement|medikament|tablette|pflaster|medicamento|pastilla|tirita|curita",
+    re.I)
+RED_FLAG = re.compile(
+    r"가슴|흉통|숨|호흡|쓰러|기절|의식|실신|경련|발작|마비|출혈|피가\s*(많|안|멈)|심하|심한|극심|너무\s*아|죽을|부었|붓|두드러기|알레르기\s*반응|토혈|피를"
+    r"|chest|breath|faint|unconscious|passed out|collapse|seizure|bleed|severe|swell|hives|allergic reaction|numb|stroke|can'?t move"
+    r"|胸|息|意識|倒れ|呼吸|晕倒|昏迷|poitrine|respir|évanoui|brust|atem|ohnmacht|pecho|respirar|desmay",
+    re.I)
+
+
+def mild_medicine(message):
+    return HAS_MEDICINE and bool(MILD_MEDICINE.search(message or "")) and not RED_FLAG.search(message or "")
+
+
+MEDICINE_REPLY = {
+    "ko": "승무원이 확인한 뒤 가져다드립니다. 아래 내용으로 요청할까요? 증상이 심해지면 좌석의 호출 버튼을 눌러 주세요.",
+    "en": "A crew member will check with you and bring it. Shall I send this request? If you feel worse, press the call button at your seat.",
+    "ja": "乗務員が確認してお持ちします。この内容で依頼しますか？具合が悪くなったら座席の呼び出しボタンを押してください。",
+    "zh": "乘务员确认后会为您送来。要发送这个请求吗？如果症状加重，请按座位上的呼叫按钮。",
+    "fr": "Un membre de l'équipage vérifiera avec vous et vous l'apportera. J'envoie cette demande ? Si vous vous sentez plus mal, appuyez sur le bouton d'appel.",
+    "de": "Ein Crewmitglied klärt das mit Ihnen und bringt es. Soll ich die Anfrage senden? Wenn es schlimmer wird, drücken Sie die Ruftaste am Sitz.",
+    "es": "Un tripulante lo confirmará con usted y se lo traerá. ¿Envío esta solicitud? Si se siente peor, pulse el botón de llamada de su asiento.",
+}
+
+
 def system_prompt(flight=None, conversation=False):
     # 항공편 정보가 없으면(티켓 없이 물어봄·남의 예약 번호) 모른다고 분명히 적어 지어내지 않게
     f = "\n[PASSENGER FLIGHT] unknown — never guess flight times, seat or gate; say the passenger can check the ticket screen or ask the crew.\n"
     if flight:
-        f = "\n[PASSENGER FLIGHT] {} {} -> {}, departs {}, arrives {}, seat {}\n".format(
-            flight["flight_no"], flight["origin"], flight["destination"], ampm(flight["dep"]), ampm(flight["arr"]), flight["seat"])
+        # 시각은 각 공항의 현지 시각 (v4.13 — 예전엔 모든 노선을 한국 시간으로 계산). 기종·비행 시간은 알 때만
+        o, d = flight["origin"], flight["destination"]
+        extra = "".join(", {} {}".format(k, flight[n]) for k, n in (("aircraft", "model"), ("flight time", "duration")) if flight.get(n))
+        f = "\n[PASSENGER FLIGHT] {} {} -> {}{}, departs {} {} local time, arrives {} {} local time, seat {}\n".format(
+            flight["flight_no"], _airport(o), _airport(d), extra,
+            ampm(flight["dep"]), o, ampm(flight["arr"]), d, flight["seat"])
     return """You are the in-flight assistant of CABIN CARE airline. Read the passenger message and answer ONLY with JSON.
 
 Tasks
@@ -143,7 +271,7 @@ SOLD_OUT_REPLY = {
 }
 
 
-def validate(raw, off=None, lang="ko"):
+def validate(raw, off=None, lang="ko", medicine=False):
     """모델 출력(JSON 문자열)을 검사해 안전한 결과만 돌려준다. off: 품절·제공 중단(빼고 'unavailable'에 이름을 담음)"""
     removed_item = False  # 품절이라 요청 후보에서 뺀 것이 있으면 답 문장을 바꾼다
     off_items = set((off or {}).get("items") or [])
@@ -183,10 +311,18 @@ def validate(raw, off=None, lang="ko"):
         else:
             items.append({"category": cat["id"], "category_label": cat["label"], "item": name, "quantity": q, "meal": meal})
     needs_crew = bool(data.get("needs_crew"))
+    if medicine:  # 가벼운 약 요청 (mild_medicine) — 응급 표시를 끄고 '의약품 요청'을 넣고 답 문장은 서버 문장
+        needs_crew = False
+        # 모델이 약 대신 넣은 막연한 '기타 …' 항목(기타 음료 등)은 뺀다. 물·담요처럼 콕 집은 항목은 함께 요청한 것으로 둔다
+        items = [x for x in items if not x["item"].startswith("기타")]
+        if not any(x["item"] == MEDICINE for x in items):
+            items.append({"category": "other", "category_label": SERVICES["other"]["label"], "item": MEDICINE, "quantity": 1, "meal": None})
     if needs_crew:
         items = []
     reply = str(data.get("reply", ""))[:600]
-    if removed_item and not needs_crew:
+    if medicine:
+        reply = MEDICINE_REPLY.get(lang, MEDICINE_REPLY["en"])
+    elif removed_item and not needs_crew:
         partial, none = SOLD_OUT_REPLY.get(lang, SOLD_OUT_REPLY["en"])
         reply = partial if items else none
     return {"reply": reply, "items": items[:10], "needs_crew": needs_crew, "unavailable": unavailable, "dropped": dropped}
@@ -246,7 +382,7 @@ def ask(message, model, flight=None, lang=None, timeout=120, off=None, history=N
     t0 = time.time()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         res = json.load(r)
-    out = validate(res.get("message", {}).get("content", ""), off, code)
+    out = validate(res.get("message", {}).get("content", ""), off, code, medicine=mild_medicine(message))
     ev, ed = res.get("eval_count", 0), res.get("eval_duration", 1)
     out["timing"] = {"seconds": round(time.time() - t0, 2), "tokens_per_sec": round(ev / (ed / 1e9), 1) if ed else None}
     return out

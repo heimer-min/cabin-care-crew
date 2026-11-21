@@ -104,5 +104,32 @@ with ThreadPoolExecutor(10) as pool:
     codes = sorted(c for c, _ in pool.map(lambda _: assist(other, "hi", None, "en"), range(10)))
 check("1분 10회 넘으면 429", codes.count(200) == 9 and codes.count(429) == 1, codes)
 
+# 좌석 QR (v4.13): 로그인 없이 기체 번호 + 좌석 — 그 기체가 운항 중일 때만
+def qr(tail, seat, message="커피 한 잔 주세요", lang="ko"):
+    return http("POST", API + "/v1/assist", {"message": message, "lang": lang, "tail_no": tail, "seat": seat})
+
+
+code, r = qr("HLTEST", "24A")
+_, act = http("GET", SUPABASE_URL + "/rest/v1/flights?select=tail_no&status=eq.active&tail_no=eq.HLTEST",
+              headers={"apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY})
+if act:
+    check("좌석 QR: 운항 중인 HLTEST · 24A → 요청 해석", code == 200 and any(i["item"] == "커피" for i in r.get("items", [])), r)
+else:
+    check("좌석 QR: 운항 중이 아닌 기체(HLTEST) → 403", code == 403 and r.get("detail") == "NOT_FLYING", (code, r))
+code, r = qr("HLTEST", "99Z")
+check("좌석 QR: 좌석 규칙에 없는 좌석 → 400", code == 400 and r.get("detail") == "BAD_SEAT", (code, r))
+_, act = http("GET", SUPABASE_URL + "/rest/v1/flights?select=tail_no,flight_no&status=eq.active&limit=1",
+              headers={"apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY})
+if act:
+    tail = act[0]["tail_no"]
+    code, r = qr(tail, "30C", "What aircraft is this?", "en")
+    check("좌석 QR: 운항 중인 " + tail + "(" + act[0]["flight_no"] + ") · 30C → 200, 영어 답", code == 200 and r.get("reply")
+          and not any("가" <= c <= "힣" for c in r["reply"]), (code, r))
+    with ThreadPoolExecutor(10) as pool:
+        codes = sorted(c for c, _ in pool.map(lambda _: qr(tail, "31C", "hi", "en"), range(11)))
+    check("좌석 QR: 좌석당 1분 10회", codes.count(200) == 10 and codes.count(429) == 1, codes)
+else:
+    print("ℹ️  운항 중인 편이 없어 좌석 QR 200·횟수 제한 점검은 건너뜀")
+
 print("\n모두 통과" if failed == 0 else "\n실패 {}건".format(failed))
 sys.exit(1 if failed else 0)

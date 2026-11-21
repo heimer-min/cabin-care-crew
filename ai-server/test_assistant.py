@@ -52,5 +52,47 @@ many = assistant.clean_history([{"role": "user", "text": "물 %d" % i} for i in 
 check("최근 8개까지만", len(many) == assistant.HISTORY_MAX and many[-1]["content"].endswith("물 19"), len(many))
 check("긴 말은 500자까지", len(assistant.clean_history([{"role": "user", "text": "가" * 900}])[0]["content"]) == len("PASSENGER MESSAGE: ") + 500)
 check("대화 규칙(바뀐 요청 전체)은 앞 대화가 있을 때만", "COMPLETE updated draft" in assistant.system_prompt(None, True) and "COMPLETE" not in assistant.system_prompt(None))
+# 항공편 정보 (v4.13): 공항 현지 시각·기종·비행 시간 — 시연 KE901 인천 12:05 → 파리 18:35 (14시간 30분)
+row = {"flight_no": "KE901", "origin": "ICN", "destination": "CDG", "dep_time": "2026-11-27T03:05:00+00:00",
+       "arr_time": "2026-11-27T17:35:00+00:00", "aircraft": {"model": "B777-300ER"}}
+fi = assistant.flight_info(row, "30C", {"ICN": "Asia/Seoul", "CDG": "Europe/Paris"})
+check("파리 도착은 파리 현지 18:35, 출발은 인천 12:05", (fi["dep"], fi["arr"]) == ("12:05", "18:35"), fi)
+check("기종·비행 시간", fi["model"] == "B777-300ER" and fi["duration"] == "14 h 30 min", fi)
+check("DB 시간대를 못 읽어도 기본 표로", assistant.flight_info(row, "30C")["arr"] == "18:35")
+check("여름(서머타임)엔 파리 +2", assistant.local_hhmm("2026-07-01T10:00:00+00:00", "Europe/Paris") == "12:00")
+check("Supabase 시각 모양들(소수 초·+00·Z·+09)", [assistant.local_hhmm(x, "Asia/Seoul") for x in (
+    "2026-11-27T03:05:00.123+00:00", "2026-11-27 03:05:00+00", "2026-11-27T03:05:00Z", "2026-11-27T12:05:00+09:00")] == ["12:05"] * 4)
+real = assistant.ZoneInfo
+assistant.ZoneInfo = None  # 젯슨 기본 파이썬 3.8(zoneinfo 없음)
+check("zoneinfo 없이도 같은 값(파리 겨울·여름, 도쿄)", [assistant.local_hhmm("2026-11-27T17:35:00+00:00", "Europe/Paris"),
+      assistant.local_hhmm("2026-07-01T10:00:00+00:00", "Europe/Paris"), assistant.local_hhmm("2026-11-27T00:00:00+00:00", "Asia/Tokyo")]
+      == ["18:35", "12:00", "09:00"])
+assistant.ZoneInfo = real
+check("시각을 모르면 --:--", assistant.flight_info({"flight_no": "ZZ1"}, "1A")["dep"] == "--:--")
+p = assistant.system_prompt(fi)
+check("지시문: 공항 도시·현지 시각·기종·비행 시간·좌석",
+      all(w in p for w in ("CDG (Paris Charles de Gaulle)", "6:35 PM", "CDG local time", "aircraft B777-300ER", "flight time 14 h 30 min", "seat 30C")), p[-300:])
+old = {"flight_no": "KE901", "origin": "ICN", "destination": "NRT", "dep": "09:00", "arr": "11:25", "seat": "24A"}
+check("기종·비행 시간을 모르면 그 칸은 빼고", "aircraft" not in assistant.system_prompt(old) and "11:25 AM" in assistant.system_prompt(old))
+# 서버별 목록 (v4.13): 시연 목록에만 '의약품 요청' → 약 규칙도 그때만
+import importlib  # noqa: E402
+check("main 목록엔 의약품 없음 → 약 판단도 안 함", not assistant.HAS_MEDICINE and not assistant.mild_medicine("두통약 주세요"))
+os.environ["CATALOG_FILE"] = "catalog_demo.json"
+demo = importlib.reload(assistant)
+check("시연 목록: 목록에만 의약품 요청 (지시문 규칙은 같음 — 약 판단은 서버)", demo.HAS_MEDICINE and "의약품 요청" in demo.system_prompt(None))
+mild = ["두통약 좀 주실 수 있나요?", "소화제 있을까요?", "멀미약 주세요", "밴드 하나 주세요", "약 좀 주세요", "Do you have a painkiller?",
+        "I feel airsick, anything for motion sickness?", "頭痛薬はありますか", "有晕机药吗", "Avez-vous un médicament contre le mal de tête ?"]
+not_mild = ["가슴이 너무 아프고 숨이 차요. 약 좀 주세요", "아이가 쓰러졌어요 약 있나요", "Chest pain, I need medicine", "a pillow too",
+            "예약 좀 확인해 주세요", "치약 있어요?", "커피 두 잔 주세요", "요약이 필요해요", "약간 추워요", "피가 안 멈춰요 밴드 주세요"]
+check("가벼운 약 요청 낱말", all(demo.mild_medicine(m) for m in mild), [m for m in mild if not demo.mild_medicine(m)])
+check("위급 증상·약 아닌 말은 아님 (pillow·예약·치약·약간)", not any(demo.mild_medicine(m) for m in not_mild), [m for m in not_mild if demo.mild_medicine(m)])
+crewraw = json.dumps({"reply": "조종석으로 요청하겠습니다", "needs_crew": True, "items": [{"category": "drink", "item": "생수", "quantity": 1},
+                                                                                {"category": "drink", "item": "기타 음료", "quantity": 1}]})
+mo = demo.validate(crewraw, None, "ko", medicine=True)
+check("가벼운 약: 응급 표시 끄고 의약품 요청 추가 + 서버 문장(콕 집은 항목은 유지, 기타 음료는 뺌)", not mo["needs_crew"] and [i["item"] for i in mo["items"]] == ["생수", "의약품 요청"]
+      and mo["reply"] == demo.MEDICINE_REPLY["ko"], mo)
+check("7개 언어 약 문장", set(demo.MEDICINE_REPLY) == set(demo.LANG_NAME))
+os.environ.pop("CATALOG_FILE")
+importlib.reload(assistant)
 print("\n모두 통과" if not fails else "\n실패 {}건".format(fails))
 sys.exit(1 if fails else 0)
