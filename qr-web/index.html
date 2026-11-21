@@ -32,7 +32,7 @@
   .hdr{position:relative;z-index:20;box-shadow:0 1px 0 rgba(255,255,255,.25);height:calc(58px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;background:var(--hdr);border-radius:0 0 22px 22px;color:var(--hdrText);font-weight:800;letter-spacing:2px;font-size:13px}
   .hdrIn{width:100%;max-width:560px;padding:0 16px 0 20px;display:flex;align-items:center;justify-content:space-between;gap:10px}
   .brand{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .hdr i{font-style:normal;color:var(--hdrAccent)} .hdr small{font-size:10px;letter-spacing:1.6px;color:var(--hdrSub);margin-left:6px}
+  .hdr i{font-style:normal;color:var(--hdrAccent)} .hdr img.face{width:19px;height:19px;border-radius:50%;vertical-align:-4px;margin:0 1px;border:1.5px solid #fff;background:linear-gradient(135deg,#CFE6FF,#FFFFDD);box-shadow:0 1px 3px rgba(11,37,64,.25)} /* 토끼 승무원 얼굴 (예전 ✦) */ .hdr small{font-size:10px;letter-spacing:1.6px;color:var(--hdrSub);margin-left:6px}
   /* 언어 알약 → 다이내믹 아일랜드처럼 펼쳐짐 */
   .langWrap{position:relative;width:var(--pw,118px);height:40px}
   .island{letter-spacing:0;position:absolute;right:0;top:0;width:var(--pw,118px);height:40px;border-radius:20px;background:var(--pillBg);border:1px solid var(--pillLine);color:var(--pillText);overflow:hidden;
@@ -109,7 +109,7 @@
 </head>
 <body>
 <header class="hdr"><div class="hdrIn">
-  <span class="brand">CABIN CARE <i>✦</i><small id="brandSub">AIRLINE</small></span>
+  <span class="brand">CABIN CARE <img class="face" src="brand_face.png" alt=""><small id="brandSub">AIRLINE</small></span>
   <div class="langWrap" id="langWrap"><div class="island" id="island">
     <div class="ihead" id="ihead"><span class="g">🌐</span><span><em>LANGUAGE</em><b id="langCur">한국어</b></span><span class="car">▾</span></div>
     <div class="ilist" id="ilist"></div>
@@ -167,7 +167,7 @@ const P = new URLSearchParams(location.search);
 const TAIL = (P.get('tail') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
 const SEAT = (P.get('seat') || '').toUpperCase().replace(/\s/g, '');
 const row = parseInt(SEAT, 10) || 99;
-const TIER = row <= 2 ? 'first' : row <= 12 ? 'prestige' : 'economy';
+const TIER = row <= 2 ? 'first' : row <= 15 ? 'prestige' : 'economy'; // 실제 배치도: 일등석 1–2열, 프레스티지 7–15열
 const D = { ...COMMON, ...DESIGN[TIER] };
 
 // ===== 햅틱 (UI_SPEC 7.5-3) =====
