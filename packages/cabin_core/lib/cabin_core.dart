@@ -3,6 +3,7 @@
 library;
 
 export 'airports.dart';
+export 'brand.dart';
 export 'config.dart';
 export 'feature_flags.dart';
 export 'meal_catalog.dart';

@@ -18,7 +18,7 @@ const serviceCatalog = [
   ServiceCategory('comfort', '🛏️', '편의용품', '담요·베개 등', ['담요', '베개', '안대', '귀마개', '기타 용품'], hasQty: true),
   ServiceCategory('meal', '🍽️', '기내식 문의', '메뉴 및 식사 문의', ['제공 메뉴 문의', '식사 시점 문의', '메뉴 변경 가능 여부', '알레르기 문의', '기타 식사 문의']),
   ServiceCategory('duty', '🛍️', '면세품 문의', '상품 및 재고 문의', ['상품 정보', '재고 여부', '가격 문의', '구매 절차', '기타 문의']),
-  ServiceCategory('other', '💬', '기타 요청', '그 외 필요한 사항', ['좌석·시설 문의', '기내 환경 문의', '서비스 문의', '기타']),
+  ServiceCategory('other', '💬', '기타 요청', '그 외 필요한 사항', ['좌석·시설 문의', '기내 환경 문의', '서비스 문의', '의약품 요청', '기타']),
 ];
 
 ServiceCategory? serviceById(String id) {

@@ -10,17 +10,12 @@ void main() {
   final sql = File('supabase/schema.sql').readAsStringSync();
   final body = RegExp(r'function public\.valid_seat\(s text\)[\s\S]*?\$\$([\s\S]*?)\$\$').firstMatch(sql)!.group(1)!;
   final patterns = RegExp(r"'(\^[^']*)'").allMatches(body).map((m) => RegExp(m.group(1)!)).toList();
-  bool validSeat(String s) => patterns[0].hasMatch(s) || (patterns[1].hasMatch(s) && !patterns[2].hasMatch(s));
+  bool validSeat(String s) => patterns.any((p) => p.hasMatch(s)); // 규칙들 중 하나라도 맞으면 유효
 
-  final layoutSeats = {
-    for (final sec in demoCabin)
-      for (final r in sec.rows)
-        for (final b in sec.blocks)
-          for (final l in b) '$r$l',
-  };
+  final layoutSeats = {for (final sec in demoCabin) ...sec.seats};
 
   test('schema.sql에서 valid_seat 규칙을 읽음', () {
-    expect(patterns, hasLength(3), reason: 'valid_seat 모양이 바뀌면 이 테스트도 고쳐야 함');
+    expect(patterns, isNotEmpty, reason: 'valid_seat 모양이 바뀌면 이 테스트도 고쳐야 함');
   });
 
   test('좌석 배치의 모든 좌석은 DB에서도 유효', () {

@@ -17,3 +17,4 @@ flutter:
   # 기내식 사진 (승객 웹 passenger-web/img/와 같은 파일) — 앱에서는 package: 'cabin_core'로 읽음
   assets:
     - assets/meals/
+    - assets/brand/   # 'CABIN CARE' 옆 토끼 승무원 얼굴 (brand.dart)

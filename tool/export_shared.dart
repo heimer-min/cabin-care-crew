@@ -24,9 +24,10 @@ Map<String, String> sharedFiles() {
           'lastRow': s.lastRow,
           'skipRows': s.skipRows.toList()..sort(),
           'blocks': s.blocks,
+          if (s.missing.isNotEmpty) 'missing': {for (final e in s.missing.entries) '${e.key}': (e.value.toList()..sort())},
         },
     ],
-    'totalSeats': demoCabin.fold<int>(0, (n, s) => n + s.rows.length * s.seatsPerRow),
+    'totalSeats': demoCabin.fold<int>(0, (n, s) => n + s.seats.length),
   };
   final airportList = [
     for (final code in airports.keys)

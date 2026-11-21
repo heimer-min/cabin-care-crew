@@ -11,39 +11,42 @@
           "A"
         ],
         [
-          "E",
-          "F"
+          "D",
+          "E"
         ],
         [
-          "K"
+          "J"
         ]
       ]
     },
     {
       "name": "프레스티지",
       "firstRow": 7,
-      "lastRow": 12,
-      "skipRows": [],
+      "lastRow": 15,
+      "skipRows": [
+        13
+      ],
       "blocks": [
         [
-          "A"
+          "A",
+          "B"
         ],
         [
+          "D",
           "E",
           "F"
         ],
         [
-          "K"
+          "H",
+          "J"
         ]
       ]
     },
     {
       "name": "일반석",
       "firstRow": 28,
-      "lastRow": 57,
-      "skipRows": [
-        43
-      ],
+      "lastRow": 40,
+      "skipRows": [],
       "blocks": [
         [
           "A",
@@ -56,12 +59,50 @@
           "F"
         ],
         [
+          "G",
           "H",
-          "J",
-          "K"
+          "J"
         ]
       ]
+    },
+    {
+      "name": "일반석",
+      "firstRow": 41,
+      "lastRow": 53,
+      "skipRows": [],
+      "blocks": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "D",
+          "E",
+          "F"
+        ],
+        [
+          "G",
+          "H",
+          "J"
+        ]
+      ],
+      "missing": {
+        "41": [
+          "D",
+          "E",
+          "F"
+        ],
+        "52": [
+          "C",
+          "G"
+        ],
+        "53": [
+          "C",
+          "G"
+        ]
+      }
     }
   ],
-  "totalSeats": 293
+  "totalSeats": 291
 }
