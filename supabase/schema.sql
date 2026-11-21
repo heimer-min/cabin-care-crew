@@ -56,12 +56,16 @@ create unique index if not exists flights_one_active_per_tail
 
 -- 2-1) 예약(티켓) -----------------------------------------------------------
 -- 좌석 번호 검사 — 시연용 좌석 배치(packages/cabin_core/lib/models/cabin_layout.dart의 demoCabin)와 같아야 함
---    (시연 브랜치 B777-300ER) 일등석 1–2열·프레스티지 7–12열 A·E·F·K / 일반석 28–57열(43열 없음) A–F·H·J·K
+--    (시연 브랜치 B777-300ER, 실제 배치도) 일등석 1–2열 A·D·E·J / 프레스티지 7–15열(13열 없음) A·B·D·E·F·H·J
+--    일반석 28–53열 A–H·J (41열은 가운데 D·E·F 없음, 52·53열은 C·G 없음)
 create or replace function public.valid_seat(s text)
 returns boolean language sql immutable as $$
   select coalesce(
-    s ~ '^([12]|[7-9]|1[0-2])[AEFK]$'
-    or (s ~ '^(2[89]|[34][0-9]|5[0-7])[A-FHJK]$' and s !~ '^43'), false)
+    s ~ '^[12][ADEJ]$'
+    or s ~ '^([789]|1[01245])[ABDEFHJ]$'
+    or s ~ '^(2[89]|3[0-9]|40|4[2-9]|5[01])[A-HJ]$'
+    or s ~ '^41[ABCGHJ]$'
+    or s ~ '^5[23][ABDEFHJ]$', false)
 $$;
 
 create table if not exists public.bookings (
@@ -1687,10 +1691,10 @@ grant execute on function public.admin_delete_member(uuid) to authenticated;
 -- v4.9 좌석 등급·비즈니스 가격·매출·요청 처리자·직원 상세 (migrations/20261122_business_staff.sql 과 같은 내용)
 -- ===================================================================
 
--- 1) 좌석 등급: (시연 브랜치) 1~12열 비즈니스(일등석·프레스티지), 나머지 일반석 (packages/cabin_core cabin_layout.dart 와 같음) ---------
+-- 1) 좌석 등급: (시연 브랜치) 1~15열 비즈니스(일등석·프레스티지), 나머지 일반석 (packages/cabin_core cabin_layout.dart 와 같음) ---------
 create or replace function public.seat_cabin(s text)
 returns text language sql immutable as $$
-  select case when s ~ '^([1-9]|1[0-2])[A-Z]$' then 'business' else 'economy' end
+  select case when s ~ '^([1-9]|1[0-5])[A-Z]$' then 'business' else 'economy' end
 $$;
 grant execute on function public.seat_cabin(text) to anon, authenticated;
 

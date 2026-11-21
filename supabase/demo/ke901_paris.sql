@@ -168,7 +168,7 @@ create trigger demo_seats_touch before update on public.demo_seats
 
 insert into public.demo_seats (seat, passenger_name, pnr, duty_code) values
   ('1A',  '이서준',       'KF7Q2M', 'PURSER'),
-  ('8K',  'Emma MARTIN',  'KP4X8D', 'AP'),
+  ('8J',  'Emma MARTIN',  'KP4X8D', 'AP'),
   ('30C', '박지아',       'KY3N6R', 'YAL'),
   ('35H', '최도윤',       'KY8W1T', 'YAR'),
   ('46B', 'Lucas BERNARD', 'KY5H9C', 'YBL'),
@@ -189,11 +189,11 @@ drop table if exists pg_temp.demo_crew;
 create temp table demo_crew (crew_id text, purser boolean, zf int, zt int, duty text, seats text);
 insert into demo_crew values
   ('crew01', true,  1,  2,  'PURSER', null),
-  ('crew02', false, 7,  12, 'AP',     null),
-  ('crew03', false, 28, 42, 'YAL',    'ABCD'),
-  ('crew04', false, 28, 42, 'YAR',    'EFHJK'),
-  ('crew05', false, 44, 57, 'YBL',    'ABCD'),
-  ('crew06', false, 44, 57, 'YBR',    'EFHJK');
+  ('crew02', false, 7,  15, 'AP',     null),
+  ('crew03', false, 28, 40, 'YAL',    'ABCD'),
+  ('crew04', false, 28, 40, 'YAR',    'EFGHJ'),
+  ('crew05', false, 41, 53, 'YBL',    'ABCD'),
+  ('crew06', false, 41, 53, 'YBR',    'EFGHJ');
 -- 구역을 먼저 비워서 고치는 도중 겹침 검사에 걸리지 않게
 update public.crew_assignments set zone_from = null, zone_to = null, zone_seats = null, is_purser = false
  where flight_uid = 'KE901-20261127';
