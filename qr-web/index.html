@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script>/* 좌석 없이 사이트 주소만 열면 화면을 그리기 전에 시연 QR 6개 페이지로 */ (function(){var q=new URLSearchParams(location.search);if(!q.get('tail')||!q.get('seat'))location.replace('demo.html');})();</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light only">
 <meta name="theme-color" content="#99CCFF">
@@ -475,7 +476,7 @@ let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadFlight(); });
 (async () => {
   applyLang();
-  if (!TAIL || !SEAT) { document.getElementById('first').innerHTML = `<div class="msg">${esc(T().noFlight)}</div>`; return; }
+  if (!TAIL || !SEAT) { location.replace('demo.html'); return; } // 좌석 없이 주소만 열면 시연 QR 6개 페이지로 (UI_SPEC 7.6)
   await loadOnce();
   await loadFlight();
   watch();
