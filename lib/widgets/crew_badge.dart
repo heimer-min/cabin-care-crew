@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:cabin_core/cabin_core.dart';
 
 import '../services/crew_auth.dart';
+import 'default_photo.dart';
 
 /// 승무원 사원증 (v4.10, UI_SPEC 4.2-1)
 /// 실제 사원증 비율(세로 54:85.6)의 매끈한 진주빛 카드. 손가락으로 끌면 끈 방향의 반대쪽이 들리듯 기울고,
@@ -291,17 +292,14 @@ class _Face extends StatelessWidget {
                           width: math.max(w - 36, 236),
                           child: Row(
                             children: [
-                              const Text.rich(
+                              Text.rich(
                                 TextSpan(
                                   children: [
-                                    TextSpan(text: 'CABIN CARE '),
-                                    TextSpan(
-                                      text: '✦',
-                                      style: TextStyle(color: AppPalette.accent),
-                                    ),
+                                    const TextSpan(text: 'CABIN CARE '),
+                                    BrandFace.span(size: 18), // 토끼 승무원 얼굴 (예전 ✦, UI_SPEC 7.8)
                                   ],
                                 ),
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: AppPalette.onHero,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w900,
@@ -572,12 +570,8 @@ class _Face extends StatelessWidget {
   }
 }
 
-Widget _initial(CrewProfile p, double photo) => Center(
-      child: Text(
-        p.displayName.isEmpty ? '?' : p.displayName.characters.first,
-        style: TextStyle(color: AppPalette.onHero, fontSize: photo * 0.42, fontWeight: FontWeight.w900),
-      ),
-    );
+// 사진이 없으면 기본 프로필 실루엣 (예전에는 이름 첫 글자)
+Widget _initial(CrewProfile p, double photo) => const DefaultPhoto();
 
 /// 흰 광택: 들린 쪽 둥근 반사광 + 기울기를 따라 미끄러지는 가는 사선 띠
 class _Gloss extends StatelessWidget {

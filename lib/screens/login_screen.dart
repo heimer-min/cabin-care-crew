@@ -61,15 +61,15 @@ class _CrewLoginScreenState extends State<CrewLoginScreen> {
             borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
           ),
           padding: EdgeInsets.fromLTRB(20, top + 16, 20, 26),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text.rich(TextSpan(children: [
-              TextSpan(text: 'CABIN CARE '),
-              TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
-              TextSpan(text: '  CREW', style: TextStyle(color: AppPalette.onHeroSub, fontSize: 11)),
-            ]), style: TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13)),
-            SizedBox(height: 16),
-            Text('승무원 로그인', style: TextStyle(color: AppPalette.onHero, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-            SizedBox(height: 6),
+              const TextSpan(text: 'CABIN CARE '),
+              BrandFace.span(size: 19), // 토끼 승무원 얼굴 (예전 ✦, UI_SPEC 7.8)
+              const TextSpan(text: ' CREW', style: TextStyle(color: AppPalette.onHeroSub, fontSize: 11)),
+            ]), style: const TextStyle(color: AppPalette.onHero, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13)),
+            const SizedBox(height: 16),
+            const Text('승무원 로그인', style: TextStyle(color: AppPalette.onHero, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+            const SizedBox(height: 6),
             Text('개인 계정으로 로그인해 주세요.\n계정은 관리자에게 받으세요.', style: TextStyle(color: AppPalette.onHeroSub, fontSize: 13, height: 1.6)),
           ]),
         ),

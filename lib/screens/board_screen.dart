@@ -168,11 +168,11 @@ class _BoardScreenState extends State<BoardScreen> {
           padding: const EdgeInsets.fromLTRB(20, 8, 12, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Text.rich(TextSpan(children: [
-                TextSpan(text: 'CABIN CARE ', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2)),
-                TextSpan(text: '✦', style: TextStyle(color: AppPalette.accent)),
-                TextSpan(text: '  CREW', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 2)),
-              ]), style: TextStyle(color: AppPalette.onHero, fontSize: 12)),
+              Text.rich(TextSpan(children: [
+                const TextSpan(text: 'CABIN CARE ', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2)),
+                BrandFace.span(size: 18), // 토끼 승무원 얼굴 (예전 ✦, UI_SPEC 7.8)
+                const TextSpan(text: ' CREW', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 2)),
+              ]), style: const TextStyle(color: AppPalette.onHero, fontSize: 12)),
               const Spacer(),
               IconButton(
                 tooltip: '설정',

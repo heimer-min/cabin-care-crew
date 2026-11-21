@@ -4,6 +4,7 @@ import 'package:cabin_core/cabin_core.dart';
 import '../services/assignment.dart';
 import '../services/request_repository.dart' show RosterMember;
 import '../state/request_store.dart';
+import '../widgets/default_photo.dart';
 
 /// 내 비행 일정 (v4.10, UI_SPEC 4.2-1) — 사원증의 [내 비행 일정]
 /// 운영 페이지가 배치한 내 편(어제~7일 뒤)과, 편마다 함께 비행하는 팀원(편성 명단)을 보여 준다.
@@ -174,10 +175,9 @@ class _FlightCard extends StatelessWidget {
                         future: store.photoUrl(m.photoPath),
                         builder: (context, snap) => CircleAvatar(
                           radius: 15,
-                          backgroundColor: m.isPurser ? const Color(0xFFF6EEDC) : const Color(0xFFE3EFFA),
+                          backgroundColor: DefaultPhoto.bottom,
                           foregroundImage: snap.data == null ? null : NetworkImage(snap.data!),
-                          child: Text(m.name.isEmpty ? '?' : m.name.characters.first,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: m.isPurser ? const Color(0xFF8A6116) : AppColors.navy)),
+                          child: const ClipOval(child: DefaultPhoto()), // 사진이 없으면 기본 프로필 실루엣
                         ),
                       ),
                       const SizedBox(width: 10),

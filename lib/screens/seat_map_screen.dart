@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cabin_core/cabin_core.dart';
 import '../services/request_repository.dart';
 import '../state/request_store.dart';
+import '../widgets/plane_map.dart';
 
 /// 구역별 색 (배치 현황 전용)
 const _zoneColors = [
@@ -13,7 +14,7 @@ const _zoneColors = [
   Color(0xFFEB5757), // 빨강
   Color(0xFF00A3A3), // 청록
 ];
-const _noZone = Color(0xFFB8C2CC);
+const _noZone = PlaneMap.noZone;
 
 /// 배치 현황: 좌석 배치도 위에 승무원별 담당 구역을 색으로 보여주고, 구역별 서비스 대응 횟수를 센다.
 class SeatMapScreen extends StatelessWidget {
@@ -49,8 +50,8 @@ class SeatMapScreen extends StatelessWidget {
           return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
             Text(
                 roster
-                    ? '이 편에 배치한 승무원의 듀티와 담당 구역입니다(★ 사무장). 앱을 켜 둔 승무원은 ● 접속 중으로 표시됩니다. 서비스 대응 횟수는 이 편의 요청을 담당 좌석(열·좌석 문자)으로 나눠 센 값입니다.'
-                    : '지금 앱을 켜 둔 승무원의 담당 구역입니다. 서비스 대응 횟수는 이 편의 요청을 좌석 열로 나눠 센 값입니다.',
+                    ? '이 편에 배치한 승무원의 듀티와 담당 구역입니다(★ 사무장). 앱을 켜 둔 승무원은 ● 접속 중으로 표시됩니다.'
+                    : '지금 앱을 켜 둔 승무원의 담당 구역입니다.',
                 style: const TextStyle(fontSize: 12, color: Colors.black54)),
             const SizedBox(height: 12),
             for (final z in zones)
@@ -72,10 +73,9 @@ class SeatMapScreen extends StatelessWidget {
               ),
             const SizedBox(height: 8),
             const _Legend(),
-            for (final section in demoCabin) ...[
-              const SizedBox(height: 20),
-              _SectionMap(section: section, colorOf: colorOf, active: active),
-            ],
+            const SizedBox(height: 16),
+            // 실제 배치도처럼 비행기 한 대 (UI_SPEC 7.3)
+            PlaneMap(colorOf: colorOf, active: active),
           ]);
         },
       ),
@@ -193,108 +193,3 @@ class _Legend extends StatelessWidget {
   }
 }
 
-/// 한 객실(비즈니스·일반석)의 좌석 배치도
-class _SectionMap extends StatelessWidget {
-  const _SectionMap({required this.section, required this.colorOf, required this.active});
-
-  final CabinSection section;
-  final Color? Function(String seat) colorOf;
-  final Map<String, RequestStatus> active;
-
-  static const _label = 24.0; // 양쪽 열 번호 칸
-  static const _gap = 3.0; // 좌석 사이
-  static const _aisle = 14.0; // 통로
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-      child: Column(children: [
-        Text('${section.name} · ${section.firstRow}–${section.lastRow}열${section.skipRows.isEmpty ? '' : ' (${section.skipRows.join('·')}열 없음)'}',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.navy)),
-        const SizedBox(height: 8),
-        LayoutBuilder(builder: (context, c) {
-          final n = section.seatsPerRow;
-          final blocks = section.blocks.length;
-          final free = c.maxWidth - 2 * _label - (blocks - 1) * _aisle - (n - blocks) * _gap;
-          final seat = (free / n).clamp(16.0, section.seatsPerRow <= 6 ? 40.0 : 30.0);
-          return Column(children: [
-            _row(seat, null, (letter) => Text(letter,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black45))),
-            for (final r in section.rows) ...[
-              SizedBox(height: seat <= 24 ? 3 : 5),
-              _row(seat, r, (letter) => _Seat(size: seat, letter: letter, color: colorOf('$r$letter'), status: active['$r$letter'])),
-            ],
-          ]);
-        }),
-      ]),
-    );
-  }
-
-  Widget _row(double seat, int? row, Widget Function(String letter) cell) {
-    Widget label() => SizedBox(
-          width: _label,
-          child: Text(row?.toString() ?? '',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black54)),
-        );
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      label(),
-      for (var b = 0; b < section.blocks.length; b++) ...[
-        if (b > 0) const SizedBox(width: _aisle),
-        for (var i = 0; i < section.blocks[b].length; i++) ...[
-          if (i > 0) const SizedBox(width: _gap),
-          SizedBox(width: seat, child: cell(section.blocks[b][i])),
-        ],
-      ],
-      label(),
-    ]);
-  }
-}
-
-class _Seat extends StatelessWidget {
-  const _Seat({required this.size, required this.letter, required this.color, required this.status});
-
-  final double size;
-  final String letter;
-  final Color? color;
-  final RequestStatus? status;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = color ?? _noZone;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(clipBehavior: Clip.none, children: [
-        // 등받이가 위쪽인 좌석 모양: 위 모서리를 더 둥글게
-        Container(
-          decoration: BoxDecoration(
-            color: c.withValues(alpha: color == null ? 0.18 : 0.28),
-            border: Border.all(color: c.withValues(alpha: 0.9), width: 1.2),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(size * 0.35), bottom: Radius.circular(size * 0.15)),
-          ),
-          alignment: Alignment.center,
-          child: Text(letter,
-              style: TextStyle(fontSize: size * 0.36, fontWeight: FontWeight.w700, color: Colors.black.withValues(alpha: 0.55))),
-        ),
-        if (status != null)
-          Positioned(
-            right: -2,
-            top: -2,
-            child: Container(
-              width: size * 0.38,
-              height: size * 0.38,
-              decoration: BoxDecoration(
-                color: status!.color,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.5),
-              ),
-            ),
-          ),
-      ]),
-    );
-  }
-}
