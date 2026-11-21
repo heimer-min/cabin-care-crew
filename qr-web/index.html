@@ -24,7 +24,8 @@
     --hdrAccent:#C49A00;  /* ✦ */
     --pillBg:rgba(255,255,255,.6); --pillLine:rgba(255,255,255,.7); /* 닫힌 언어 알약 */
     --pillText:#0B2540; --pillSub:#30506F;
-    --islandBg:rgba(19,46,76,.96); /* 펼친 언어 메뉴 (남색 유리) */
+    --islandBg:rgba(255,255,242,.97); --islandLine:#CFE3F7; /* 펼친 언어 메뉴 (크림빛 유리)·테두리 */
+    --islandText:#0B2540; --islandSub:#5D6E7E; --islandCur:#FFFFCC; --islandCheck:#C49A00; /* 메뉴 글자·영어 이름·고른 언어 바탕·✓ */
   }
   /* ---------- 상단 배너 ---------- */
   .hdr{position:relative;z-index:20;box-shadow:0 1px 0 rgba(255,255,255,.25);height:calc(58px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;background:var(--hdr);border-radius:0 0 22px 22px;color:var(--hdrText);font-weight:800;letter-spacing:2px;font-size:13px}
@@ -35,14 +36,14 @@
   .langWrap{position:relative;width:var(--pw,118px);height:40px}
   .island{letter-spacing:0;position:absolute;right:0;top:0;width:var(--pw,118px);height:40px;border-radius:20px;background:var(--pillBg);border:1px solid var(--pillLine);color:var(--pillText);overflow:hidden;
     transition:width .42s cubic-bezier(.2,1.25,.4,1),height .42s cubic-bezier(.2,1.25,.4,1),border-radius .42s,background-color .3s,box-shadow .3s;z-index:30}
-  .island.open{width:236px;height:var(--ih,420px);border-radius:26px;background:var(--islandBg);border-color:rgba(255,255,255,.36);color:#fff;box-shadow:0 12px 26px rgba(10,27,48,.32)}
+  .island.open{width:236px;height:var(--ih,420px);border-radius:26px;background:var(--islandBg);border-color:var(--islandLine);color:var(--islandText);box-shadow:0 12px 26px rgba(10,27,48,.32)}
   .ihead{height:38px;display:flex;align-items:center;gap:6px;padding:0 10px 0 9px;cursor:pointer;letter-spacing:0;white-space:nowrap}
-  .ihead .g{font-size:16px} .ihead em{display:block;font-style:normal;font-size:8.5px;letter-spacing:1.2px;color:var(--pillSub);font-weight:800} .island.open .ihead em{color:#c9d8e6} .ihead b{display:block;font-size:12.5px}
-  .ihead .car{margin-left:4px;font-size:11px;color:var(--pillSub);transition:transform .3s} .island.open .car{transform:rotate(180deg);color:rgba(255,255,255,.75)}
+  .ihead .g{font-size:16px} .ihead em{display:block;font-style:normal;font-size:8.5px;letter-spacing:1.2px;color:var(--pillSub);font-weight:800} .ihead b{display:block;font-size:12.5px}
+  .ihead .car{margin-left:4px;font-size:11px;color:var(--pillSub);transition:transform .3s} .island.open .car{transform:rotate(180deg)}
   .ilist{opacity:0;transition:opacity .2s;padding:4px 7px 8px} .island.open .ilist{opacity:1;transition:opacity .25s .15s}
   .opt{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 10px;border-radius:14px;cursor:pointer;letter-spacing:0}
-  .opt b{display:block;font-size:14px} .opt small{display:block;font-size:11px;color:#c9d8e6;font-weight:600}
-  .opt.cur{background:rgba(255,255,255,.12)} .opt .ck{color:#c9aa73;font-size:15px}
+  .opt b{display:block;font-size:14px} .opt small{display:block;font-size:11px;color:var(--islandSub);font-weight:600}
+  .opt.cur{background:var(--islandCur)} .opt .ck{color:var(--islandCheck);font-size:15px}
   .scrim{position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.18);display:none} .scrim.on{display:block}
   /* ---------- 첫 화면: 티켓 + 아래 안내 ---------- */
   .first{position:relative}
@@ -137,6 +138,11 @@ const SKY_SCREEN = 'none';                                  // 티켓 바깥 화
 // 티켓 안 (등급별, 2026-11-21 사용자 결정): 일등석 유성우 · 프레스티지 구름 위 밤하늘 · 일반석 없음
 const SKY_TICKET = { first: 'meteor', prestige: 'clouds', economy: 'none' };
 const SKY_TICKET_AMT = { first: 0.85, prestige: 0.7, economy: 0 };
+// 일등석 유성우의 유성 설정 — 디자인 스튜디오 '유성' 칸에서 정한 값 (sky.js METEOR_PRESETS 참고)
+//   style 기본값 세트 'classic' | 'slow' | 'dream', rate 빈도 배수(1 = 평균 2.1초마다), 나머지는 세트 값을 덮어씀
+const METEOR = { style: 'dream', rate: 1.4, speed: 0.25, life: 2.3, len: 1.7, width: 1, glow: 9, head: 0.3, curve: 0, dust: 1.35, color: 'aqua' }; // 2026-11-21 사용자 결정: 천천히 흐르는 물빛 유성 + 반짝이 가루 많이
+// 미리보기: 주소에 &meteor=2 (빈도) / &mstyle=dream (모양)
+{ const q = new URLSearchParams(location.search); if (q.get('meteor')) METEOR.rate = Number(q.get('meteor')); if (q.get('mstyle')) METEOR.style = q.get('mstyle'); }
 
 // ===== 탑승권 칸 문구 (7개 언어). 나머지(상태·항목·날짜)는 i18n.js =====
 const TX = {
@@ -353,7 +359,7 @@ ${skyLayer(SKY_TICKET[TIER], `opacity:${SKY_TICKET_AMT[TIER]}`, 'skyT')}
   const mask = `radial-gradient(circle ${r}px at 0 ${ny}px,transparent ${r - 0.5}px,#000 ${r}px) left/51% 100% no-repeat,radial-gradient(circle ${r}px at 100% ${ny}px,transparent ${r - 0.5}px,#000 ${r}px) right/51% 100% no-repeat`;
   card.style.webkitMask = mask; card.style.mask = mask;
   skies.forEach(k => k.stop());
-  skies = [...first.querySelectorAll('canvas.skyT, canvas.skyS')].map(c => CabinSky(c, c.dataset.kind, { amount: 1 }));
+  skies = [...first.querySelectorAll('canvas.skyT, canvas.skyS')].map(c => CabinSky(c, c.dataset.kind, { amount: 1, meteor: METEOR }));
   bindTilt();
   tilt(0, 0);
   const btn = document.getElementById('reqBtn');

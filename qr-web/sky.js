@@ -1,7 +1,7 @@
 // CABIN CARE · 움직이는 밤하늘 (시연 브랜치, UI_SPEC 7.5-2)
 // 동영상·GIF 파일 없이 캔버스에 코드로 그린다 → 용량 0, 저작권 걱정 없음, 카드 기울기에 맞춰 깊이감 있게 움직임.
 // 디자인 스튜디오(docs/design/ticket_studio.html)와 QR 티켓 화면(qr-web/index.html)이 이 파일 하나를 같이 쓴다.
-//   const sky = CabinSky(canvas, 'meteor' | 'clouds' | 'day', { amount: 1 });  sky.setTilt(x, y);  sky.stop();
+//   const sky = CabinSky(canvas, 'meteor' | 'clouds' | 'day', { amount: 1, meteor: { style: 'dream', rate: 2, ... } });  sky.setTilt(x, y);  sky.stop();
 //   meteor = 유성우 밤하늘, clouds = 구름 위 밤하늘(창밖), day = 맑고 푸른 낮 하늘 속 구름 사이를 나는 풍경
 (function () {
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -9,9 +9,25 @@
   // 같은 결과가 나오는 난수 (그릴 때마다 별 위치가 바뀌지 않게)
   function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
+  // 유성 모양 기본값 세트 (classic = 빠르고 가는 선, slow = 천천히 길게, dream = 천천히 + 빛 번짐·금빛 꼬리·반짝이 가루)
+  const METEOR_PRESETS = {
+    classic: { speed: 1, life: 1, len: 1, width: 1.6, glow: 8, head: 0, curve: 0, dust: 0, color: 'white' },
+    slow: { speed: 0.42, life: 2.3, len: 1.5, width: 1.8, glow: 10, head: 0, curve: 0, dust: 0, color: 'white' },
+    dream: { speed: 0.38, life: 2.6, len: 1.7, width: 2, glow: 16, head: 1, curve: 0.18, dust: 0.6, color: 'gold' },
+  };
+
   function CabinSky(canvas, kind, opt = {}) {
     const ctx = canvas.getContext('2d');
     const amount = opt.amount ?? 1;
+    // 유성 설정 — style(기본값 세트)을 고른 뒤 아래 값들을 하나씩 덮어쓸 수 있음 (디자인 스튜디오 '유성' 칸과 같은 이름)
+    //   rate 빈도 배수(1 = 평균 2.1초마다) / speed 속도 배수 / life 머무는 시간 배수 / len 꼬리 길이 배수 / width 굵기(px)
+    //   glow 꼬리 빛 번짐(px) / head 머리 빛(0~1) / curve 휘어짐 / dust 반짝이 가루(0~1) / color 'white' | 'gold' | 'rose' | 'aqua'
+    const mo = opt.meteor || {};
+    const MS = { ...(METEOR_PRESETS[mo.style || opt.meteorStyle] || METEOR_PRESETS.classic), ...Object.fromEntries(Object.entries(mo).filter(([, v]) => v !== undefined && v !== null && v !== '')) };
+    const meteorRate = mo.rate ?? opt.meteorRate ?? 1;
+    const MC = { white: ['255,255,255', '200,220,255', '160,190,255', '190,215,255'], gold: ['255,252,240', '255,226,160', '200,170,255', '255,220,150'],
+      rose: ['255,245,248', '255,190,215', '200,160,255', '255,190,220'], aqua: ['240,255,252', '150,240,230', '140,180,255', '160,240,235'] }[MS.color] || null;
+    let dust = []; // 유성이 지나간 자리에 남는 반짝이 가루
     let W = 0, H = 0, dpr = 1, raf = 0, last = performance.now(), tx = 0, ty = 0, alive = true;
     let stars = [], meteors = [], nextMeteor = 0, clouds = [];
 
@@ -55,8 +71,8 @@
       const rand = Math.random;
       const ang = (200 + rand() * 25) * Math.PI / 180; // 오른쪽 위 → 왼쪽 아래
       const speed = (520 + rand() * 420) * Math.min(1.4, Math.max(0.6, W / 320));
-      meteors.push({ x: W * (0.35 + rand() * 0.75), y: -10 + rand() * H * 0.35, vx: Math.cos(ang) * speed, vy: -Math.sin(ang) * speed, len: 70 + rand() * 110, life: 0, max: 0.9 + rand() * 0.6 });
-      nextMeteor = now + (900 + rand() * 2400) / Math.max(0.3, amount);
+      meteors.push({ x: W * (0.35 + rand() * 0.75), y: -10 + rand() * H * 0.35, vx: Math.cos(ang) * speed * MS.speed, vy: -Math.sin(ang) * speed * MS.speed, len: (70 + rand() * 110) * MS.len, life: 0, max: (0.9 + rand() * 0.6) * MS.life, bend: (rand() - 0.5) * MS.curve, dustT: 0 });
+      nextMeteor = now + (900 + rand() * 2400) / Math.max(0.3, amount) / Math.max(0.2, meteorRate);
     }
 
     function drawSky() {
@@ -82,15 +98,45 @@
       meteors = meteors.filter(m => m.life < m.max);
       ctx.lineCap = 'round';
       for (const m of meteors) {
-        m.life += dt; m.x += m.vx * dt; m.y += m.vy * dt;
-        const k = Math.sin(Math.PI * Math.min(1, m.life / m.max)); // 나타났다 사라짐
+        m.life += dt;
+        // 느린 모양은 처음엔 조금 빠르다가 끝으로 갈수록 느려지며 스르르 사라짐
+        const slowDown = MS.speed < 1 ? 1.25 - 0.6 * (m.life / m.max) : 1;
+        if (m.bend) { const a = m.bend * dt, c = Math.cos(a), sn = Math.sin(a); const vx = m.vx * c - m.vy * sn; m.vy = m.vx * sn + m.vy * c; m.vx = vx; }
+        m.x += m.vx * dt * slowDown; m.y += m.vy * dt * slowDown;
+        const p = Math.min(1, m.life / m.max);
+        // 나타났다 사라짐 — 느린 모양은 천천히 밝아지고 더 천천히 흐려짐
+        const k = MS.speed < 1 ? Math.min(1, p / 0.18) * Math.pow(1 - p, 0.8) * 1.15 : Math.sin(Math.PI * p);
         const sp = Math.hypot(m.vx, m.vy), ux = m.vx / sp, uy = m.vy / sp;
         const hx = m.x + tx * 4, hy = m.y + ty * 3, tx2 = hx - ux * m.len, ty2 = hy - uy * m.len;
         const g = ctx.createLinearGradient(hx, hy, tx2, ty2);
-        g.addColorStop(0, `rgba(255,255,255,${0.95 * k})`); g.addColorStop(0.25, `rgba(200,220,255,${0.45 * k})`); g.addColorStop(1, 'rgba(160,190,255,0)');
-        ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.shadowColor = `rgba(190,215,255,${0.8 * k})`; ctx.shadowBlur = 8;
+        const c = MC || ['255,255,255', '200,220,255', '160,190,255', '190,215,255'];
+        g.addColorStop(0, `rgba(${c[0]},${0.95 * k})`); g.addColorStop(0.22, `rgba(${c[1]},${0.5 * k})`); g.addColorStop(0.6, `rgba(${c[2]},${0.18 * k})`); g.addColorStop(1, `rgba(${c[2]},0)`);
+        ctx.strokeStyle = g; ctx.lineWidth = MS.width; ctx.shadowColor = `rgba(${c[3]},${0.8 * k})`; ctx.shadowBlur = MS.glow;
         ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx2, ty2); ctx.stroke();
         ctx.shadowBlur = 0;
+        if (MS.head > 0) {
+          // 머리의 은은한 빛 번짐
+          const r = (9 + 5 * k) * (0.6 + 0.6 * MS.head);
+          const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, r);
+          hg.addColorStop(0, `rgba(${c[0]},${0.9 * k * MS.head})`); hg.addColorStop(0.35, `rgba(${c[3]},${0.35 * k * MS.head})`); hg.addColorStop(1, `rgba(${c[3]},0)`);
+          ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, r, 0, 6.283); ctx.fill();
+        }
+        if (MS.dust > 0) {
+          m.dustT += dt;
+          const every = 0.027 / MS.dust;
+          while (m.dustT > every) { m.dustT -= every; dust.push({ x: m.x - ux * Math.random() * 14, y: m.y - uy * Math.random() * 14, life: 0, max: 0.8 + Math.random() * 1.2, r: 0.5 + Math.random() * 1.1, vx: (Math.random() - 0.5) * 8, vy: 6 + Math.random() * 10, a: k, c: c[1] }); }
+        }
+      }
+      if (dust.length) {
+        dust = dust.filter(d => d.life < d.max);
+        for (const d of dust) {
+          d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt;
+          const q = 1 - d.life / d.max, tw = 0.6 + 0.4 * Math.sin(d.life * 18 + d.x);
+          ctx.globalAlpha = Math.max(0, q * tw * d.a);
+          ctx.fillStyle = `rgb(${d.c})`;
+          ctx.beginPath(); ctx.arc(d.x + tx * 4, d.y + ty * 3, d.r, 0, 6.283); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
     }
 
@@ -174,5 +220,6 @@
       stop() { alive = false; cancelAnimationFrame(raf); ro && ro.disconnect(); },
     };
   }
+  CabinSky.METEOR_PRESETS = METEOR_PRESETS;
   window.CabinSky = CabinSky;
 })();
