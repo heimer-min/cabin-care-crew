@@ -155,7 +155,16 @@ d2 = general.server_data("에펠탑 근처 맛집 추천해 줘", {"destination"
 d3 = general.server_data("도쿄 라멘 맛집", {"destination": "CDG", "origin": "ICN"}, lambda e: None, [], _s, "ko")
 general.search_places_kakao, general.search_places_google = _k, _g
 check("한국 장소는 카카오, 해외(도착지·말한 도시)는 Google", [c[0] for c in calls] == ["kakao", "google", "google"]
-      and calls[1][1].endswith("Paris") and "Paris" not in calls[2][1], calls)
+      and calls[1][1] == "에펠탑 근처 맛집" and "Paris" not in calls[2][1], calls)
+_c = []
+general.search_places_kakao = lambda q: _c.append("kakao") or {"places": []}
+general.search_places_google = lambda q, lang="ko": _c.append(("google", q)) or {"places": []}
+for m in ["목포 맛집 추천해 줘", "강남역 근처 카페", "성수동 브런치 맛집", "루브르 박물관 근처 카페", "맛집 추천해 줘"]:
+    general.server_data(m, {"destination": "CDG", "origin": "ICN"}, lambda e: None, [], [], "ko")
+general.search_places_kakao, general.search_places_google = _k, _g
+check("한국식 지명(목포·○○역·○○동)은 카카오, 해외 명소는 Google, 지명 없으면 도착지(파리)", _c == ["kakao", "kakao", "kakao", ("google", "루브르 박물관 근처 카페"), ("google", "맛집 Paris")], _c)
+check("해외 장소 종류는 한국어로(이름은 원래대로)", general.type_label({"type_code": "french_restaurant", "type": "French restaurant"}, "ko") == "프랑스 음식점"
+      and general.type_label({"type_code": "french_restaurant", "type": "French restaurant"}, "en") == "French restaurant")
 check("장소 자료는 '이 목록만 추천' + 지도 링크가 출처로", "recommend ONLY these" in d2 and [x["title"] for x in _s] == ["포엠", "Francette", "Francette"], _s)
 check("지시문: 목록에 없는 가게 이름·주소 금지", "Never name a specific restaurant" in general.general_prompt(None, "Korean"))
 check("장소 낱말 (bar of soap·커피 주세요는 아님)", general.PLACE_WORDS.search("파리 관광지 추천") and general.PLACE_WORDS.search("a wine bar in Paris")

@@ -1,7 +1,7 @@
 """젯슨 AI 서버의 공개 주소를 Supabase app_config.ai_url 에 등록 (Mac 프로젝트 폴더에서):
     python3 ai-server/publish_url.py               # 내 도메인 고정 주소 https://ai.dejavahi.com 등록 (기본, v4.14 — Cloudflare 터널 cabin-cf)
-    python3 ai-server/publish_url.py --funnel      # 예비 1: Tailscale Funnel 고정 주소 (v4.12~v4.13 기본, 도쿄 중계라 요청마다 4~10초 더 걸림)
-    python3 ai-server/publish_url.py --cloudflare  # 예비 2: Cloudflare 임시 터널 주소 (다시 켜질 때마다 바뀜)
+    python3 ai-server/publish_url.py --funnel      # 예전: Tailscale Funnel 주소 — v4.14에서 꺼 둠(도쿄 중계라 느림). 다시 쓰려면 JETSON_SETUP의 funnel --bg부터
+    python3 ai-server/publish_url.py --cloudflare  # 예전: Cloudflare 임시 터널 — v4.14에서 cabin-tunnel 지움. 다시 쓰려면 start_tunnel.sh부터
     python3 ai-server/publish_url.py --off         # AI 끄기(빈 값)
 이 스크립트는 포트폴리오 DB(고객 앱용 서버)만 등록한다. 시연 DB는 supabase/demo/ai_url.sql (https://ai-demo.dejavahi.com).
 

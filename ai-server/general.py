@@ -400,7 +400,17 @@ PLACE_WORDS = re.compile(
     r"|관광지|관광\s*명소|명소|가\s*볼\s*만한|가볼만한|볼거리|구경|박물관|미술관|전망대|쇼핑|시장|공원|성당"
     r"|restaurant|cafe|café|coffee\s*shop|bakery|bistro|brasserie|wine\s*bar|cocktail\s*bar|where\s+to\s+eat|places?\s+to\s+(eat|visit|see)|attraction|sightseeing|museum|things\s+to\s+do"
     r"|レストラン|カフェ|観光|餐厅|咖啡|景点|musée|sehenswürdig|restaurante|turismo", re.I)
-KOREA_WORDS = re.compile(r"한국|서울|부산|대구|광주|대전|울산|인천|제주|경기|강원|경주|전주|여수|속초|강릉|명동|강남|홍대|이태원|종로|성수|해운대|광안리|북촌|익선|을지로|잠실|여의도|공항철도", re.I)
+KOREA_WORDS = re.compile(
+    r"한국|국내|서울|부산|대구|광주|대전|울산|세종|인천|제주|서귀포|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남"
+    r"|수원|성남|고양|용인|부천|안양|파주|김포|평택|화성|춘천|원주|강릉|속초|양양|평창|청주|천안|공주|전주|군산|목포|여수|순천|광양"
+    r"|포항|경주|안동|구미|창원|김해|통영|거제|남해|진주"
+    r"|명동|강남|홍대|이태원|종로|성수|해운대|광안리|서면|남포동|북촌|익선|을지로|잠실|여의도|신촌|건대|압구정|가로수길|한남|연남|망원|인사동"
+    r"|공항철도|korea|seoul|busan|jeju", re.I)
+KOREA_PLACE = re.compile(r"[가-힣]{1,6}(역|시|군|구|동|읍|면|로|길)\b")   # 강남역·목포시·성수동 같은 한국식 지명
+ABROAD_WORDS = re.compile(
+    r"파리|프랑스|에펠|루브르|몽마르|샹젤리제|개선문|노트르담|오르세|베르사유|센강|마레|생제르맹|라데팡스|디즈니랜드\s*파리"
+    r"|도쿄|일본|오사카|교토|런던|뉴욕|미국|이탈리아|로마|스페인|바르셀로나|독일|베를린"
+    r"|paris|france|eiffel|louvre|montmartre|champs|tokyo|japan|osaka|london|new\s*york", re.I)
 CAFE_WORDS = re.compile(r"카페|커피|빵집|베이커리|디저트|cafe|café|coffee|bakery", re.I)
 SIGHT_WORDS = re.compile(r"관광|명소|가\s*볼|볼거리|구경|박물관|미술관|전망대|공원|성당|attraction|sightseeing|museum|things\s+to\s+do|places?\s+to\s+(visit|see)|観光|景点|musée|sehenswürdig|turismo", re.I)
 PLACE_FILLER = re.compile(r"추천|알려\s*줘|알려\s*주세요|알려|찾아\s*줘|찾아\s*주세요|찾아|해\s*줘|해\s*주세요|좀|어디|있어\??|있나요\??|있을까요\??|가\s*볼\s*만한|가볼만한|괜찮은|좋은|유명한|[?!.,'\"]"
@@ -461,10 +471,11 @@ def search_places_google(query, lang="ko"):
         return {"error": "place search is not configured"}
     if not _place_budget("google"):
         return {"error": "daily place-search limit reached"}
-    body = {"textQuery": query[:100], "pageSize": 5, "languageCode": lang if lang in assistant.LANG_NAME else "en"}
+    # 이름·주소는 원래대로(영어 요청 = 간판 이름 'Le Suffren', 현지 주소) — 한국어로 받으면 '수프렌'처럼 바뀌어 현지에서 찾기 어려움
+    body = {"textQuery": query[:100], "pageSize": 5, "languageCode": "en"}
     # 평점·영업 여부·가격대는 Enterprise 항목(무료 월 1,000회). 사진·리뷰 본문은 받지 않는다(요금·지어내기 방지)
     mask = ("places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,"
-            "places.currentOpeningHours.openNow,places.googleMapsUri,places.primaryTypeDisplayName")
+            "places.currentOpeningHours.openNow,places.googleMapsUri,places.primaryType,places.primaryTypeDisplayName")
 
     def fetch():
         req = urllib.request.Request("https://places.googleapis.com/v1/places:searchText", data=json.dumps(body).encode(),
@@ -477,13 +488,31 @@ def search_places_google(query, lang="ko"):
         for p_ in places[:5]:
             oh = (p_.get("currentOpeningHours") or {})
             out.append({"name": ((p_.get("displayName") or {}).get("text") or "")[:80],
-                        "type": ((p_.get("primaryTypeDisplayName") or {}).get("text") or "")[:40],
+                        "type": ((p_.get("primaryTypeDisplayName") or {}).get("text") or "")[:40], "type_code": p_.get("primaryType", ""),
                         "rating": p_.get("rating"), "reviews": p_.get("userRatingCount"),
                         "price": price.get(p_.get("priceLevel"), ""),
                         "open_now": oh.get("openNow") if "openNow" in oh else None,
                         "address": (p_.get("formattedAddress") or "")[:140], "map": p_.get("googleMapsUri", "")})
         return {"source": "Google Maps", "places": out, "note": "Google does not provide menus here; the map link shows menus, photos and reviews."}
-    return _cached("pg:" + lang + ":" + body["textQuery"], 3600, fetch)
+    return _cached("pg:" + body["textQuery"], 3600, fetch)
+
+
+# Google 장소 종류 → 한국어 (그 밖의 언어·모르는 종류는 Google 영어 이름 그대로)
+TYPE_KO = {"restaurant": "음식점", "french_restaurant": "프랑스 음식점", "italian_restaurant": "이탈리아 음식점",
+           "japanese_restaurant": "일식", "korean_restaurant": "한식", "chinese_restaurant": "중식", "ramen_restaurant": "라멘",
+           "sushi_restaurant": "스시", "seafood_restaurant": "해산물 음식점", "steak_house": "스테이크", "pizza_restaurant": "피자",
+           "vegetarian_restaurant": "채식 음식점", "vegan_restaurant": "비건 음식점", "brunch_restaurant": "브런치", "bistro": "비스트로",
+           "fine_dining_restaurant": "파인 다이닝", "fast_food_restaurant": "패스트푸드", "cafe": "카페", "coffee_shop": "카페",
+           "bakery": "빵집", "dessert_shop": "디저트", "ice_cream_shop": "아이스크림", "bar": "바", "wine_bar": "와인 바", "pub": "펍",
+           "tourist_attraction": "관광 명소", "museum": "박물관", "art_gallery": "미술관", "historical_landmark": "역사 명소",
+           "monument": "기념물", "park": "공원", "church": "성당", "observation_deck": "전망대", "shopping_mall": "쇼핑몰",
+           "market": "시장", "department_store": "백화점", "palace": "궁전", "bridge": "다리", "garden": "정원", "zoo": "동물원"}
+
+
+def type_label(x, lang):
+    if lang == "ko" and x.get("type_code") in TYPE_KO:
+        return TYPE_KO[x["type_code"]]
+    return x.get("category") or x.get("type") or ""
 
 
 PLACE_REPLY = {  # (머리말, 꼬리말) — {src}: Google Maps / Kakao Map
@@ -522,8 +551,9 @@ def place_reply(r, lang):
             bits.append(opn)
         elif x.get("open_now") is False:
             bits.append(cls)
-        if x.get("category") or x.get("type"):
-            bits.append(x.get("category") or x.get("type"))
+        label = type_label(x, lang)
+        if label:
+            bits.append(label)
         lines.append("{}. {} — {}".format(i, " · ".join(bits), x.get("address", "")))
     lines.append(tail)
     return "\n".join(lines)
@@ -573,14 +603,16 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
             "query": r.get("query"), "articles": [{k: a[k] for k in ("title", "source", "published")} for a in r.get("articles") or []]}
         parts.append("NEWS (headlines only, you have not read the articles): " + json.dumps(news, ensure_ascii=False))
     if PLACE_WORDS.search(message or ""):
-        korea = KOREA_WORDS.search(message or "") or any(c in ("ICN", "GMP", "CJU") for c in cities(message))
         abroad_city = next((c for c in cities(message) if c not in ("ICN", "GMP", "CJU")), None)
+        abroad = bool(abroad_city) or bool(ABROAD_WORDS.search(message or ""))
+        korea = not abroad and (KOREA_WORDS.search(message or "") or KOREA_PLACE.search(message or "")
+                                or any(c in ("ICN", "GMP", "CJU") for c in cities(message)))
         emit({"type": "tool", "name": "search_places"})
         used.append("search_places")
         if korea and not abroad_city:
             r = _safe(search_places_kakao, place_query(message))
         else:
-            city = {"CDG": "Paris", "NRT": "Tokyo", "KIX": "Osaka"}.get(abroad_city or dest, "")
+            city = "" if abroad else {"CDG": "Paris", "NRT": "Tokyo", "KIX": "Osaka"}.get(dest, "")  # 해외 지명을 말했으면 그대로
             r = _safe(search_places_google, place_query(message, city), lang)
         for x in r.get("places") or []:
             if str(x.get("map", "")).startswith("https://"):
