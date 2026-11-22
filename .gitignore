@@ -62,3 +62,6 @@ app.*.map.json
 # 실제 시연(KE901 파리) 승무원 계정 (로컬 전용, 절대 올리지 않음)
 /DEMO_CREW_ACCOUNTS.local.md
 /tool/.demo_crew_accounts.json
+
+# Cloudflare 배포 도구 임시 폴더
+.wrangler/

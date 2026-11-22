@@ -46,7 +46,7 @@
   const TAIL = 'HL8250';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const base = document.getElementById('base');
-  base.value = location.origin + location.pathname.replace(/demo\.html$/, ''); // 이 페이지가 있는 곳 = QR 사이트 (티켓 화면)
+  base.value = location.origin + location.pathname.replace(/demo(\.html)?$/, ''); // 이 페이지가 있는 곳 (Cloudflare는 /demo.html → /demo 로 바꿔 보여 줌) = QR 사이트 (티켓 화면)
   let names = {};
 
   function render() {
