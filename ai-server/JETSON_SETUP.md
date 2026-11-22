@@ -66,6 +66,8 @@ sh ai-server/deploy.sh
 
 서비스 목록은 서버마다 따로입니다: 고객 앱용 `catalog.json`(`dart run tool/export_catalog.dart`), 시연용 `catalog_demo.json`(시연 브랜치 목록이 바뀌면 `python3 ai-server/catalog_from_dart.py <시연 브랜치의 service_catalog.dart> ai-server/catalog_demo.json` → `deploy.sh --demo`).
 
+시연용 서버는 **두 트랙**(`GENERAL=1`, v4.14)으로 뜹니다: 서비스 요청은 예전 그대로, 그 밖의 질문은 일반 대화 + 날씨·뉴스·항공권 링크·항공 상식(`faq_aviation.json`). 젯슨이 인터넷(Open-Meteo·Google 뉴스)에 나갈 수 있어야 합니다. 고객 앱용은 꺼져 있어 v4.13과 같습니다.
+
 코드를 고쳤으면 `sh ai-server/deploy.sh --all`(두 개 차례로). 한쪽을 배포해도 다른 쪽은 멈추지 않습니다. 끝에 나오는 `/health`의 `"supabase"` 값(프로젝트 주소 앞 이름)으로 어느 DB인지 확인합니다.
 시연용 공개 주소는 처음 한 번 `ssh -t hi_xavier@192.168.50.2 'sudo tailscale funnel --bg --https=8443 8788'`로 열었고(재부팅 유지), 시연 DB의 `app_config.ai_url`은 `supabase/demo/ai_url.sql`로 등록합니다.
 
