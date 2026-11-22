@@ -13,4 +13,5 @@ mkdir -p "$OUT/app"
 cp -R passenger_app/build/web/. "$OUT/app/"
 cp -R qr-web/. "$OUT/"
 cp passenger-web/i18n.js "$OUT/i18n.js"
+sh tool/minify_qr_site.sh   # 배포 사본만 압축(주석 빼고 이름 짧게) — 원본 qr-web/는 그대로
 echo "✓ $OUT (티켓 화면 index.html + 요청 화면 app/)"
