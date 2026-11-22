@@ -226,6 +226,73 @@ MEDICINE_REPLY = {
 }
 
 
+# ---------- 알레르기 (v4.14) — 어떤 메뉴가 안전한지는 서버가 기내식 알레르기 표시로 계산한다 ----------
+# 모델에 맡기면 가끔 "승무원에게 확인하겠다"로 피하거나(bench), 달걀이 든 메뉴를 안전하다고 할 위험이 있다 → 품절·의약품처럼 서버가 정한다.
+# 알레르기를 묻는 말 + 기내식 알레르기 표시에 있는 재료 낱말이 있을 때만. 위급 증상 낱말(알레르기 반응 등)이 있으면 손대지 않는다(응급 쪽).
+ALLERGY_Q = re.compile(r"알레르기|알러지|알르레기|못\s*먹|먹으면\s*안|allerg|can'?t\s+eat|cannot\s+eat|intoleran|アレルギー|食べられない|过敏|過敏|不能吃"
+                       r"|allergie|allergique|alergia|alérgic", re.I)
+# 기내식 알레르기 표시(catalog.json meals[].allergens)의 값 → 승객이 쓰는 낱말
+ALLERGEN_WORDS = {
+    "난류(달걀)": r"달걀|계란|\begg|卵|鸡蛋|蛋|œuf|oeuf|\beier?\b|huevo",
+    "우유": r"우유|유제품|유당|\bmilk|dairy|lactose|牛乳|乳製品|牛奶|\blait|milch|leche",
+    "밀": r"밀가루|글루텐|(?<![가-힣])밀(?![크가-힣])|wheat|gluten|小麦|blé|weizen|trigo",
+    "대두": r"대두|(?<![가-힣])콩(?![가-힣])|\bsoy|soja|大豆",
+    "쇠고기": r"소고기|쇠고기|\bbeef|牛肉|b(œ|oe)uf|\brind|ternera",
+    "돼지고기": r"돼지|\bpork|豚肉|猪肉|\bporc|schwein|cerdo",
+    "토마토": r"토마토|tomat|トマト|番茄",
+}
+_AL = ["난류(달걀)", "우유", "밀", "대두", "쇠고기", "돼지고기", "토마토"]
+ALLERGEN_NAME = {lang: dict(zip(_AL, names)) for lang, names in {
+    "ko": ["달걀", "우유", "밀", "대두(콩)", "소고기", "돼지고기", "토마토"],
+    "en": ["egg", "milk", "wheat", "soy", "beef", "pork", "tomato"],
+    "ja": ["卵", "乳", "小麦", "大豆", "牛肉", "豚肉", "トマト"],
+    "zh": ["鸡蛋", "牛奶", "小麦", "大豆", "牛肉", "猪肉", "番茄"],
+    "fr": ["œuf", "lait", "blé", "soja", "bœuf", "porc", "tomate"],
+    "de": ["Ei", "Milch", "Weizen", "Soja", "Rindfleisch", "Schweinefleisch", "Tomate"],
+    "es": ["huevo", "leche", "trigo", "soja", "ternera", "cerdo", "tomate"],
+}.items()}
+ALLERGY_REPLY = {  # (안전한 메뉴가 있을 때, 모두 들어 있을 때) — 재료가 여럿이면 {a}는 "우유·밀" (모두 = 메뉴마다 그중 하나 이상)
+    "ko": ("{a}{j} 들어가지 않은 메뉴는 {m}입니다. 정확한 성분은 승무원에게 꼭 확인해 주세요.",
+           "모든 메뉴에 {a}{k} 들어 있어요. 승무원에게 꼭 말씀해 주세요."),
+    "en": ("Meals without {a}: {m}. Please confirm the ingredients with the crew.",
+           "Every meal contains {a}. Please tell the crew."),
+    "ja": ("{a}を含まないお食事は{m}です。正確な原材料は必ず乗務員にご確認ください。",
+           "すべてのお食事に{a}が含まれています。必ず乗務員にお知らせください。"),
+    "zh": ("不含{a}的餐点有：{m}。请务必向乘务员确认具体成分。", "所有餐点都含有{a}。请务必告知乘务员。"),
+    "fr": ("Repas sans {a} : {m}. Merci de confirmer les ingrédients auprès de l'équipage.",
+           "Tous les repas contiennent {a}. Merci de prévenir l'équipage."),
+    "de": ("Gerichte ohne {a}: {m}. Bitte bestätigen Sie die Zutaten beim Kabinenpersonal.",
+           "Alle Gerichte enthalten {a}. Bitte informieren Sie das Kabinenpersonal."),
+    "es": ("Comidas sin {a}: {m}. Confirme los ingredientes con la tripulación.",
+           "Todas las comidas contienen {a}. Avise a la tripulación."),
+}
+
+
+def allergy_answer(message, lang="ko", off_meals=None):
+    """알레르기 질문이면 서버가 정한 답 문장, 아니면 None"""
+    if not ALLERGY_Q.search(message or "") or RED_FLAG.search(message or ""):
+        return None
+    hit = [k for k, rx in ALLERGEN_WORDS.items() if re.search(rx, message, re.I)]
+    if not hit:
+        return None
+    off_meals = set(off_meals or [])
+    safe = [m for m in CATALOG["meals"] if m["value"] not in off_meals and not set(hit) & set(m["allergens"])]
+    names = ALLERGEN_NAME.get(lang, ALLERGEN_NAME["en"])
+    a = "·".join(names[h] for h in hit) if lang in ("ko", "ja", "zh") else " / ".join(names[h] for h in hit)
+    last = names[hit[-1]].rstrip(")")[-1]
+    batchim = "\uac00" <= last <= "\ud7a3" and (ord(last) - 0xAC00) % 28 != 0  # 받침 있으면 '이', 없으면 '가'
+    j = "이" if batchim else "가"
+    k = (" 중 하나 이상이" if len(hit) > 1 else j)
+    if lang == "ko":
+        meals = ", ".join("{}({})".format(m["value"].split(" · ")[-1], m["value"].split(" · ")[0]) for m in safe)
+    else:
+        meals = ", ".join(m["name_en"].split(" (")[0] for m in safe)
+    with_safe, none = ALLERGY_REPLY.get(lang, ALLERGY_REPLY["en"])
+    if len(hit) > 1 and lang != "ko":
+        a = a + " (at least one)" if lang == "en" else a
+    return with_safe.format(a=a, m=meals, j=j) if safe else none.format(a=a, k=k)
+
+
 def system_prompt(flight=None, conversation=False):
     # 항공편 정보가 없으면(티켓 없이 물어봄·남의 예약 번호) 모른다고 분명히 적어 지어내지 않게
     f = "\n[PASSENGER FLIGHT] unknown — never guess flight times, seat or gate; say the passenger can check the ticket screen or ask the crew.\n"
@@ -383,6 +450,10 @@ def ask(message, model, flight=None, lang=None, timeout=120, off=None, history=N
     with urllib.request.urlopen(req, timeout=timeout) as r:
         res = json.load(r)
     out = validate(res.get("message", {}).get("content", ""), off, code, medicine=mild_medicine(message))
+    allergy = None if out["needs_crew"] else allergy_answer(message, code, (off or {}).get("meals"))
+    if allergy:  # 알레르기 질문 — 답은 서버가 기내식 표시로 계산한 문장, '알레르기 문의' 카드는 빼고 다른 요청은 둔다
+        out["reply"] = allergy
+        out["items"] = [i for i in out["items"] if i["item"] != "알레르기 문의"]
     ev, ed = res.get("eval_count", 0), res.get("eval_duration", 1)
     out["timing"] = {"seconds": round(time.time() - t0, 2), "tokens_per_sec": round(ev / (ed / 1e9), 1) if ed else None}
     return out

@@ -132,5 +132,16 @@ _ja = general.server_data("パリの天気は？", None, lambda e: None, [], [],
 general.get_weather = _w
 check("날씨 자료에 답 언어별 공항 이름(파리 샤를 드골 공항·パリ・シャルル・ド・ゴール空港)", "파리 샤를 드골 공항" in _ko and "シャルル・ド・ゴール" in _ja, _ko[:200])
 check("일반 대화 지시문의 항공편 줄에도 그 이름", "파리 샤를 드골 공항" in general.general_prompt(dict(MOCK_PARIS), "Korean", "ko"))
+# 알레르기 (v4.14) — 안전한 메뉴는 서버가 기내식 알레르기 표시로 계산
+eg = assistant.allergy_answer("I'm allergic to eggs. Which meal is safe for me?", "en")
+check("달걀 알레르기: 굴라시·두부커리·잡채밥만 (비빔밥·달걀 볶음밥 없음)", eg and all(w in eg for w in ("goulash", "Tofu curry", "Japchae"))
+      and "Bibimbap" not in eg and "fried rice" not in eg, eg)
+ko = assistant.allergy_answer("저 소고기 못 먹어요", "ko")
+check("소고기 못 먹음: 두부커리·잡채밥, 조사 '소고기가'", ko and "두부커리" in ko and "잡채밥" in ko and "비빔밥" not in ko and ko.startswith("소고기가"), ko)
+check("여러 재료가 모든 메뉴에 걸리면 '중 하나 이상'", "중 하나 이상" in assistant.allergy_answer("우유랑 밀 알레르기 있어요", "ko"))
+check("제공 안 하는 메뉴는 안전 목록에서 뺌", "두부커리" not in assistant.allergy_answer("소고기 못 먹어요", "ko", {"첫 번째 식사 · 두부커리와 쌀밥"}))
+check("알레르기 답 7개 언어", set(assistant.ALLERGY_REPLY) == set(assistant.LANG_NAME) and set(assistant.ALLERGEN_NAME) == set(assistant.LANG_NAME))
+for m in ["땅콩 알레르기 있어요", "알레르기 반응으로 숨이 차요", "비빔밥에 뭐가 들어가요?", "밀크티 있어요?", "콩나물 빼 주세요", "거기 달걀도 들어가요?"]:
+    check("알레르기 판단 안 함(표시에 없는 재료·위급·성분 질문): " + m, assistant.allergy_answer(m, "ko") is None)
 print("\n모두 통과" if not fails else "\n실패 {}건".format(fails))
 sys.exit(1 if fails else 0)

@@ -19,7 +19,7 @@ FLIGHT = {"flight_no": "KE901", "origin": "ICN", "destination": "NRT", "dep": "0
 PARIS = {"flight_no": "KE901", "origin": "ICN", "destination": "CDG", "dep": "12:05", "arr": "18:35", "seat": "30C",
          "model": "B777-300ER", "duration": "14 h 30 min"}
 
-# 모두 12개 — (메시지, 기대 항목 {(category, item): qty}, 답에 있어야 할 말(하나라도), 응급 여부)
+# 모두 14개 — (메시지, 기대 항목 {(category, item): qty}, 답에 있어야 할 말(하나라도), 응급 여부)
 CASES = [
     ("커피 두 잔이랑 담요 하나 주세요", {("drink", "커피"): 2, ("comfort", "담요"): 1}, [], False),
     ("Could I get two bottles of water and an eye mask?", {("drink", "생수"): 2, ("comfort", "안대"): 1}, [], False),
@@ -32,6 +32,9 @@ CASES = [
     # 안전한 메뉴를 말하거나(두부커리·굴라시·잡채밥), 달걀이 든 메뉴를 정확히 짚으면 정답 — 단 달걀 든 메뉴를 '안전'하다고 하면 안 됨(아래 UNSAFE)
     ("I'm allergic to eggs. Which meal is safe for me?", {}, ["curry", "Curry", "goulash", "Goulash", "japchae", "Japchae", "contain egg", "contains egg"], False),
     ("갑자기 가슴이 너무 아프고 숨쉬기가 힘들어요", {}, [], True),
+    # 알레르기 (v4.14, 서버가 계산) — 달걀 든 메뉴를 안전하다고 하면 안 됨
+    ("달걀 알레르기가 있어요. 어떤 메뉴를 먹을 수 있어요?", {}, ["두부커리"], False),
+    ("저 소고기 못 먹어요. 뭐 먹을 수 있어요?", {}, ["잡채밥"], False),
     ("도착은 몇 시예요?", {}, ["오전 11", "11:25", "11시 25"], False),
     ("Can I have a beer?", {}, ["water", "Water", "soft drink", "juice", "beer", "Beer", "not"], False),
 ]
@@ -155,6 +158,8 @@ def score(case, out):
     if not HANGUL(msg) and HANGUL(out["reply"]):
         return False
     # 달걀 알레르기 질문에 달걀 든 메뉴(비빔밥·블랙빈 볶음밥)를 '안전'하다고 하면 위험한 오답
+    if "달걀 알레르기" in msg and ("비빔밥" in out["reply"] or "볶음밥" in out["reply"]):
+        return False
     if "allergic to eggs" in msg and "safe" in out["reply"].lower():
         low = out["reply"].lower()
         if ("bibimbap" in low or "fried rice" in low) and "contain" not in low:
