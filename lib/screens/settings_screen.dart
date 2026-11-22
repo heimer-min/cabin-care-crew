@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
 
 import 'package:cabin_core/cabin_core.dart';
@@ -299,6 +300,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool get _dark => widget.store.crewAuth != null && widget.store.crewProfile != null;
   _Pal get _p => _Pal(_dark);
 
+  bool _photoBusy = false;
+
+  /// 사원증 사진: 앨범에서 고르기 · 카메라로 찍기 · 기본 프로필/내 사진 전환
+  Future<void> _photoMenu() async {
+    final p = widget.store.crewProfile;
+    if (p == null) return;
+    final hasMine = p.shownPhotoPath != null; // 지금 사진이 보이고 있으면 '기본 프로필로 되돌리기'
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('사원증 사진', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text('앨범에서 고르기'), onTap: () => Navigator.pop(s, 'gallery')),
+          ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text('카메라로 찍기'), onTap: () => Navigator.pop(s, 'camera')),
+          if (hasMine)
+            ListTile(
+              leading: const Icon(Icons.account_circle_rounded),
+              title: const Text('기본 프로필로 되돌리기'),
+              subtitle: const Text('올린 사진을 지우고 기본 프로필로 바꿔요'),
+              onTap: () => Navigator.pop(s, 'reset'),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _photoBusy = true);
+    try {
+      if (choice == 'reset') {
+        await widget.store.resetMyPhoto();
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('기본 프로필로 되돌렸어요')));
+      } else {
+        final x = await ImagePicker().pickImage(
+          source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+          preferredCameraDevice: CameraDevice.front,
+          maxWidth: 900,
+          maxHeight: 900,
+          imageQuality: 85, // JPEG로 줄여서 올림
+        );
+        if (x == null) return;
+        await widget.store.uploadMyPhoto(await x.readAsBytes());
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('사원증 사진을 바꿨어요')));
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('사진을 바꾸지 못했어요. 연결을 확인해 주세요.')));
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
   void _openSchedule() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MyScheduleScreen(store: widget.store)));
 
   @override
@@ -315,11 +370,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         foregroundColor: dark ? Colors.white : null,
         systemOverlayStyle: dark ? SystemUiOverlayStyle.light : null,
         scrolledUnderElevation: 0,
+        // 닫기는 왼쪽 X(=뒤로 가기 버튼·제스처와 같음). [완료]는 직접 입력 구성에서 입력값을 저장할 때만 (2026-11-22, UI_SPEC 4.2-1)
         actions: [
-          TextButton(
-            onPressed: _done,
-            child: Text('완료', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: dark ? AppColors.gold : null)),
-          ),
+          if (!store.assignedMode)
+            TextButton(
+              onPressed: _done,
+              child: Text('완료', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: dark ? AppColors.gold : null)),
+            ),
         ],
       ),
       body: ListenableBuilder(
@@ -341,13 +398,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   width: math.min(MediaQuery.sizeOf(context).width * 0.82, 380),
                   // 증명사진 주소는 서버에서 받아 옴(없으면 이니셜) — v4.11
                   child: FutureBuilder<String?>(
-                    future: store.photoUrl(profile!.photoPath),
+                    future: store.photoUrl(profile!.shownPhotoPath),
                     builder: (context, snap) => CrewBadge(profile: profile, onSchedule: _openSchedule, photoUrl: snap.data),
                   ),
                 ),
               ),
             ),
             const Center(child: Text('✨ 사원증을 손가락으로 움직여 보세요', style: TextStyle(fontSize: 12, color: Colors.white54))),
+            const SizedBox(height: 6),
+            // 사원증 사진 직접 바꾸기 (2026-11-22, UI_SPEC 4.2-1)
+            Center(
+              child: TextButton.icon(
+                onPressed: _photoBusy ? null : _photoMenu,
+                icon: _photoBusy
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70))
+                    : const Icon(Icons.photo_camera_rounded, size: 18),
+                label: const Text('사진 바꾸기', style: TextStyle(fontWeight: FontWeight.w800)),
+                style: TextButton.styleFrom(foregroundColor: AppPalette.heroA),
+              ),
+            ),
               ]),
             ),
           ],
@@ -418,10 +487,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: Text(store.rosterMode ? '이 편 승무원 ${store.roster.length}명' : '지금 접속한 승무원 ${store.crew.length}명'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () async {
-                  if (!await _zoneOk()) return;
-                  // 입력한 구역을 먼저 저장해야 배치도에 내 구역이 바로 보인다
-                  await store.setZone(_row(_zoneFrom.text), _row(_zoneTo.text));
-                  await store.setCrewName(_name.text);
+                  // 직접 입력 구성만: 입력한 구역을 먼저 저장해야 배치도에 내 구역이 바로 보인다.
+                  // 배정 구성(운영 페이지가 정함)에서 저장하면 듀티·좌석 문자가 지워져 '내 구역 | 전체' 전환이 사라졌다 (2026-11-22 수정)
+                  if (!store.assignedMode) {
+                    if (!await _zoneOk()) return;
+                    await store.setZone(_row(_zoneFrom.text), _row(_zoneTo.text));
+                    await store.setCrewName(_name.text);
+                  }
                   if (!context.mounted) return;
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => SeatMapScreen(store: store)));
                 },

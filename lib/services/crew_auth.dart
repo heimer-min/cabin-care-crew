@@ -13,6 +13,7 @@ class CrewProfile {
     this.qualifiedModels = const [],
     this.employeeNo,
     this.photoPath,
+    this.photoDefault = false,
   });
   final String crewId; // crew01
   final String displayName; // 김하늘
@@ -21,6 +22,10 @@ class CrewProfile {
   final List<String> qualifiedModels; // 비었으면 모든 기종
   final String? employeeNo; // 사번 (운영 페이지가 부여, v4.11) — 없으면 아이디로 대신
   final String? photoPath; // 증명사진 (Storage crew-photos 안 경로)
+  final bool photoDefault; // true면 사진이 있어도 기본 프로필(실루엣)로 보임 (2026-11-22, 승무원이 앱에서 전환)
+
+  /// 사원증·팀원 목록에 실제로 보일 사진 경로 (기본 프로필이면 null)
+  String? get shownPhotoPath => photoDefault ? null : photoPath;
 
   /// 사원증·QR에 쓰는 사번
   String get badgeNo => employeeNo ?? crewId.toUpperCase();
@@ -39,6 +44,7 @@ class CrewProfile {
         'qualified_models': qualifiedModels,
         'employee_no': ?employeeNo,
         'photo_path': ?photoPath,
+        'photo_default': photoDefault,
       };
   factory CrewProfile.fromJson(Map<String, dynamic> j) => CrewProfile(
         crewId: j['crew_id'] as String,
@@ -48,6 +54,7 @@ class CrewProfile {
         qualifiedModels: [for (final m in (j['qualified_models'] as List?) ?? const []) m.toString()],
         employeeNo: j['employee_no'] as String?,
         photoPath: j['photo_path'] as String?,
+        photoDefault: j['photo_default'] == true,
       );
 }
 
@@ -128,7 +135,7 @@ class CrewAuth {
         return true;
       }
       final changed = p.displayName != profile!.displayName || p.rank != profile!.rank || p.status != profile!.status ||
-          p.employeeNo != profile!.employeeNo || p.photoPath != profile!.photoPath || p.qualifiedModels.join() != profile!.qualifiedModels.join();
+          p.employeeNo != profile!.employeeNo || p.photoPath != profile!.photoPath || p.photoDefault != profile!.photoDefault || p.qualifiedModels.join() != profile!.qualifiedModels.join();
       profile = p;
       return changed;
     } catch (_) {
@@ -148,7 +155,7 @@ class CrewAuth {
   Future<CrewProfile?> _loadProfile() async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return null;
-    final rows = await _db.from('crew_profiles').select('crew_id, display_name, rank, status, qualified_models, employee_no, photo_path').eq('user_id', uid).limit(1);
+    final rows = await _db.from('crew_profiles').select('crew_id, display_name, rank, status, qualified_models, employee_no, photo_path, photo_default').eq('user_id', uid).limit(1);
     if (rows.isEmpty) return null;
     final p = CrewProfile.fromJson(rows.first);
     await _prefs.setString(_profileKey, jsonEncode(p.toJson()));

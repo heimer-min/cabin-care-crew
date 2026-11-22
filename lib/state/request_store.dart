@@ -171,6 +171,21 @@ class RequestStore extends ChangeNotifier {
     return f;
   }
 
+  /// 내 사원증 사진 올리기 · 기본 프로필 전환 (2026-11-22) — 끝나면 명단을 다시 받아 사원증에 바로 반영
+  Future<void> uploadMyPhoto(Uint8List jpg) async {
+    await _repo.uploadMyPhoto(jpg);
+    _photoUrls.removeWhere((k, _) => k.startsWith('self/')); // 같은 경로라 예전 주소를 잊음
+    await crewAuth?.refreshProfile();
+    notifyListeners();
+  }
+
+  Future<void> resetMyPhoto() async {
+    await _repo.resetMyPhoto();
+    _photoUrls.removeWhere((k, _) => k.startsWith('self/'));
+    await crewAuth?.refreshProfile();
+    notifyListeners();
+  }
+
   /// 다른 편의 편성 명단 (내 비행 일정의 팀원, v4.10)
   Future<List<RosterMember>> rosterOf(String flightUid) => _repo.flightRoster(flightUid);
 

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:supabase/supabase.dart';
 
 import 'package:cabin_core/cabin_core.dart';
@@ -63,6 +64,24 @@ class RequestRepository {
     } catch (_) {
       return null;
     }
+  }
+
+  /// 내 사원증 사진 올리기 (2026-11-22, 시연 브랜치) — crew-photos/self/<내 id>.jpg 에 덮어쓰고 '내 사진 쓰기'로
+  Future<void> uploadMyPhoto(Uint8List jpg) async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) throw StateError('NOT_LOGGED_IN');
+    await _db.storage.from('crew-photos').uploadBinary('self/$uid.jpg', jpg, fileOptions: const FileOptions(upsert: true, contentType: 'image/jpeg'));
+    await _db.rpc('set_my_photo', params: {'p_mode': 'uploaded'});
+  }
+
+  /// 기본 프로필로 되돌리기: 올린 사진 파일을 지우고 사원증은 실루엣으로 (2026-11-22, 사용자 결정 — 전환이 아니라 초기화)
+  Future<void> resetMyPhoto() async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) throw StateError('NOT_LOGGED_IN');
+    await _db.rpc('set_my_photo', params: {'p_mode': 'default'});
+    try {
+      await _db.storage.from('crew-photos').remove(['self/$uid.jpg']);
+    } catch (_) {} // 파일이 이미 없어도 기본 프로필로는 바뀜
   }
 
   /// 이 편에 배치된 승무원 전부 (운영 페이지 편성, v4.8)
