@@ -247,7 +247,7 @@ flutter run --dart-define-from-file=../config/types/typeD.json
 
 ## 6. 젯슨 로컬 AI (v3.3)
 
-집의 Jetson AGX Xavier에서 Ollama(모델 Qwen2.5 7B)와 FastAPI 서버(`ai-server/app.py`)가 Docker로 돌고, **Tailscale Funnel 고정 주소**(`https://hi-xavier.taild87456.ts.net`)로 밖에서 HTTPS로 접속합니다. 이 주소는 재부팅해도 바뀌지 않고, Tailscale에 가입하지 않은 사람도 열 수 있습니다. 앱은 AI 서버 주소를 Supabase `app_config.ai_url`에서 읽기 때문에, 주소를 바꿔도 앱을 다시 빌드하지 않습니다. 처음 세팅은 [ai-server/JETSON_SETUP.md](ai-server/JETSON_SETUP.md)에 있고, 평소에 쓰는 명령은 이렇습니다.
+집의 Jetson AGX Xavier에서 Ollama(모델 Qwen2.5 7B)와 FastAPI 서버(`ai-server/app.py`)가 Docker로 돌고, **Cloudflare 고정 터널 주소**(고객 앱 `https://ai.dejavahi.com`, 시연 `https://ai-demo.dejavahi.com`)로 밖에서 HTTPS로 접속합니다. 이 주소는 재부팅해도 바뀌지 않고, 누구나 열 수 있습니다. 예전 Tailscale Funnel 주소(`https://hi-xavier.taild87456.ts.net`)는 도쿄 중계라 요청마다 4~10초가 더 걸려 예비로만 남겼습니다. 앱은 AI 서버 주소를 Supabase `app_config.ai_url`에서 읽기 때문에, 주소를 바꿔도 앱을 다시 빌드하지 않습니다. 처음 세팅은 [ai-server/JETSON_SETUP.md](ai-server/JETSON_SETUP.md)에 있고, 평소에 쓰는 명령은 이렇습니다.
 
 | 할 일 | 명령 |
 |---|---|
