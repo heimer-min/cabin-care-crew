@@ -75,6 +75,8 @@ sh ai-server/deploy.sh
 
 시연용 서버는 **두 트랙**(`GENERAL=1`, v4.14)으로 뜹니다: 서비스 요청은 예전 그대로, 그 밖의 질문은 일반 대화 + 날씨·뉴스·항공권 링크·항공 상식(`faq_aviation.json`). 젯슨이 인터넷(Open-Meteo·Google 뉴스)에 나갈 수 있어야 합니다. 고객 앱용은 꺼져 있어 v4.13과 같습니다.
 
+**동시 처리 수 (v4.14)**: Ollama는 `OLLAMA_NUM_PARALLEL=3`(질문 3개를 함께 처리)으로 켜 둡니다. 바꾸기·되돌리기는 Mac에서 `sh ai-server/parallel.sh 3` / `… 1`(젯슨 sudo 비밀번호, 두 AI가 10~20초 멈춤). 설정 파일 `/etc/systemd/system/ollama.service.d/parallel.conf`. 6명 동시의 마지막 대기 56초 → 28~41초, 한 명씩은 그대로.
+
 코드를 고쳤으면 `sh ai-server/deploy.sh --all`(두 개 차례로). 한쪽을 배포해도 다른 쪽은 멈추지 않습니다. 끝에 나오는 `/health`의 `"supabase"` 값(프로젝트 주소 앞 이름)으로 어느 DB인지 확인합니다.
 시연용 공개 주소는 처음 한 번 `ssh -t hi_xavier@192.168.50.2 'sudo tailscale funnel --bg --https=8443 8788'`로 열었고(재부팅 유지), 시연 DB의 `app_config.ai_url`은 `supabase/demo/ai_url.sql`로 등록합니다.
 

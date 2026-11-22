@@ -11,8 +11,10 @@
 - **보안**: AI가 만든 글은 실행되지 않음, 도구 4개뿐·입력은 서버가 검사, 지시문 보기·규칙 무시·관리자 모드·비밀번호·SQL·해킹은 서버가 바로 거절(7개 언어), 점검에 공격 7문항
 - **스트리밍** `POST /v1/assist/stream`(NDJSON) — 첫 글자 약 2~3초. 응답에 `track`·`tools`·`sources`
 - **AI 공개 주소를 내 도메인으로**: `https://ai.dejavahi.com`(고객 앱용)·`https://ai-demo.dejavahi.com`(시연용), Cloudflare 고정 터널(`ai-server/cf_tunnel.sh`, 서울 연결). Tailscale Funnel은 도쿄 중계라 요청마다 4~10초 더 걸려 예비로(`publish_url.py --funnel`). 서비스 요청 9~18초 → 약 5.5초. 시연 DB 등록 `supabase/demo/ai_url.sql`
+- **알레르기는 서버가 계산(두 서버)**: 알레르기를 말하면 기내식 알레르기 표시로 안전한 메뉴를 골라 서버 문장(7개 언어) — 가끔 피하거나 틀리던 문항
+- **젯슨 동시 처리 3**(`OLLAMA_NUM_PARALLEL`, `sh ai-server/parallel.sh 1|2|3|4`): 6명 동시의 마지막 대기 56초 → 28~41초, 한 명씩은 그대로
 - **AI 시험 화면**: 폰 모양 승객 화면 + 개발 패널, **DB 없이**(가상 KE901) 기본, 공격 시험 버튼
-- 고객 앱용 AI는 그대로. DB 변경 없음. 점검: `bench.py --tracks` 서비스 31/31 ×3 + 일반·공격 16/16 ×3 / `test_assistant.py`
+- 고객 앱용 AI는 그대로. DB 변경 없음. 점검: `bench.py --tracks` 서비스 33/33 ×3(알레르기 2 추가) + 일반·공격 16/16 ×3 / `test_assistant.py`
 
 ## v4.13.0 (2026년 11월 21일)
 
