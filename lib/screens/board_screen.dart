@@ -86,7 +86,7 @@ class _BoardScreenState extends State<BoardScreen> {
                 child: CupertinoSlidingSegmentedControl<BoardFilter>(
                   groupValue: _filter,
                   onValueChanged: (f) {
-                    if (f != null && f != _filter) HapticFeedback.selectionClick();
+                    if (f != null && f != _filter) HapticFeedback.lightImpact();
                     setState(() => _filter = f ?? _filter);
                   },
                   children: {
@@ -144,7 +144,7 @@ class _BoardScreenState extends State<BoardScreen> {
             groupValue: store.viewAll,
             onValueChanged: (v) {
               if (v == null || v == store.viewAll) return;
-              HapticFeedback.selectionClick();
+              HapticFeedback.lightImpact();
               store.setViewAll(v);
             },
             children: const {

@@ -157,7 +157,7 @@ class RequestCard extends StatelessWidget {
 
   /// 누르는 즉시 가벼운 진동 (서버 반영 성공 시 한 번 더: Alerts.success)
   void _press(RequestStatus to) {
-    HapticFeedback.selectionClick();
+    HapticFeedback.lightImpact();
     onStatus(to);
   }
 
