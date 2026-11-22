@@ -450,8 +450,11 @@ def ask(message, model, flight=None, lang=None, timeout=120, off=None, history=N
     with urllib.request.urlopen(req, timeout=timeout) as r:
         res = json.load(r)
     out = validate(res.get("message", {}).get("content", ""), off, code, medicine=mild_medicine(message))
-    allergy = None if out["needs_crew"] else allergy_answer(message, code, (off or {}).get("meals"))
-    if allergy:  # 알레르기 질문 — 답은 서버가 기내식 표시로 계산한 문장, '알레르기 문의' 카드는 빼고 다른 요청은 둔다
+    # 알레르기 질문(위급 증상 낱말 없음 — allergy_answer가 확인) — 답은 서버가 기내식 표시로 계산한 문장.
+    # 모델이 가끔 응급으로 표시해 서버 답을 건너뛴 일 → 증상 없이 메뉴만 묻는 질문이면 응급 표시도 끈다
+    allergy = allergy_answer(message, code, (off or {}).get("meals"))
+    if allergy:
+        out["needs_crew"] = False
         out["reply"] = allergy
         out["items"] = [i for i in out["items"] if i["item"] != "알레르기 문의"]
     ev, ed = res.get("eval_count", 0), res.get("eval_duration", 1)

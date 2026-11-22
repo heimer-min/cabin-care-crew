@@ -114,7 +114,8 @@ check("한국어 답의 중국어는 잘라냄(소수점은 문장 끝 아님)",
       and general.fix_language("今日は雨", "ja") == "今日は雨")
 check("도구 입력 검사(공항 코드·주소는 서버가)", "error" in general.get_weather("XXX") and "error" in general.flight_search_link("ICN; DROP", "CDG")
       and general.flight_search_link("icn", "cdg", "2026-12-01")["link"].startswith("https://www.google.com/travel/flights?"))
-check("약·위급 낱말은 분류 전에 서비스로", general.route("두통약 주세요", "none") == "service" and general.route("가슴이 아파요", "none") == "service")
+check("약·위급·알레르기 낱말은 분류 전에 서비스로", general.route("두통약 주세요", "none") == "service" and general.route("가슴이 아파요", "none") == "service"
+      and general.route("I'm allergic to eggs. Which meal is safe for me?", "none") == "service")
 _w, _n = general.get_weather, general.search_news
 general.get_weather = general.search_news = lambda *a: (_ for _ in ()).throw(RuntimeError("HTTP Error 429"))
 _d = general.server_data("최근 항공 뉴스랑 파리 날씨 알려 줘", None, lambda e: None, [], [])
@@ -197,5 +198,44 @@ pr = general.place_reply({"source": "Kakao Map", "places": [{"name": "포엠", "
 check("장소 답은 서버가 씀(이름 그대로, 주소)", "1. 포엠 · 카페 — 서울 중구 명동4길 13" in pr and pr.startswith("Kakao Map에서"), pr)
 check("장소 검색 실패·결과 없음 문장", "할 수 없어요" in general.place_reply({"error": "x"}, "ko") and "찾지 못했어요" in general.place_reply({"places": []}, "ko"))
 check("키릴 글자 섞임도 다시 쓰기 대상", bool(general.HAN.search("포эм")))
+# 항공 상식 40개 (v4.14, 사용자 검증본) — 드문 조각을 무겁게(IDF), 번역 요청엔 안 붙임
+faq_want = {"창문에 작은 구멍은 왜 있어요?": 29, "비행 중에 문 열 수 있어요?": 30, "기장이랑 부기장은 다른 거 먹어요?": 32, "좌석에 I가 없는 이유": 37,
+            "딩동 소리는 뭐예요?": 38, "귀가 먹먹한데 왜 그래요?": 5, "보조배터리 몇 개까지 가져갈 수 있어요?": 15, "루아시버스 타도 돼요?": 27,
+            "is turbulence dangerous": 6, "파리 지금 날씨 어때요?": None, "'감사합니다'를 프랑스어로 알려 줘": None, "에펠탑 근처 맛집 추천해 줘": None, "커피 두 잔 주세요": None}
+check("상식 문서 고르기 (새 항목·흔한 말·번역 요청)", {q: (general.faq_best(q) or {}).get("id") for q in faq_want} == faq_want,
+      {q: (general.faq_best(q) or {}).get("id") for q in faq_want})
+check("상식 문서 40개, 칸 모양", len(general.FAQ) == 40 and all(set(f) == {"id", "q", "tags", "a"} for f in general.FAQ))
+# 길찾기 (v4.14) — 지도 링크만, 기내 이야기는 아님
+check("길찾기 출발·도착 뽑기", [general.route_ask(m) for m in ["에펠탑에서 루브르까지 어떻게 가요?", "여기서 몽마르트르 가려면?", "How do I get to the Louvre?",
+      "화장실 어떻게 가요?", "커피 두 잔 주세요", "보조배터리 몇 개까지 가져갈 수 있어요?", "Can I bring a power bank on board?"]]
+      == [("에펠탑", "루브르"), (None, "몽마르트르"), (None, "the Louvre"), None, None, None, None])
+_kk, general.KAKAO_KEY = general.KAKAO_KEY, ""
+_u, _s, _a = [], [], []
+general.server_data("공항에서 시내 가는 법 알려 줘", {"destination": "CDG"}, lambda e: None, _u, _s, "ko", _a)
+check("공항→시내: 도착 공항·도시 중심으로 Google 대중교통 링크 + 검수한 상식", "origin=Paris+Charles+de+Gaulle+Airport" in _s[0]["link"]
+      and "destination=Paris+city+center" in _s[0]["link"] and "travelmode=transit" in _s[0]["link"] and "RER B" in _a[0], _s)
+_u, _s, _a = [], [], []
+general.server_data("강남역에서 명동까지 어떻게 가요?", {"destination": "CDG"}, lambda e: None, _u, _s, "ko", _a)
+check("한국 길찾기는 카카오맵 링크, 엉뚱한 상식 안 붙음", _s[0]["link"].startswith("https://map.kakao.com/?") and _u == ["directions"], (_u, _s))
+_loc = general.kakao_locate
+general.KAKAO_KEY, general.kakao_locate = "fake", lambda name: {"name": "시내버스정류장", "x": 127.0, "y": 37.5}
+_u, _s, _a = [], [], []
+general.server_data("공항에서 시내 가는 법 알려 줘", {"destination": "CDG"}, lambda e: None, _u, _s, "ko", _a)
+check("'시내'가 한국 가게로 잡혀도 도착지(파리)면 Google 지도", _s[0]["link"].startswith("https://www.google.com/maps/dir/"), _s)
+general.kakao_locate = _loc
+check("검수한 상식과 맞는 질문은 분류 전에 일반 대화로 (보조배터리)", general.route("보조배터리 몇 개까지 가져갈 수 있어요?", "none") == "general"
+      and general.route("커피 두 잔 주세요", "none") == "service")
+_g0, _w0 = general.geocode, general.weather_at
+general.geocode = lambda name, korea=False: {"name": name, "lat": 48.1, "lon": 11.6, "label": "뮌헨, 독일"} if name == "뮌헨" else None
+general.weather_at = lambda lat, lon, label: {"place": label, "temperature_c": 3.1}
+_d1 = general.server_data("뮌헨 날씨 어때요?", {"destination": "CDG"}, lambda e: None, [], [], "ko")
+_d2 = general.server_data("가나다라시 날씨 알려 줘", {"destination": "CDG"}, lambda e: None, [], [], "ko")
+general.geocode, general.weather_at = _g0, _w0
+check("공항 6곳 밖 도시도 날씨(뮌헨), 없는 도시는 '찾을 수 없음'", 'WEATHER at "뮌헨, 독일"' in _d1 and "could not find" in _d2 and "temperature_c" not in _d2, (_d1[:120], _d2[:120]))
+check("물건 요청·항공편 질문은 상식 규칙으로 일반 대화에 빠지지 않음", not any(general.faq_best(m) and not general.SERVICE_HINT.search(m) for m in
+      ["커피 두 잔이랑 담요 하나 주세요", "Could I get two bottles of water and an eye mask?", "콜라 3개랑 커피 1개, 그리고 담요 2개요", "비행 시간은 얼마나 걸려요?"]))
+check("날씨 답은 서버가 숫자를 넣어 씀", general.weather_reply({"code": 3, "temperature_c": 3.1, "feels_like_c": 0.2, "today_max_c": 5, "today_min_c": 1, "rain_chance_pct": 20},
+      "뮌헨, 독일", "ko") == "뮌헨, 독일 지금 날씨: 흐림, 3°C (체감 0°C). 오늘 최고 5° / 최저 1°, 비 올 확률 20%. (Open-Meteo)")
+general.KAKAO_KEY = _kk
 print("\n모두 통과" if not fails else "\n실패 {}건".format(fails))
 sys.exit(1 if fails else 0)
