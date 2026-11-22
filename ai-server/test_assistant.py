@@ -144,28 +144,42 @@ check("제공 안 하는 메뉴는 안전 목록에서 뺌", "두부커리" not 
 check("알레르기 답 7개 언어", set(assistant.ALLERGY_REPLY) == set(assistant.LANG_NAME) and set(assistant.ALLERGEN_NAME) == set(assistant.LANG_NAME))
 for m in ["땅콩 알레르기 있어요", "알레르기 반응으로 숨이 차요", "비빔밥에 뭐가 들어가요?", "밀크티 있어요?", "콩나물 빼 주세요", "거기 달걀도 들어가요?"]:
     check("알레르기 판단 안 함(표시에 없는 재료·위급·성분 질문): " + m, assistant.allergy_answer(m, "ko") is None)
-# 장소 검색 (v4.14) — 한국은 카카오, 해외는 Google, 하루 상한, 키는 답에 안 나감
+# 장소 검색 (v4.14) — 해외는 Google 텍스트, 한국 도시는 Google(한국어), 한국 기준 장소는 카카오로 위치 → Google 주변 인기순, 막히면 카카오
 calls = []
-_k, _g = general.search_places_kakao, general.search_places_google
+_orig = {n: getattr(general, n) for n in ("kakao_locate", "search_places_google", "search_places_google_near", "search_places_kakao", "search_places_kakao_near")}
+KR = {"명동": "명동", "강남역": "강남역 2호선", "성수동": "성수동", "연세대학교": "연세대학교 신촌캠퍼스"}
+general.kakao_locate = lambda name: {"name": KR[name], "x": 127.0, "y": 37.5} if name in KR else None
+general.search_places_google = lambda q, lang="ko", kind=None, korea=False: calls.append(("google", q, kind and kind["gtype"], korea)) or {
+    "source": "Google Maps", "places": [{"name": "Francette", "rating": 4.6, "map": "https://maps.google.com/?cid=1"}]}
+general.search_places_google_near = lambda loc, kind: calls.append(("google_near", loc["name"], kind["gtype"])) or {
+    "source": "Google Maps", "places": [{"name": "풀뜯는돼지", "rating": 4.6, "map": "https://maps.google.com/?cid=2"}]}
 general.search_places_kakao = lambda q: calls.append(("kakao", q)) or {"source": "Kakao Map", "places": [{"name": "포엠", "map": "https://place.map.kakao.com/1"}]}
-general.search_places_google = lambda q, lang="ko": calls.append(("google", q)) or {"source": "Google Maps", "places": [{"name": "Francette", "rating": 4.6, "map": "https://maps.google.com/?cid=1"}]}
+general.search_places_kakao_near = lambda loc, kind: calls.append(("kakao_near", loc["name"], kind["kcode"])) or {"source": "Kakao Map", "places": []}
 _s = []
-d1 = general.server_data("명동 카페 추천해 줘", {"destination": "CDG", "origin": "ICN"}, lambda e: None, [], _s, "ko")
-d2 = general.server_data("에펠탑 근처 맛집 추천해 줘", {"destination": "CDG", "origin": "ICN"}, lambda e: None, [], _s, "ko")
-d3 = general.server_data("도쿄 라멘 맛집", {"destination": "CDG", "origin": "ICN"}, lambda e: None, [], _s, "ko")
-general.search_places_kakao, general.search_places_google = _k, _g
-check("한국 장소는 카카오, 해외(도착지·말한 도시)는 Google", [c[0] for c in calls] == ["kakao", "google", "google"]
-      and calls[1][1] == "에펠탑 근처 맛집" and "Paris" not in calls[2][1], calls)
-_c = []
-general.search_places_kakao = lambda q: _c.append("kakao") or {"places": []}
-general.search_places_google = lambda q, lang="ko": _c.append(("google", q)) or {"places": []}
-for m in ["목포 맛집 추천해 줘", "강남역 근처 카페", "성수동 브런치 맛집", "루브르 박물관 근처 카페", "맛집 추천해 줘"]:
-    general.server_data(m, {"destination": "CDG", "origin": "ICN"}, lambda e: None, [], [], "ko")
-general.search_places_kakao, general.search_places_google = _k, _g
-check("한국식 지명(목포·○○역·○○동)은 카카오, 해외 명소는 Google, 지명 없으면 도착지(파리)", _c == ["kakao", "kakao", "kakao", ("google", "루브르 박물관 근처 카페"), ("google", "맛집 Paris")], _c)
+F = {"destination": "CDG", "origin": "ICN"}
+d2 = None
+for m in ["에펠탑 근처 맛집 추천해 줘", "도쿄 라멘 맛집", "루브르 박물관 근처 카페", "목포 맛집 추천해 줘", "연세대학교 근처 맛집 추천해 줘",
+          "강남역 근처 카페", "성수동 브런치 맛집", "맛집 추천해 줘"]:
+    d = general.server_data(m, F, lambda e: None, [], _s, "ko")
+    d2 = d2 or d
+check("해외는 Google 텍스트(종류 조건), 한국 도시는 Google 한국어, 한국 기준 장소는 주변 인기순, 지명 없으면 파리", calls == [
+    ("google", "에펠탑 근처 맛집", "restaurant", False), ("google", "도쿄 라멘 맛집", "restaurant", False),
+    ("google", "루브르 박물관 근처 카페", "cafe", False), ("google", "목포 맛집", "restaurant", True),
+    ("google_near", "연세대학교 신촌캠퍼스", "restaurant"), ("google_near", "강남역 2호선", "cafe"), ("google_near", "성수동", "restaurant"),
+    ("google", "맛집 Paris", "restaurant", False)], calls)
+calls.clear()
+general.search_places_google_near = lambda loc, kind: calls.append("google_near") or {"error": "daily place-search limit reached"}
+general.server_data("명동 카페 추천해 줘", F, lambda e: None, [], [], "ko")
+check("Google이 막히면 카카오 주변 검색으로", calls == ["google_near", ("kakao_near", "명동", "CE7")], calls)
+for n, f in _orig.items():
+    setattr(general, n, f)
+check("기준 장소 뽑기 (조사는 낱말 끝만: 에펠탑·의정부 그대로)", [general.landmark(m) for m in ["연세대학교 앞 맛집", "강남역에서 가까운 카페", "의정부 맛집", "에펠탑 근처 맛집", "맛집 추천해 줘"]]
+      == ["연세대학교", "강남역", "의정부", "에펠탑", ""])
+check("종류: 카페·관광지·그 밖은 음식점", [general.place_kind(m)["gtype"] for m in ["명동 카페", "파리 관광지", "목포 맛집"]] == ["cafe", "tourist_attraction", "restaurant"])
+check("기준 장소 머리말", general.place_reply({"source": "Google Maps", "near": "연세대학교 신촌캠퍼스", "places": [{"name": "x", "address": "y"}]}, "ko").startswith("연세대학교 신촌캠퍼스 근처 1.5km 안, Google Maps에서"))
 check("해외 장소 종류는 한국어로(이름은 원래대로)", general.type_label({"type_code": "french_restaurant", "type": "French restaurant"}, "ko") == "프랑스 음식점"
       and general.type_label({"type_code": "french_restaurant", "type": "French restaurant"}, "en") == "French restaurant")
-check("장소 자료는 '이 목록만 추천' + 지도 링크가 출처로", "recommend ONLY these" in d2 and [x["title"] for x in _s] == ["포엠", "Francette", "Francette"], _s)
+check("장소 자료는 '이 목록만 추천' + 지도 링크가 출처로", "recommend ONLY these" in d2 and _s[0]["title"] == "Francette" and any(x["title"] == "풀뜯는돼지" for x in _s), _s)
 check("지시문: 목록에 없는 가게 이름·주소 금지", "Never name a specific restaurant" in general.general_prompt(None, "Korean"))
 check("장소 낱말 (bar of soap·커피 주세요는 아님)", general.PLACE_WORDS.search("파리 관광지 추천") and general.PLACE_WORDS.search("a wine bar in Paris")
       and not general.PLACE_WORDS.search("bar of soap") and not general.PLACE_WORDS.search("커피 주세요"))

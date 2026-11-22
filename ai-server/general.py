@@ -440,6 +440,113 @@ def place_query(message, city_hint=""):
     return q
 
 
+# 무엇을 찾나 (v4.14 보강) — 종류 조건을 걸어 학교·회사 같은 곳이 맛집 목록에 섞이지 않게 (○○대학교 자체가 뜬 일)
+KIND_RULES = [  # (종류, 낱말, Google includedType, 카카오 분류 코드, 한국어 검색어)
+    ("cafe", re.compile(r"카페|커피|빵집|베이커리|디저트|cafe|café|coffee|bakery|カフェ|咖啡", re.I), "cafe", "CE7", "카페"),
+    ("bar", re.compile(r"술집|와인\s*바|wine\s*bar|cocktail\s*bar|펍|\bpub\b", re.I), "bar", "FD6", "술집"),
+    ("sight", re.compile(r"관광|명소|가\s*볼|볼거리|구경|박물관|미술관|전망대|공원|성당|attraction|sightseeing|museum|things\s+to\s+do|places?\s+to\s+(visit|see)|観光|景点|musée|sehenswürdig|turismo", re.I), "tourist_attraction", "AT4", "관광명소"),
+    ("food", re.compile(r".", re.S), "restaurant", "FD6", "맛집"),   # 그 밖(맛집·식당·먹을 곳…)은 음식점
+]
+
+
+def place_kind(message):
+    for kind, rx, gtype, kcode, ko in KIND_RULES:
+        if rx.search(message or ""):
+            return {"kind": kind, "gtype": gtype, "kcode": kcode, "ko": ko}
+
+
+NEAR_WORDS = re.compile(r"근처|주변|부근|인근|가까운|가까이|(?<=[가-힣])(에서|에|의)(?=\s|$)|(?<=\s)(앞|옆|쪽)(?=\s|$)|\b(near|around|close\s+to|by|in|at)\b", re.I)  # 조사는 낱말 끝에서만 (에펠탑·의정부의 '에·의' X)
+KOREA_CITY = re.compile(r"^(서울|부산|대구|광주|대전|울산|세종|인천|제주|서귀포|수원|성남|고양|용인|부천|안양|파주|김포|평택|화성|춘천|원주|강릉|속초|양양|평창"
+                        r"|청주|천안|공주|전주|군산|목포|여수|순천|광양|포항|경주|안동|구미|창원|김해|통영|거제|남해|진주)(시|도)?$")
+
+
+def landmark(message):
+    """'연세대학교 근처 맛집 추천해 줘' → '연세대학교' (기준 장소, 없으면 '')"""
+    q = PLACE_FILLER.sub(" ", message or "")
+    q = PLACE_WORDS.sub(" ", q)
+    for _, rx, _, _, _ in KIND_RULES[:-1]:
+        q = rx.sub(" ", q)
+    q = NEAR_WORDS.sub(" ", q)
+    return re.sub(r"\s+", " ", q).strip()[:40]
+
+
+def _norm(t):
+    return re.sub(r"[\s·\-_.()]", "", str(t or "")).lower()
+
+
+def kakao_locate(name):
+    """기준 장소를 카카오에서 찾는다 — 이름이 맞는 한국 장소가 있으면 {name, x, y}, 없으면 None (해외 장소는 없음)"""
+    if not KAKAO_KEY or not name or not _place_budget("kakao"):
+        return None
+    url = "https://dapi.kakao.com/v2/local/search/keyword.json?" + urllib.parse.urlencode({"query": name, "size": 5})
+
+    def fetch():
+        req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + KAKAO_KEY, "User-Agent": "cabin-care-assistant/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            docs = json.load(r).get("documents") or []
+        n = _norm(name)
+        for d in docs:
+            pn = _norm(d.get("place_name"))
+            if n and (n in pn or pn in n):
+                return {"name": d.get("place_name"), "x": float(d["x"]), "y": float(d["y"])}
+        return None
+    return _cached("kl:" + name, 3600, fetch)
+
+
+def search_places_kakao_near(loc, kind):
+    """카카오 분류 검색 — 기준 위치 반경 1.5km (Google이 막혔을 때 대신)"""
+    if not KAKAO_KEY or not _place_budget("kakao"):
+        return {"error": "daily place-search limit reached"}
+    url = "https://dapi.kakao.com/v2/local/search/category.json?" + urllib.parse.urlencode(
+        {"category_group_code": kind["kcode"], "x": loc["x"], "y": loc["y"], "radius": 1500, "sort": "accuracy", "size": 5})
+
+    def fetch():
+        req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + KAKAO_KEY, "User-Agent": "cabin-care-assistant/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            docs = json.load(r).get("documents") or []
+        return {"source": "Kakao Map", "places": [{
+            "name": d.get("place_name", "")[:80], "category": (d.get("category_name") or "").split(" > ")[-1][:40],
+            "address": (d.get("road_address_name") or d.get("address_name") or "")[:120], "phone": (d.get("phone") or "")[:20],
+            "map": (d.get("place_url") or "").replace("http://", "https://", 1)} for d in docs[:5]]}
+    return _cached("kn:" + url, 3600, fetch)
+
+
+GOOGLE_MASK = ("places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,"
+               "places.currentOpeningHours.openNow,places.googleMapsUri,places.primaryType,places.primaryTypeDisplayName")
+PRICE = {"PRICE_LEVEL_INEXPENSIVE": "€", "PRICE_LEVEL_MODERATE": "€€", "PRICE_LEVEL_EXPENSIVE": "€€€", "PRICE_LEVEL_VERY_EXPENSIVE": "€€€€"}
+
+
+def _google_places(endpoint, body):
+    req = urllib.request.Request("https://places.googleapis.com/v1/places:" + endpoint, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
+                                          "X-Goog-FieldMask": GOOGLE_MASK, "User-Agent": "cabin-care-assistant/1.0"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        places = json.load(r).get("places") or []
+    out = []
+    for p_ in places:
+        oh = (p_.get("currentOpeningHours") or {})
+        out.append({"name": ((p_.get("displayName") or {}).get("text") or "")[:80],
+                    "type": ((p_.get("primaryTypeDisplayName") or {}).get("text") or "")[:40], "type_code": p_.get("primaryType", ""),
+                    "rating": p_.get("rating"), "reviews": p_.get("userRatingCount"),
+                    "price": PRICE.get(p_.get("priceLevel"), "").replace("€", "₩") if body.get("languageCode") == "ko" else PRICE.get(p_.get("priceLevel"), ""),
+                    "open_now": oh.get("openNow") if "openNow" in oh else None,
+                    "address": re.sub(r"^대한민국\s+", "", p_.get("formattedAddress") or "")[:140], "map": p_.get("googleMapsUri", "")})
+    # 리뷰가 아주 적은 곳은 뒤로 (인기순은 유지)
+    out.sort(key=lambda x: (x.get("reviews") or 0) < 20)
+    return {"source": "Google Maps", "places": out[:5], "note": "Google does not provide menus here; the map link shows menus, photos and reviews."}
+
+
+def search_places_google_near(loc, kind):
+    """Google 주변 검색 — 카카오가 찾은 한국 기준 위치 반경 1.5km, 종류 조건 + 인기순 (★평점)"""
+    if not GOOGLE_KEY:
+        return {"error": "place search is not configured"}
+    if not _place_budget("google"):
+        return {"error": "daily place-search limit reached"}
+    body = {"includedTypes": [kind["gtype"]], "maxResultCount": 10, "rankPreference": "POPULARITY", "languageCode": "ko",
+            "locationRestriction": {"circle": {"center": {"latitude": loc["y"], "longitude": loc["x"]}, "radius": 1500.0}}}
+    return _cached("gn:{:.4f},{:.4f}:{}".format(loc["y"], loc["x"], kind["gtype"]), 3600, lambda: _google_places("searchNearby", body))
+
+
 def search_places_kakao(query):
     if not KAKAO_KEY:
         return {"error": "Korean place search is not configured"}
@@ -466,35 +573,17 @@ def search_places_kakao(query):
     return _cached("pk:" + url, 3600, fetch)
 
 
-def search_places_google(query, lang="ko"):
+def search_places_google(query, lang="ko", kind=None, korea=False):
     if not GOOGLE_KEY:
         return {"error": "place search is not configured"}
     if not _place_budget("google"):
         return {"error": "daily place-search limit reached"}
     # 이름·주소는 원래대로(영어 요청 = 간판 이름 'Le Suffren', 현지 주소) — 한국어로 받으면 '수프렌'처럼 바뀌어 현지에서 찾기 어려움
-    body = {"textQuery": query[:100], "pageSize": 5, "languageCode": "en"}
+    body = {"textQuery": query[:100], "pageSize": 10, "languageCode": "ko" if korea else "en"}
+    if kind:  # 종류 조건 (학교·회사가 섞이지 않게)
+        body.update(includedType=kind["gtype"], strictTypeFiltering=True)
     # 평점·영업 여부·가격대는 Enterprise 항목(무료 월 1,000회). 사진·리뷰 본문은 받지 않는다(요금·지어내기 방지)
-    mask = ("places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,"
-            "places.currentOpeningHours.openNow,places.googleMapsUri,places.primaryType,places.primaryTypeDisplayName")
-
-    def fetch():
-        req = urllib.request.Request("https://places.googleapis.com/v1/places:searchText", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
-                                              "X-Goog-FieldMask": mask, "User-Agent": "cabin-care-assistant/1.0"})
-        with urllib.request.urlopen(req, timeout=10) as r:
-            places = json.load(r).get("places") or []
-        price = {"PRICE_LEVEL_INEXPENSIVE": "€", "PRICE_LEVEL_MODERATE": "€€", "PRICE_LEVEL_EXPENSIVE": "€€€", "PRICE_LEVEL_VERY_EXPENSIVE": "€€€€"}
-        out = []
-        for p_ in places[:5]:
-            oh = (p_.get("currentOpeningHours") or {})
-            out.append({"name": ((p_.get("displayName") or {}).get("text") or "")[:80],
-                        "type": ((p_.get("primaryTypeDisplayName") or {}).get("text") or "")[:40], "type_code": p_.get("primaryType", ""),
-                        "rating": p_.get("rating"), "reviews": p_.get("userRatingCount"),
-                        "price": price.get(p_.get("priceLevel"), ""),
-                        "open_now": oh.get("openNow") if "openNow" in oh else None,
-                        "address": (p_.get("formattedAddress") or "")[:140], "map": p_.get("googleMapsUri", "")})
-        return {"source": "Google Maps", "places": out, "note": "Google does not provide menus here; the map link shows menus, photos and reviews."}
-    return _cached("pg:" + body["textQuery"], 3600, fetch)
+    return _cached("pg:" + json.dumps(body, sort_keys=True, ensure_ascii=False), 3600, lambda: _google_places("searchText", body))
 
 
 # Google 장소 종류 → 한국어 (그 밖의 언어·모르는 종류는 Google 영어 이름 그대로)
@@ -541,6 +630,8 @@ def place_reply(r, lang):
     head, tail = PLACE_REPLY.get(lang, PLACE_REPLY["en"])
     opn, cls, rev = PLACE_OPEN.get(lang, PLACE_OPEN["en"])
     lines = [head.format(src=r.get("source", ""))]
+    if r.get("near"):
+        lines[0] = {"ko": "{} 근처 1.5km 안, ", "en": "Within 1.5 km of {}, "}.get(lang, "Near {}, ").format(r["near"]) + lines[0]
     for i, x in enumerate(places, 1):
         bits = [x["name"]]
         if x.get("rating"):
@@ -605,15 +696,29 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
     if PLACE_WORDS.search(message or ""):
         abroad_city = next((c for c in cities(message) if c not in ("ICN", "GMP", "CJU")), None)
         abroad = bool(abroad_city) or bool(ABROAD_WORDS.search(message or ""))
-        korea = not abroad and (KOREA_WORDS.search(message or "") or KOREA_PLACE.search(message or "")
-                                or any(c in ("ICN", "GMP", "CJU") for c in cities(message)))
+        kind = place_kind(message)
+        lm = "" if abroad else landmark(message)
         emit({"type": "tool", "name": "search_places"})
         used.append("search_places")
-        if korea and not abroad_city:
-            r = _safe(search_places_kakao, place_query(message))
+        if abroad:  # 해외 명소·도시를 말함 → Google 텍스트 검색 (종류 조건)
+            r = _safe(search_places_google, place_query(message), lang, kind)
+        elif lm and KOREA_CITY.match(lm):  # 한국 도시 이름만 (목포 맛집) → Google 텍스트 검색, 한국어 이름
+            r = _safe(search_places_google, "{} {}".format(lm, kind["ko"]), lang, kind, True)
+            if r.get("error") or not r.get("places"):
+                r = _safe(search_places_kakao, "{} {}".format(lm, kind["ko"]))
         else:
-            city = "" if abroad else {"CDG": "Paris", "NRT": "Tokyo", "KIX": "Osaka"}.get(dest, "")  # 해외 지명을 말했으면 그대로
-            r = _safe(search_places_google, place_query(message, city), lang)
+            loc = _safe(kakao_locate, lm) if lm else None
+            loc = loc if (loc and "x" in loc) else None
+            if loc:  # 카카오가 찾은 한국 기준 장소(○○대학교·○○역) → 그 주변 1.5km를 Google 인기순 ★평점, 막히면 카카오
+                r = _safe(search_places_google_near, loc, kind)
+                if r.get("error") or not r.get("places"):
+                    r = _safe(search_places_kakao_near, loc, kind)
+                r["near"] = loc["name"]
+            elif KOREA_WORDS.search(message or "") or KOREA_PLACE.search(message or ""):  # 한국 같지만 기준 장소를 못 찾음 → 카카오 글자 검색
+                r = _safe(search_places_kakao, place_query(message))
+            else:  # 장소 이름이 없음(맛집 추천해 줘) → 도착 도시 기준 Google
+                city = {"CDG": "Paris", "NRT": "Tokyo", "KIX": "Osaka"}.get(dest, "")
+                r = _safe(search_places_google, place_query(message, city), lang, kind)
         for x in r.get("places") or []:
             if str(x.get("map", "")).startswith("https://"):
                 sources.append({"title": x["name"], "source": r.get("source", ""), "link": x["map"]})
