@@ -10,6 +10,7 @@
 - **일반 대화가 아는 것**: 도착지·주요 공항 날씨(Open-Meteo), 최근 뉴스 제목(Google 뉴스 RSS, 출처 표시), 다른 항공편 최저가 검색 링크, 검수한 항공 상식 28개(창문 덮개·귀 먹먹함·난기류·시차·보조배터리·프랑스 무비자·CDG→파리 시내…), 번역·여행 팁. 날씨·뉴스·링크·상식은 서버가 미리 가져와 붙임(모델이 도구를 안 부르고 지어내던 일)
 - **보안**: AI가 만든 글은 실행되지 않음, 도구 4개뿐·입력은 서버가 검사, 지시문 보기·규칙 무시·관리자 모드·비밀번호·SQL·해킹은 서버가 바로 거절(7개 언어), 점검에 공격 7문항
 - **스트리밍** `POST /v1/assist/stream`(NDJSON) — 첫 글자 약 2~3초. 응답에 `track`·`tools`·`sources`
+- **AI 공개 주소를 내 도메인으로**: `https://ai.dejavahi.com`(고객 앱용)·`https://ai-demo.dejavahi.com`(시연용), Cloudflare 고정 터널(`ai-server/cf_tunnel.sh`, 서울 연결). Tailscale Funnel은 도쿄 중계라 요청마다 4~10초 더 걸려 예비로(`publish_url.py --funnel`). 서비스 요청 9~18초 → 약 5.5초. 시연 DB 등록 `supabase/demo/ai_url.sql`
 - **AI 시험 화면**: 폰 모양 승객 화면 + 개발 패널, **DB 없이**(가상 KE901) 기본, 공격 시험 버튼
 - 고객 앱용 AI는 그대로. DB 변경 없음. 점검: `bench.py --tracks` 서비스 31/31 ×3 + 일반·공격 16/16 ×3 / `test_assistant.py`
 

@@ -250,6 +250,7 @@ flutter run --dart-define-from-file=../config/types/typeD.json
 | 할 일 | 명령 |
 |---|---|
 | AI 지시문 바로 시험 | `sh ai-server/dev.sh` → 브라우저 AI 시험 화면 `http://localhost:8790/playground` (폰 모양 승객 화면 + 개발 패널, 'DB 없이' 가상 KE901, 모델은 젯슨) |
+| AI 공개 주소 | `https://ai.dejavahi.com`(고객 앱용)·`https://ai-demo.dejavahi.com`(시연용) — Cloudflare 고정 터널 `sh ai-server/cf_tunnel.sh`, 등록 `python3 ai-server/publish_url.py` |
 | AI 서버 코드 배포 | `sh ai-server/deploy.sh --all` (고객 앱용 :8787 + QR 웹 시연용 :8788, 한쪽만이면 옵션 없이·`--demo`, 확인은 `/health`의 `supabase`) |
 | 고정 주소를 앱에 알려 주기 (처음 한 번, 주소를 바꿨을 때만) | `python3 ai-server/publish_url.py` |
 | (예비) Cloudflare 임시 터널을 띄우고 그 주소 등록 | `sh ai-server/start_tunnel.sh` → `python3 ai-server/publish_url.py --cloudflare` |
