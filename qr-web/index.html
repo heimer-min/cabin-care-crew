@@ -7,6 +7,12 @@
 <meta name="color-scheme" content="light only">
 <meta name="theme-color" content="#99CCFF">
 <title>CABIN CARE</title>
+<!-- 링크 미리보기(카톡·문자 등): 글자만. 그림 태그(img·og:image)를 두지 않음 — 있으면 작은 토끼 얼굴을 크게 늘려 보여 줌(UI_SPEC 7.5) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CABIN CARE">
+<meta property="og:title" content="CABIN CARE 탑승권">
+<meta property="og:description" content="좌석에서 기내 서비스를 요청할 수 있는 탑승권입니다.">
+<meta name="description" content="좌석에서 기내 서비스를 요청할 수 있는 탑승권입니다.">
 <!--
   (시연 브랜치) 좌석 QR 첫 화면 — 탑승권. UI_SPEC 7.5
   디자인은 디자인 스튜디오(docs/design/ticket_studio.html)와 같은 HTML/CSS 코드로 그린다 → 스튜디오에서 본 모습 그대로.
@@ -32,7 +38,7 @@
   .hdr{position:relative;z-index:20;box-shadow:0 1px 0 rgba(255,255,255,.25);height:calc(58px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;background:var(--hdr);border-radius:0 0 22px 22px;color:var(--hdrText);font-weight:800;letter-spacing:2px;font-size:13px}
   .hdrIn{width:100%;max-width:560px;padding:0 16px 0 20px;display:flex;align-items:center;justify-content:space-between;gap:10px}
   .brand{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .hdr i{font-style:normal;color:var(--hdrAccent)} .hdr img.face{width:19px;height:19px;border-radius:50%;vertical-align:-4px;margin:0 1px;border:1.5px solid #fff;background:linear-gradient(135deg,#CFE6FF,#FFFFDD);box-shadow:0 1px 3px rgba(11,37,64,.25)} /* 토끼 승무원 얼굴 (예전 ✦) */ .hdr small{font-size:10px;letter-spacing:1.6px;color:var(--hdrSub);margin-left:6px}
+  .hdr i{font-style:normal;color:var(--hdrAccent)} .hdr .face{display:inline-block;width:19px;height:19px;border-radius:50%;vertical-align:-4px;margin:0 1px;border:1.5px solid #fff;background:url(brand_face.png) center/cover,linear-gradient(135deg,#CFE6FF,#FFFFDD);box-shadow:0 1px 3px rgba(11,37,64,.25)} /* 토끼 승무원 얼굴 (예전 ✦) — img 태그가 아니라 바탕 그림: 링크 미리보기에 안 잡히게 */ .hdr small{font-size:10px;letter-spacing:1.6px;color:var(--hdrSub);margin-left:6px}
   /* 언어 알약 → 다이내믹 아일랜드처럼 펼쳐짐 */
   .langWrap{position:relative;width:var(--pw,118px);height:40px}
   .island{letter-spacing:0;position:absolute;right:0;top:0;width:var(--pw,118px);height:40px;border-radius:20px;background:var(--pillBg);border:1px solid var(--pillLine);color:var(--pillText);overflow:hidden;
@@ -114,7 +120,7 @@
 </head>
 <body>
 <header class="hdr"><div class="hdrIn">
-  <span class="brand">CABIN CARE <img class="face" src="brand_face.png" alt=""><small id="brandSub">AIRLINE</small></span>
+  <span class="brand">CABIN CARE <span class="face" role="img" aria-hidden="true"></span><small id="brandSub">AIRLINE</small></span>
   <div class="langWrap" id="langWrap"><div class="island" id="island">
     <div class="ihead" id="ihead"><span class="g">🌐</span><span><em>LANGUAGE</em><b id="langCur">한국어</b></span><span class="car">▾</span></div>
     <div class="ilist" id="ilist"></div>
@@ -155,7 +161,7 @@ const DEPTH_BY_TIER = {
   prestige: { para: 1.6, vig: 0, deb: 2.5, thick: 0, tmax: 12 },
   economy: { para: 1, vig: 0, deb: 0, thick: 0, tmax: 12 },
 };
-const METEOR = { style: 'dream', rate: 1.4, speed: 0.25, life: 2.3, len: 1.7, width: 1, glow: 9, head: 0.3, curve: 0, dust: 1.35, color: 'aqua' }; // 2026-11-21 사용자 결정: 천천히 흐르는 물빛 유성 + 반짝이 가루 많이
+const METEOR = { style: 'classic', rate: 2.1, speed: 1, life: 1, len: 1, width: 1.6, glow: 8, head: 0, curve: 0, dust: 0, color: 'aqua' }; // 2026-11-23 사용자 재결정: 빠른 선 유성, 자주(2.1배), 물빛 꼬리, 가루 없음
 // 미리보기: 주소에 &meteor=2 (빈도) / &mstyle=dream (모양)
 { const q = new URLSearchParams(location.search); if (q.get('meteor')) METEOR.rate = Number(q.get('meteor')); if (q.get('mstyle')) METEOR.style = q.get('mstyle'); }
 

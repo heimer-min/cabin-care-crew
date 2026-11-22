@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CABIN CARE | 시연 QR 6개</title>
+<!-- 링크 미리보기(카톡·문자 등): 글자만. 그림 태그(img·og:image)를 두지 않음 — 있으면 작은 토끼 얼굴을 크게 늘려 보여 줌(UI_SPEC 7.5) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CABIN CARE">
+<meta property="og:title" content="CABIN CARE 시연 QR">
+<meta property="og:description" content="시연 좌석 QR 6개와 탑승권 링크">
+<meta name="description" content="시연 좌석 QR 6개와 탑승권 링크">
 <!-- (시연 브랜치) QR 사이트(qr-web)와 함께 배포되는 페이지. 시연 좌석 QR 6개를 한눈에: 듀티·좌석·탑승객 이름(demo_seats)·링크·QR. UI_SPEC 7.6 -->
 <style>
   :root{--n:#142f4e;--g:#c9aa73}
@@ -29,7 +35,7 @@
 </head>
 <body>
 <main>
-  <h1>CABIN CARE <img src="brand_face.png" alt="" style="width:24px;height:24px;border-radius:50%;vertical-align:-4px;border:2px solid #fff;box-shadow:0 1px 3px rgba(11,37,64,.25)"> 시연 QR 6개</h1>
+  <h1>CABIN CARE <span role="img" aria-hidden="true" style="display:inline-block;background:url(brand_face.png) center/cover;width:24px;height:24px;border-radius:50%;vertical-align:-4px;border:2px solid #fff;box-shadow:0 1px 3px rgba(11,37,64,.25)"></span> 시연 QR 6개</h1>
   <p class="desc">KE901 인천 → 파리 · 기체 HL8250. 듀티 구역마다 좌석 하나씩입니다. 탑승객 이름은 시연 DB의 <code>demo_seats</code> 표에서 읽습니다.</p>
   <div class="bar">승객 웹 주소 <input id="base"> <button id="apply">적용</button> <button onclick="print()">인쇄</button></div>
   <div class="warn hidden" id="warn">⚠️ 지금 주소(localhost)는 이 컴퓨터에서만 열립니다. 폰으로 찍어 보려면 Mac 주소(예: http://192.168.50.98:5177/)나 배포 주소를 넣으세요.</div>
