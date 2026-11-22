@@ -13,7 +13,7 @@
 - **AI 공개 주소를 내 도메인으로**: `https://ai.dejavahi.com`(고객 앱용)·`https://ai-demo.dejavahi.com`(시연용), Cloudflare 고정 터널(`ai-server/cf_tunnel.sh`, 서울 연결). Tailscale Funnel은 도쿄 중계라 요청마다 4~10초 더 걸려 예비로(`publish_url.py --funnel`). 서비스 요청 9~18초 → 약 5.5초. 시연 DB 등록 `supabase/demo/ai_url.sql`
 - **장소 추천(시연용 AI)**: 식당·카페·관광지를 물으면 한국은 카카오 로컬, 해외는 Google Places로 실제 검색해 서버가 목록 답(이름·★평점·리뷰 수·가격대·영업 여부·주소·지도 링크). 키는 젯슨에만(`sh ai-server/set_key.sh kakao|google`), 하루 상한·1시간 캐시. 목록에 없는 가게는 말하지 않음
 - **열린 문 줄이기**: 예전 공개 주소 Tailscale Funnel과 Cloudflare 임시 터널(`cabin-tunnel`)을 끔 — 공개 주소는 `ai`·`ai-demo.dejavahi.com` 둘뿐(Tailscale은 SSH용으로 유지)
-- **전 세계 날씨(시연용 AI)**: 공항 6곳 → 아무 도시(해외 Open-Meteo 지오코딩, 한국 카카오 좌표), 날씨만 물으면 서버가 숫자를 넣어 답(기온을 빼먹던 일)
+- **전 세계 날씨(시연용 AI)**: 공항 6곳 → 아무 도시(해외 Open-Meteo 지오코딩, 한국 카카오 좌표), 날씨만 물으면 서버가 숫자를 넣어 답(기온을 빼먹던 일), 영어 어순("weather in London now"·"London weather"·"raining in Berlin")과 질문 언어의 도시 이름
 - **분류 보강**: 알레르기·상식 질문은 서버가 먼저 분류(상식 규칙은 서비스 낌새가 없을 때만 — 넣었다가 서비스 33→27로 떨어진 일), 알레르기 질문의 잘못된 응급 표시 끔(두 서버)
 - **길찾기 링크(시연용 AI)**: "○○에서 ○○까지 어떻게 가요"면 해외 Google 지도 대중교통 / 한국 카카오맵 길찾기 링크와 짧은 답(외부 API·비용 없음, 노선·시간을 지어내지 않음), 공항→시내는 검수한 상식도 함께
 - **항공 상식 40개(사용자 검증본)**: 12개 추가, 루아시버스 종료(2026-02-28)·보조배터리 국토부 기준(2026-04-20) 반영, 문서 고르기를 IDF 점수로·번역 요청 제외
