@@ -76,6 +76,13 @@
    "curve": 0,
    "dust": 1.35,
    "color": "aqua"
+  },
+  "depth": {
+   "para": 1.4,
+   "vig": 0,
+   "deb": 2.5,
+   "thick": 0,
+   "tmax": 12
   }
  },
  "prestige": {
@@ -129,7 +136,14 @@
   "halo": 0.5,
   "haloColor": "#E7B9A0",
   "skyT": "clouds",
-  "skyTAmt": 0.7
+  "skyTAmt": 0.7,
+  "depth": {
+   "para": 1.6,
+   "vig": 0,
+   "deb": 2.5,
+   "thick": 0,
+   "tmax": 12
+  }
  },
  "economy": {
   "name": "ECONOMY CLASS",
@@ -167,6 +181,13 @@
   "btnText": "#102B48",
   "halo": 0.45,
   "haloColor": "#7FB2E5",
-  "skyT": "none"
+  "skyT": "none",
+  "depth": {
+   "para": 1,
+   "vig": 0,
+   "deb": 0,
+   "thick": 0,
+   "tmax": 12
+  }
  }
 }
