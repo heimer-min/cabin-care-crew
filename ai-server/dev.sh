@@ -11,10 +11,10 @@ TUNNEL=11435
 VENV="$HOME/.cache/cabin-ai-dev-venv"   # 저장소 밖 (fastapi·uvicorn)
 
 if [ "$1" = "--portfolio" ]; then
-  CONFIG_TEXT=$(cat "$DIR/../packages/cabin_core/lib/config.dart"); WHICH="포트폴리오 DB"; CATALOG=catalog.json
+  CONFIG_TEXT=$(cat "$DIR/../packages/cabin_core/lib/config.dart"); WHICH="포트폴리오 DB"; CATALOG=catalog.json; GENERAL=0
 else
   git -C "$DIR/.." fetch -q origin demo-paris 2>/dev/null || true
-  CONFIG_TEXT=$(git -C "$DIR/.." show origin/demo-paris:packages/cabin_core/lib/config.dart); WHICH="시연 DB"; CATALOG=catalog_demo.json
+  CONFIG_TEXT=$(git -C "$DIR/.." show origin/demo-paris:packages/cabin_core/lib/config.dart); WHICH="시연 DB"; CATALOG=catalog_demo.json; GENERAL=1
 fi
 SUPABASE_URL=$(printf '%s' "$CONFIG_TEXT" | grep -o "https://[a-z0-9]*\.supabase\.co" | head -1)
 SUPABASE_KEY=$(printf '%s' "$CONFIG_TEXT" | grep -o "sb_publishable_[A-Za-z0-9_-]*" | head -1)
@@ -41,6 +41,6 @@ kill -0 $SSH_PID 2>/dev/null || { echo "젯슨 터널 실패 — 젯슨이 켜�
 echo "AI 시험 서버: http://localhost:$PORT/playground  ($WHICH, 목록 $CATALOG, 모델은 젯슨)"
 [ -n "$NO_OPEN" ] || (sleep 3; open "http://localhost:$PORT/playground" 2>/dev/null || echo "→ 브라우저가 저절로 안 열리면 주소창에 http://localhost:$PORT/playground 를 직접 입력하세요" >&2) &
 cd "$DIR"
-SUPABASE_URL=$SUPABASE_URL SUPABASE_KEY=$SUPABASE_KEY OLLAMA_URL=http://127.0.0.1:$TUNNEL PLAYGROUND=1 CATALOG_FILE=$CATALOG \
+SUPABASE_URL=$SUPABASE_URL SUPABASE_KEY=$SUPABASE_KEY OLLAMA_URL=http://127.0.0.1:$TUNNEL PLAYGROUND=1 CATALOG_FILE=$CATALOG GENERAL=$GENERAL \
   RATE_PER_MIN=1000 QR_IP_PER_MIN=1000 QR_TAIL_PER_MIN=1000 \
   "$VENV/bin/uvicorn" app:app --host 127.0.0.1 --port $PORT --reload

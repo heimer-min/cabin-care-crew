@@ -18,6 +18,7 @@ GET  /health      → {ok, model, ollama, supabase}
 """
 import json
 import os
+import queue
 import re
 import threading
 import time
@@ -27,9 +28,11 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 import assistant
+import general
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")  # 공개(publishable) 키
@@ -39,6 +42,11 @@ QR_IP_PER_MIN = int(os.environ.get("QR_IP_PER_MIN", "20"))        # 좌석 QR: �
 QR_TAIL_PER_MIN = int(os.environ.get("QR_TAIL_PER_MIN", "60"))    # 좌석 QR: 기체당 (젯슨 하나를 지키는 마지막 줄)
 # 시험 화면 (v4.13, dev.sh만 켬): GET /playground, /playground/prompt, 답에 dropped·flight를 함께. 젯슨 배포에서는 꺼짐
 PLAYGROUND = os.environ.get("PLAYGROUND") == "1"
+# 두 트랙 (v4.14, docs/DESIGN_AI_TRACKS.md): 분류 → 서비스(트랙 1) / 일반 대화(트랙 2). 시연용 컨테이너·dev.sh만 켬
+GENERAL = os.environ.get("GENERAL") == "1"
+# 시험 화면의 'DB 없이' 모드 (PLAYGROUND일 때만 받음): Supabase를 부르지 않는 가상 항공편
+MOCK_FLIGHT = {"flight_no": "KE901", "origin": "ICN", "destination": "CDG", "dep": "12:05", "arr": "18:35",
+               "seat": "30C", "model": "B777-300ER", "duration": "14 h 30 min"}
 
 app = FastAPI(title="CABIN CARE AI", docs_url=None, redoc_url=None)
 # 회원 토큰이나 운항 중인 기체·좌석이 있어야 쓸 수 있으므로 출처는 열어 둔다(웹 빌드·QR 웹에서 부름)
@@ -52,6 +60,7 @@ class AssistIn(BaseModel):
     # 좌석 QR (v4.13) — 로그인 없이 기체 번호 + 좌석
     tail_no: Optional[str] = Field(None, max_length=12)
     seat: Optional[str] = Field(None, max_length=5)
+    mock: bool = False  # 시험 화면 'DB 없이' (PLAYGROUND일 때만 의미 있음)
     # 앞 대화 (v4.12) — 모양·크기는 assistant.clean_history가 다시 검사
     history: List[Dict[str, Any]] = Field(default_factory=list, max_length=20)
 
@@ -253,8 +262,11 @@ def health():
     return {"ok": ollama, "model": MODEL, "ollama": ollama, "supabase": ref}
 
 
-@app.post("/v1/assist")
-def assist(body: AssistIn, request: Request, authorization: Optional[str] = Header(None)):
+def _check(body, request, authorization):
+    """누가 무엇으로 묻는지 확인하고 횟수 제한 → (항공편 정보, 품절). 실패는 HTTP 오류 (스트리밍 전에)"""
+    if PLAYGROUND and body.mock:
+        flight = dict(MOCK_FLIGHT, seat=(body.seat or "30C").strip().upper()[:4])
+        return flight, {"items": set(), "meals": set()}
     if authorization or not (body.tail_no or body.seat):
         # ① 회원 (고객 앱) — 토큰이 없고 좌석 QR 값도 없으면 401
         uid, token = user_of(authorization)
@@ -266,15 +278,65 @@ def assist(body: AssistIn, request: Request, authorization: Optional[str] = Head
         rate_limit(("ip:" + client_ip(request), QR_IP_PER_MIN))
         flight = qr_flight(tail, seat)
         rate_limit(("seat:" + tail + ":" + seat, RATE_PER_MIN), ("tail:" + tail, QR_TAIL_PER_MIN))
-    try:
-        out = assistant.ask(body.message.strip(), MODEL, flight, body.lang, off=unavailable(), history=body.history)
-    except Exception:
-        raise HTTPException(503, "AI_UNAVAILABLE")
+    return flight, unavailable()
+
+
+def _answer(body, flight, off, on_event=None):
+    """분류 → 트랙 1(assistant.ask) 또는 트랙 2(general.answer). GENERAL이 꺼져 있으면 v4.13과 같다"""
+    msg = body.message.strip()
+    stop = general.blocked(msg, body.lang) if GENERAL else None
+    if stop:  # 지시 바꾸기·빼내기·해킹 시도 — 모델에 보내지 않음
+        if on_event:
+            on_event({"type": "start", "track": "general"})
+        return stop
+    track = general.route(msg, MODEL, body.history) if GENERAL else "service"
+    if on_event:
+        on_event({"type": "start", "track": track})
+    if track == "general":
+        out = general.answer(msg, MODEL, flight, body.lang, history=body.history, on_event=on_event)
+    else:
+        out = assistant.ask(msg, MODEL, flight, body.lang, off=off, history=body.history)
+        if GENERAL:
+            out["track"] = "service"
     if PLAYGROUND:
         out["flight"] = flight  # 시험 화면: 모델이 본 항공편 정보 (dropped = 목록과 안 맞아 버린 항목)
     else:
         out.pop("dropped", None)
     return out
+
+
+@app.post("/v1/assist")
+def assist(body: AssistIn, request: Request, authorization: Optional[str] = Header(None)):
+    flight, off = _check(body, request, authorization)
+    try:
+        return _answer(body, flight, off)
+    except Exception:
+        raise HTTPException(503, "AI_UNAVAILABLE")
+
+
+@app.post("/v1/assist/stream")
+def assist_stream(body: AssistIn, request: Request, authorization: Optional[str] = Header(None)):
+    """같은 입력, NDJSON 한 줄씩: start → tool → delta(트랙 2만) → done(result) | error (v4.14)"""
+    flight, off = _check(body, request, authorization)
+    events = queue.Queue()
+
+    def work():
+        try:
+            events.put({"type": "done", "result": _answer(body, flight, off, on_event=events.put)})
+        except Exception:
+            events.put({"type": "error", "code": "AI_UNAVAILABLE"})
+        events.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def gen():
+        while True:
+            e = events.get()
+            if e is None:
+                return
+            yield json.dumps(e, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ---------- 시험 화면 (dev.sh로 Mac에서 띄울 때만) ----------
@@ -286,13 +348,23 @@ if PLAYGROUND:
         return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "playground.html"))
 
     @app.get("/playground/prompt", response_class=PlainTextResponse)
-    def playground_prompt(tail_no: str = "", seat: str = "", conversation: bool = False):
-        # 모델이 받는 지시문 그대로 (좌석 QR 기준 항공편 포함)
+    def playground_prompt(tail_no: str = "", seat: str = "", conversation: bool = False, mock: bool = False, track: str = "service"):
+        # 모델이 받는 지시문 그대로 (좌석 QR 기준 항공편 포함) — track=general이면 트랙 2, route면 분류 지시문
         flight = None
-        if tail_no or seat:
+        if mock:
+            flight = dict(MOCK_FLIGHT, seat=(seat or "30C").upper()[:4])
+        elif tail_no or seat:
             tail, s = qr_seat(tail_no, seat)
             flight = qr_flight(tail, s)
+        if track == "general":
+            return general.general_prompt(flight, "Korean")
+        if track == "route":
+            return general.ROUTE_PROMPT
         return assistant.system_prompt(flight, conversation)
+
+    @app.get("/playground/config")
+    def playground_config():
+        return {"general": GENERAL, "catalog": assistant.CATALOG_FILE, "supabase": SUPABASE_URL.split("//")[-1].split(".")[0] if SUPABASE_URL else None}
 
 
 @app.on_event("startup")
