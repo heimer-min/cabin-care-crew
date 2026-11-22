@@ -59,7 +59,7 @@ sh ai-server/deploy.sh
 - 처음 만들기: Cloudflare 대시보드 **Networking → Tunnels → Create a tunnel → Cloudflared**(이름 cabin-ai) → Mac 프로젝트 폴더에서 `sh ai-server/cf_tunnel.sh`(설치 명령이나 토큰을 붙여 넣으면 화면에 안 보이게 받아 젯슨에만 넣음). 터널 ID(36자)는 토큰이 아닙니다.
 - 주소 연결: 터널 → **Routes → Add route → Published application**, Service URL은 **`http://127.0.0.1:8787`** / **`http://127.0.0.1:8788`** (`https`로 하면 502, `localhost`는 젯슨에서 IPv6로 풀려 닿지 않음).
 - DB 등록: 포트폴리오 `python3 ai-server/publish_url.py`(기본이 내 도메인), 시연 `supabase/demo/ai_url.sql`.
-- Funnel(`https://hi-xavier.taild87456.ts.net`, `:8443`)은 예비 — 도쿄 중계라 요청마다 4~10초 더 걸림.
+- **Funnel(`https://hi-xavier.taild87456.ts.net`, `:8443`)과 Cloudflare 임시 터널(`cabin-tunnel`)은 v4.14에서 껐습니다**(열린 문을 줄이려고). 지금 젯슨으로 들어오는 공개 주소는 `ai.dejavahi.com`·`ai-demo.dejavahi.com` 둘뿐입니다. Tailscale 자체는 집 밖에서 SSH로 들어오는 길이라 그대로 둡니다. 다시 켜야 하면 아래 Funnel 절의 `tailscale funnel --bg` / `start_tunnel.sh`.
 - Cloudflare는 파이썬 기본 접속 표시 `Python-urllib`를 막습니다(오류 1010). 스크립트는 다른 이름을 씁니다.
 
 **AI 서버는 두 개입니다 (v4.13).** AI 모델(Ollama)은 하나를 같이 쓰고, 서버만 각자 다른 Supabase를 봅니다.

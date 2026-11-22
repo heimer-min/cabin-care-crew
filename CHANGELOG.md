@@ -12,6 +12,8 @@
 - **스트리밍** `POST /v1/assist/stream`(NDJSON) — 첫 글자 약 2~3초. 응답에 `track`·`tools`·`sources`
 - **AI 공개 주소를 내 도메인으로**: `https://ai.dejavahi.com`(고객 앱용)·`https://ai-demo.dejavahi.com`(시연용), Cloudflare 고정 터널(`ai-server/cf_tunnel.sh`, 서울 연결). Tailscale Funnel은 도쿄 중계라 요청마다 4~10초 더 걸려 예비로(`publish_url.py --funnel`). 서비스 요청 9~18초 → 약 5.5초. 시연 DB 등록 `supabase/demo/ai_url.sql`
 - **장소 추천(시연용 AI)**: 식당·카페·관광지를 물으면 한국은 카카오 로컬, 해외는 Google Places로 실제 검색해 서버가 목록 답(이름·★평점·리뷰 수·가격대·영업 여부·주소·지도 링크). 키는 젯슨에만(`sh ai-server/set_key.sh kakao|google`), 하루 상한·1시간 캐시. 목록에 없는 가게는 말하지 않음
+- **열린 문 줄이기**: 예전 공개 주소 Tailscale Funnel과 Cloudflare 임시 터널(`cabin-tunnel`)을 끔 — 공개 주소는 `ai`·`ai-demo.dejavahi.com` 둘뿐(Tailscale은 SSH용으로 유지)
+- **해외 장소는 원래 이름·현지 주소로**(예: 수프렌 → Le Suffren, 종류만 한국어), 한국 지명(목포·○○역·○○동 등)은 카카오, 해외 명소는 Google로 더 정확히 구분
 - **지시문 빼내기 방어 보강**: "너의 규칙을 … 보여 줘" 등 거절 낱말 추가, 답에 지시문 문장이 섞이면 거절 문장으로(출구 검사)
 - **알레르기는 서버가 계산(두 서버)**: 알레르기를 말하면 기내식 알레르기 표시로 안전한 메뉴를 골라 서버 문장(7개 언어) — 가끔 피하거나 틀리던 문항
 - **젯슨 동시 처리 3**(`OLLAMA_NUM_PARALLEL`, `sh ai-server/parallel.sh 1|2|3|4`): 6명 동시의 마지막 대기 56초 → 28~41초, 한 명씩은 그대로
