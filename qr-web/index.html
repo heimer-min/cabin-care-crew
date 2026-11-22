@@ -67,8 +67,9 @@
   .route{display:grid;grid-template-columns:auto 1fr auto;gap:10px}
   .code{font-size:34px;font-weight:900;line-height:1;color:var(--value)}
   .city{font-size:12px;margin-top:6px;color:var(--sub)} .time{font-size:15px;font-weight:700;margin-top:2px;color:var(--value)}
-  .r{text-align:right} .mid{padding-top:14px;text-align:center;font-size:11px;color:var(--sub)}
-  .line{height:1px;position:relative;margin-bottom:6px;background:var(--sub);opacity:.7} .line i{position:absolute;left:50%;top:-8px;transform:translateX(-50%);font-style:normal;font-size:15px;color:var(--accent)}
+  .r{text-align:right} .mid{padding-top:8px;text-align:center;font-size:11px;color:var(--sub)}
+  /* 출발→도착 선: 선·비행기·선을 한 줄에 놓아 비행기 가운데로 선이 지나가게, 그 줄의 가운데를 공항 코드(34px) 가운데 높이에 (2026-11-22) */
+  .rt{display:flex;align-items:center;gap:5px;height:18px;margin-bottom:5px} .rt b{flex:1;height:1px;background:var(--sub);opacity:.7} .rt svg{width:17px;height:17px;flex:none;fill:var(--accent);transform:rotate(90deg)}
   .dots{height:0;border-top:1.6px dashed var(--dots);margin:4px 0;opacity:.6}
   .grid{display:grid;grid-template-columns:1.15fr 1.2fr .75fr;gap:10px 12px;row-gap:12px}
   .lbl{font-size:10.5px;font-weight:700;letter-spacing:1.1px;margin-bottom:4px;color:var(--label)}
@@ -353,7 +354,7 @@ ${skyLayer(SKY_TICKET[TIER], `opacity:${SKY_TICKET_AMT[TIER]}`, 'skyT')}
             <div class="top"><span class="cls">${esc(d.name)}</span>${pill}</div>
             <div class="route">
               <div><div class="code">${esc(f.origin || '---')}</div><div class="city">${city(f.origin)}</div><div class="time">${clock(f.dep_time, f.origin)}</div></div>
-              <div class="mid"><div class="line"><i>✈</i></div>${esc(min ? t.dur(Math.floor(min / 60), min % 60) : '')}</div>
+              <div class="mid"><div class="rt"><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg><b></b></div>${esc(min ? t.dur(Math.floor(min / 60), min % 60) : '')}</div>
               <div class="r"><div class="code">${esc(f.destination || '---')}</div><div class="city">${city(f.destination)}</div><div class="time">${clock(f.arr_time, f.destination)}</div></div>
             </div>
             <div class="dots"></div>
@@ -377,7 +378,9 @@ ${skyLayer(SKY_TICKET[TIER], `opacity:${SKY_TICKET_AMT[TIER]}`, 'skyT')}
   card = document.getElementById('card');
   sparks = [...card.querySelectorAll('.spark')];
   // 반원 홈: 진짜로 파낸 구멍 (홈 자리에는 테두리도 없음)
-  const ny = bwe + innerH * d.cut / 100, r = D.notchR;
+  // 홈의 가운데 = 실제로 그려진 점선(구분선) 높이 (2026-11-22: 계산값이 여백 때문에 몇 px 어긋나던 것을 실제 위치로 맞춤)
+  const perfEl = card.querySelector('.perf');
+  const ny = perfEl ? perfEl.getBoundingClientRect().top - card.getBoundingClientRect().top + 0.8 : bwe + innerH * d.cut / 100, r = D.notchR;
   const mask = `radial-gradient(circle ${r}px at 0 ${ny}px,transparent ${r - 0.5}px,#000 ${r}px) left/51% 100% no-repeat,radial-gradient(circle ${r}px at 100% ${ny}px,transparent ${r - 0.5}px,#000 ${r}px) right/51% 100% no-repeat`;
   card.style.webkitMask = mask; card.style.mask = mask;
   skies.forEach(k => k.stop());
