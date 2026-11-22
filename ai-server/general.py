@@ -82,7 +82,7 @@ def get_weather(airport):
     return weather_at(lat, lon, code)
 
 
-def geocode(name, korea=False):
+def geocode(name, korea=False, lang="ko"):
     """도시 이름 → {name, lat, lon, label} (v4.14) — 한국은 카카오(Open-Meteo가 강릉을 북한으로 잡은 일), 해외는 Open-Meteo 지오코딩(무료·키 없음)
     같은 이름이 여러 곳이면 인구가 가장 많은 곳"""
     name = str(name or "").strip()[:40]
@@ -91,8 +91,8 @@ def geocode(name, korea=False):
     if korea and KAKAO_KEY:
         loc = kakao_locate(name)
         if loc and "x" in loc:
-            return {"name": name, "lat": loc["y"], "lon": loc["x"], "label": name + " (대한민국)"}
-    url = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": name, "count": 5, "language": "ko"})
+            return {"name": name, "lat": loc["y"], "lon": loc["x"], "label": name + (" (대한민국)" if lang == "ko" else " (South Korea)")}
+    url = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": name, "count": 5, "language": lang if lang in assistant.LANG_NAME else "en"})  # 도시 이름도 질문한 언어로
 
     def fetch():
         rs = json.loads(_get(url)).get("results") or []
@@ -103,7 +103,7 @@ def geocode(name, korea=False):
         r = max(rs, key=lambda x: x.get("population") or 0)
         return {"name": r.get("name") or name, "lat": r["latitude"], "lon": r["longitude"],
                 "label": ", ".join(x for x in (r.get("name"), r.get("country")) if x)}
-    return _cached("geo:{}:{}".format(int(korea), name), 86400, fetch)
+    return _cached("geo:{}:{}:{}".format(int(korea), lang, name), 86400, fetch)
 
 
 WMO_KO = {0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림", 45: "안개", 48: "서리 안개", 51: "약한 이슬비", 53: "이슬비", 55: "강한 이슬비",
@@ -452,15 +452,22 @@ CITY = [(re.compile(r"인천|서울|incheon|seoul|ソウル|首尔|séoul", re.I
 GENERIC_PLACE = {"지금", "현재", "오늘", "내일", "도착지", "도착", "거기", "그곳", "현지", "바깥", "밖", "목적지", "그쪽", "여기", "이곳", "오늘의",
                  "now", "today", "tomorrow", "there", "destination", "outside", "the", "local", "my"}
 PLACE_BEFORE = re.compile(r"([가-힣A-Za-z]{2,})\s*(?:의|은|는)?\s*(?:지금\s*|현재\s*|오늘\s*)?(?:날씨|기온)")
-PLACE_AFTER = re.compile(r"weather\s+(?:in|at|for)\s+([A-Za-z][A-Za-z .-]{1,30})", re.I)
+# 영어 어순 여러 가지 — 'weather (like/forecast) in X', 'X weather', 'how is X (today)'. 끝의 시간 낱말(now·today…)은 뗀다
+#   ("What's the weather in London now?"가 'London now'를 찾지 못해 실패한 일, 'weather like in New York'를 못 읽어 도착지 날씨를 줄 뻔한 일)
+PLACE_AFTER = re.compile(r"(?:weather\s+(?:like\s+|forecast\s+|report\s+)?|temperature\s+|rain(?:ing)?\s+|snow(?:ing)?\s+|cold\s+|hot\s+|warm\s+)(?:in|at|for)\s+([A-Za-z][A-Za-z .'-]{1,40})", re.I)
+PLACE_BEFORE_EN = re.compile(r"\b([A-Z][a-zA-Z'.-]+(?:\s+[A-Z][a-zA-Z'.-]+){0,2})(?:'s)?\s+weather\b")
+TIME_TAIL = re.compile(r"(\s+(right\s+now|now|today|tonight|tomorrow|currently|at\s+the\s+moment|this\s+(morning|afternoon|evening|week|weekend)|like))+\s*$", re.I)
 
 
 def unknown_place(message):
     """날씨를 묻는 곳이 표에 없는 도시면 그 이름 (런던을 물었는데 파리 날씨를 준 일)"""
-    for rx in (PLACE_BEFORE, PLACE_AFTER):
-        m = rx.search(message or "")
+    msg = re.sub(r"[?!.]+", " ", message or "").strip()
+    for rx in (PLACE_BEFORE, PLACE_AFTER, PLACE_BEFORE_EN):
+        m = rx.search(msg)
         if m:
-            name = re.sub(r"(의|은|는)$", "", m.group(1).strip())
+            name = TIME_TAIL.sub("", re.sub(r"(의|은|는)$", "", m.group(1).strip())).strip()
+            if not name:
+                continue
             w = name.lower()
             if w not in GENERIC_PLACE and not cities(w):
                 return name
@@ -818,7 +825,7 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
         used.append("get_weather")
         if other:
             korea_w = not ABROAD_WORDS.search(other) and bool(KOREA_WORDS.search(other) or KOREA_CITY.match(other) or KOREA_PLACE.search(other))
-            g = _safe(geocode, other, korea_w)
+            g = _safe(geocode, other, korea_w, lang)
             if not g or g.get("error"):
                 parts.append("WEATHER: could not find a place named \"{}\" — say so and ask for a nearby city; do not give weather for another place.".format(other))
                 w = None
@@ -914,7 +921,7 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
         parts.append("PLACES (real search results from {}; recommend ONLY these, by name; include rating and review count if given, "
                      "whether open now if known, and a short address; say menus/photos are on the map link; never add other places): {}".format(
                          r.get("source", "search"), json.dumps({k: v for k, v in r.items() if k != "source"}, ensure_ascii=False)))
-    f = None if ("search_aviation_faq" in used or ask_route) else faq_best(message)  # 길찾기엔 공항일 때만(위에서) 붙임
+    f = None if ("search_aviation_faq" in used or ask_route or used) else faq_best(message)  # 날씨·뉴스·장소를 처리했으면 상식은 안 붙임 (날씨에 창문 구멍이 붙던 일)  # 길찾기엔 공항일 때만(위에서) 붙임
     if f:
         used.append("search_aviation_faq")
         parts.append("CHECKED FAQ: Q: {} A: {}".format(f["q"], f["a"]))

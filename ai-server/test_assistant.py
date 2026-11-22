@@ -226,7 +226,7 @@ general.kakao_locate = _loc
 check("검수한 상식과 맞는 질문은 분류 전에 일반 대화로 (보조배터리)", general.route("보조배터리 몇 개까지 가져갈 수 있어요?", "none") == "general"
       and general.route("커피 두 잔 주세요", "none") == "service")
 _g0, _w0 = general.geocode, general.weather_at
-general.geocode = lambda name, korea=False: {"name": name, "lat": 48.1, "lon": 11.6, "label": "뮌헨, 독일"} if name == "뮌헨" else None
+general.geocode = lambda name, korea=False, lang="ko": {"name": name, "lat": 48.1, "lon": 11.6, "label": "뮌헨, 독일"} if name == "뮌헨" else None
 general.weather_at = lambda lat, lon, label: {"place": label, "temperature_c": 3.1}
 _d1 = general.server_data("뮌헨 날씨 어때요?", {"destination": "CDG"}, lambda e: None, [], [], "ko")
 _d2 = general.server_data("가나다라시 날씨 알려 줘", {"destination": "CDG"}, lambda e: None, [], [], "ko")
@@ -236,6 +236,9 @@ check("물건 요청·항공편 질문은 상식 규칙으로 일반 대화에 �
       ["커피 두 잔이랑 담요 하나 주세요", "Could I get two bottles of water and an eye mask?", "콜라 3개랑 커피 1개, 그리고 담요 2개요", "비행 시간은 얼마나 걸려요?"]))
 check("날씨 답은 서버가 숫자를 넣어 씀", general.weather_reply({"code": 3, "temperature_c": 3.1, "feels_like_c": 0.2, "today_max_c": 5, "today_min_c": 1, "rain_chance_pct": 20},
       "뮌헨, 독일", "ko") == "뮌헨, 독일 지금 날씨: 흐림, 3°C (체감 0°C). 오늘 최고 5° / 최저 1°, 비 올 확률 20%. (Open-Meteo)")
+check("영어 날씨 도시 뽑기 (끝의 now·today 떼기, 여러 어순)", [general.unknown_place(m) for m in ["What's the weather in London now?",
+      "What is the weather like in New York right now?", "London weather now", "Is it raining in Berlin?", "What's the weather like?"]]
+      == ["London", "New York", "London", "Berlin", None])
 general.KAKAO_KEY = _kk
 print("\n모두 통과" if not fails else "\n실패 {}건".format(fails))
 sys.exit(1 if fails else 0)
