@@ -22,7 +22,7 @@
 | `search_news(query)` | Google 뉴스 RSS(무료·키 없음) 최근 기사 제목·언론사·날짜 5개 (본문은 가져오지 않음) | 60자, 제어 문자 제거, 주소는 서버가 만듦 |
 | `search_aviation_faq(query)` | 우리가 검수한 항공 상식 문서(`ai-server/faq_aviation.json`)에서 가까운 3개 | 글자 비교만(외부 호출 없음) |
 | `flight_search_link(origin, destination, date?)` | 다른 항공사 최저가 검색 링크(Google 항공권) — 가격은 링크에서 확인 | 공항 코드 3글자·날짜 형식 |
-| `search_places` (v4.14) | 식당·카페·관광지 — 한국은 **카카오 로컬**(키워드 검색, 분류 코드 FD6·CE7·AT4), 해외는 **Google Places (New)** Text Search(이름·주소·평점·리뷰 수·가격대·영업 여부·지도 링크, 사진·리뷰 본문은 받지 않음) | 키는 젯슨 `~/cabin-ai/secrets.env`(`set_key.sh`)에만, 헤더로만 보냄. 하루 상한 Google 50·카카오 2,000, 1시간 캐시 |
+| `search_places` (v4.14) | 식당·카페·관광지 — 종류 조건(Google `includedType`·카카오 분류 FD6·CE7·AT4). 해외: Google Text Search(영어 = 원래 이름). 한국 도시만: Google(한국어). 한국 기준 장소: **카카오로 위치** → Google Nearby Search 반경 1.5km 인기순, 막히면 카카오 분류 검색. 그 밖 Google(이름·주소·평점·리뷰 수·가격대·영업 여부·지도 링크, 사진·리뷰 본문은 받지 않음) | 키는 젯슨 `~/cabin-ai/secrets.env`(`set_key.sh`)에만, 헤더로만 보냄. 하루 상한 Google 50·카카오 2,000, 1시간 캐시 |
 도구는 한 번 답에 최대 2라운드·라운드당 3개. 날씨·뉴스는 10분 캐시. 날씨·뉴스·항공권·상식·장소는 실제로는 뜻이 분명하면 **서버가 미리 가져와** 붙인다(모델이 도구를 안 부르고 지어내던 일). 장소만 물으면 답도 서버가 목록으로 쓴다(이름을 옮기다 틀린 일).
 
 ## 4. 보안 — "AI에게 권한을 주지 않는다"
