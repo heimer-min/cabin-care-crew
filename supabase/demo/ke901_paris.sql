@@ -123,7 +123,8 @@ begin
     raise exception 'CREW_ONLY' using errcode = 'P0001';
   end if;
   return query
-    select a.user_id, p.crew_id, p.display_name, a.is_purser, a.zone_from, a.zone_to, p.employee_no, p.photo_path,
+    select a.user_id, p.crew_id, p.display_name, a.is_purser, a.zone_from, a.zone_to, p.employee_no,
+           case when p.photo_default then null else p.photo_path end,   -- 기본 프로필로 둔 승무원은 사진 없음처럼
            a.duty_code, a.zone_seats
       from public.crew_assignments a join public.crew_profiles p on p.user_id = a.user_id
      where a.flight_uid = p_flight_uid
