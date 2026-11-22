@@ -36,6 +36,18 @@ WMO = {0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45:
        96: "thunderstorm with hail", 99: "thunderstorm with heavy hail"}
 
 AIRPORT_NAME = {"ICN": "Incheon, Seoul", "GMP": "Gimpo, Seoul", "CJU": "Jeju", "NRT": "Tokyo Narita", "KIX": "Osaka Kansai", "CDG": "Paris Charles de Gaulle"}
+# 답 언어별 공항 이름 — 모델이 옮기다 틀리지 않게 서버가 정해 준다 ("파리 켄드골 공항"이라고 쓴 일). 앱 airports.dart와 같은 이름
+AIRPORT_LOCAL = {
+    "ko": {"ICN": "인천국제공항", "GMP": "김포공항", "CJU": "제주공항", "NRT": "도쿄 나리타 공항", "KIX": "오사카 간사이 공항", "CDG": "파리 샤를 드골 공항"},
+    "ja": {"ICN": "仁川国際空港", "GMP": "金浦空港", "CJU": "済州空港", "NRT": "成田空港", "KIX": "関西国際空港", "CDG": "パリ・シャルル・ド・ゴール空港"},
+    "zh": {"ICN": "仁川国际机场", "GMP": "金浦机场", "CJU": "济州机场", "NRT": "东京成田机场", "KIX": "大阪关西机场", "CDG": "巴黎戴高乐机场"},
+    "fr": {"CDG": "aéroport Paris-Charles de Gaulle"}, "de": {"CDG": "Flughafen Paris-Charles de Gaulle"},
+    "es": {"CDG": "aeropuerto París-Charles de Gaulle"},
+}
+
+
+def airport_name(code, lang):
+    return AIRPORT_LOCAL.get(lang, {}).get(code) or AIRPORT_NAME.get(code, code)
 
 _cache = {}
 _cache_lock = threading.Lock()
@@ -240,17 +252,18 @@ def route(message, model, history=None, timeout=30):
 
 
 # ---------- ② 트랙 2: 일반 대화 ----------
-def general_prompt(flight, reply_lang):
+def general_prompt(flight, reply_lang, code="ko"):
     now = datetime.datetime.now(datetime.timezone.utc)
     f = "unknown"
     if flight:
-        f = "{} {} -> {}, aircraft {}, arrives {} local time at {}, seat {}".format(
-            flight.get("flight_no"), flight.get("origin"), flight.get("destination"), flight.get("model") or "unknown",
-            assistant.ampm(flight.get("arr")), flight.get("destination"), flight.get("seat"))
+        o, d = flight.get("origin"), flight.get("destination")
+        f = "{} {} ({}) -> {} ({}), aircraft {}, arrives {} local time at {}, seat {}".format(
+            flight.get("flight_no"), o, airport_name(o, code), d, airport_name(d, code), flight.get("model") or "unknown",
+            assistant.ampm(flight.get("arr")), d, flight.get("seat"))
     return """You are the friendly in-flight assistant of CABIN CARE airline, chatting with a passenger on board.
 Answer helpfully like a general AI assistant, in plain text (no markdown tables, no HTML), at most about 6 short sentences.
 REPLY LANGUAGE: {lang}. Every sentence of your answer must be in {lang}, even when tool results are in another language
-(translate them; keep numbers and proper nouns).
+(translate them; keep numbers; write airport names exactly as given in parentheses or in SERVER DATA).
 
 Facts you know: current time {now} UTC. Passenger flight: {f}. Airports with weather data: ICN, GMP, CJU, NRT, KIX, CDG.
 
@@ -371,7 +384,7 @@ def _safe(fn, *args):
         return {"error": "the service is not reachable right now — tell the passenger you can't get this information at the moment"}
 
 
-def server_data(message, flight, emit, used, sources):
+def server_data(message, flight, emit, used, sources, lang="ko"):
     """질문 뜻이 분명한 것은 서버가 먼저 가져와 '확인된 자료'로 붙인다"""
     parts = []
     dest = (flight or {}).get("destination") or "CDG"
@@ -387,7 +400,7 @@ def server_data(message, flight, emit, used, sources):
             used.append("get_weather")
             # Open-Meteo는 출처 표시 조건(CC BY 4.0) — 날씨를 쓴 답에는 서버가 항상 출처를 붙인다
             sources.append({"title": "Weather data by Open-Meteo.com", "source": "Open-Meteo", "link": "https://open-meteo.com/"})
-            parts.append("WEATHER at {} ({}): {}".format(where, AIRPORT_NAME.get(where, where), json.dumps(_safe(get_weather, where), ensure_ascii=False)))
+            parts.append("WEATHER at {} — call it exactly \"{}\"; tell the condition, temperature in °C and today's high/low: {}".format(where, airport_name(where, lang), json.dumps(_safe(get_weather, where), ensure_ascii=False)))
     if FARE_WORDS.search(message or ""):
         cs = [c for c in cities(message) if c != origin]
         to = cs[0] if cs else dest
@@ -421,8 +434,8 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
     code = assistant.detect_lang(message, lang or "en")
     emit = on_event or (lambda e: None)
     used, sources = [], []
-    ref = server_data(message, flight, emit, used, sources)
-    messages = [{"role": "system", "content": general_prompt(flight, assistant.LANG_NAME[code])}] + _history_text(history) + [
+    ref = server_data(message, flight, emit, used, sources, code)
+    messages = [{"role": "system", "content": general_prompt(flight, assistant.LANG_NAME[code], code)}] + _history_text(history) + [
         {"role": "user", "content": "REPLY LANGUAGE: {}\n{}{}\n\n{}".format(assistant.LANG_NAME[code], message[:500], ref, LANG_REMINDER.get(code, ""))}]
     text = ""
     t0 = time.time()

@@ -1,7 +1,9 @@
 """젯슨 AI 서버의 공개 주소를 Supabase app_config.ai_url 에 등록 (Mac 프로젝트 폴더에서):
-    python3 ai-server/publish_url.py               # Tailscale Funnel 고정 주소 등록 (기본, v4.12)
-    python3 ai-server/publish_url.py --cloudflare  # 예비: Cloudflare 임시 터널 주소 등록
+    python3 ai-server/publish_url.py               # 내 도메인 고정 주소 https://ai.dejavahi.com 등록 (기본, v4.14 — Cloudflare 터널 cabin-cf)
+    python3 ai-server/publish_url.py --funnel      # 예비 1: Tailscale Funnel 고정 주소 (v4.12~v4.13 기본, 도쿄 중계라 요청마다 4~10초 더 걸림)
+    python3 ai-server/publish_url.py --cloudflare  # 예비 2: Cloudflare 임시 터널 주소 (다시 켜질 때마다 바뀜)
     python3 ai-server/publish_url.py --off         # AI 끄기(빈 값)
+이 스크립트는 포트폴리오 DB(고객 앱용 서버)만 등록한다. 시연 DB는 supabase/demo/ai_url.sql (https://ai-demo.dejavahi.com).
 
 Funnel 주소(https://hi-xavier.<tailnet>.ts.net)는 재부팅해도 바뀌지 않는다 → 처음 한 번만 등록하면 된다.
 누구나(Tailscale 가입 없이) 열 수 있는 공개 주소다. 켜는 법은 ai-server/JETSON_SETUP.md.
@@ -15,6 +17,11 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+
+# Cloudflare(내 도메인 주소)가 파이썬 기본 접속 표시 'Python-urllib'를 막는다(오류 1010) → 다른 이름으로 (v4.14)
+_opener = urllib.request.build_opener()
+_opener.addheaders = [("User-Agent", "cabin-care-tools/1.0")]
+urllib.request.install_opener(_opener)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -60,10 +67,13 @@ def funnel_url():
     return "https://" + name
 
 
+DOMAIN_URL = "https://ai.dejavahi.com"  # 내 도메인 + Cloudflare 고정 터널 (ai-server/cf_tunnel.sh, 고객 앱용 :8787)
+
+
 def main():
     value = ""
     if "--off" not in sys.argv:
-        value = tunnel_url() if "--cloudflare" in sys.argv else funnel_url()
+        value = tunnel_url() if "--cloudflare" in sys.argv else funnel_url() if "--funnel" in sys.argv else DOMAIN_URL
         if not value:
             sys.exit("터널 주소를 찾지 못했습니다. 젯슨에서 cabin-tunnel 컨테이너가 켜져 있는지 확인하세요.")
         try:

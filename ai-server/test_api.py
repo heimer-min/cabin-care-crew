@@ -11,6 +11,11 @@ import time
 import urllib.error
 import urllib.request
 
+# Cloudflare(내 도메인 주소)가 파이썬 기본 접속 표시 'Python-urllib'를 막는다(오류 1010) → 다른 이름으로 (v4.14)
+_opener = urllib.request.build_opener()
+_opener.addheaders = [("User-Agent", "cabin-care-tools/1.0")]
+urllib.request.install_opener(_opener)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
