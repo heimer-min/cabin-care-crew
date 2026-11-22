@@ -818,7 +818,7 @@
 
 ### 7.7 설치·주소
 - 승무원 앱(시연)은 main 앱과 **따로** 설치: 이름 `Cabin Crew 시연`, Android `com.cabincare.cabin_care_crew.demo`, iOS `com.cabincare.cabinCareCrew.demo`. 타입 C(로그인)로 빌드
-- QR 사이트(`sh tool/build_qr_site.sh` → `build/qr-site/`)는 다듬는 동안 Mac에서 띄워 같은 와이파이의 폰으로 시험(`http://<Mac IP>:5177/?tail=HL8250&seat=30C`, 미리보기 설정 `demo-qr-app`). 배포는 **Cloudflare(Workers 정적 파일) `https://qr.dejavahi.com`**(2026-11-23, Netlify에서 옮김): `npx wrangler@4 deploy`(설정 `wrangler.jsonc`, workers.dev·미리 보기 주소는 끔). QR 6개는 `https://qr.dejavahi.com/`(→ `/demo`)에서 인쇄. Cloudflare는 `/demo.html`을 `/demo`로 바꿔 보여 주므로 QR 주소 계산은 둘 다 받음
+- QR 사이트(`sh tool/build_qr_site.sh` → `build/qr-site/`)는 다듬는 동안 Mac에서 띄워 같은 와이파이의 폰으로 시험(`http://<Mac IP>:5177/?tail=HL8250&seat=30C`, 미리보기 설정 `demo-qr-app`). 배포는 **Cloudflare(Workers 정적 파일) `https://qr.dejavahi.com`**(2026-11-23, Netlify에서 옮김): `npx wrangler@4 deploy`(설정 `wrangler.jsonc`, workers.dev·미리 보기 주소는 끔). QR 6개는 `https://qr.dejavahi.com/`(→ `/demo`)에서 인쇄. Cloudflare는 `/demo.html`을 `/demo`로 바꿔 보여 주므로 QR 주소 계산은 둘 다 받음. 빌드 마지막에 `tool/minify_qr_site.sh`가 배포 사본의 티켓 화면 코드(HTML 안 CSS·JS, sky.js·i18n.js·config.js)를 압축해 주석·디자인 값 이름이 그대로 보이지 않게 함(2026-11-23, 화면은 압축 전과 위치·색·글자까지 같음을 비교해 확인). Flutter 요청 화면은 원래 압축돼 있고 소스맵 없음
 - 사이트 주소만(좌석 없이) 열면 바로 QR 6개 페이지(`demo.html`)로 넘어간다(2026-11-21 사용자 요청)
 - 시연 QR 6개 모아 보기: `demo.html`(`qr-web/demo.html`)(좌석·듀티·탑승객 이름·링크·QR, 인쇄 가능)
 
