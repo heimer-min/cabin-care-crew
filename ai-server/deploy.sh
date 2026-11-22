@@ -16,6 +16,7 @@ CONFIG_TEXT=$(cat "$DIR/../packages/cabin_core/lib/config.dart")
 WHICH="이 폴더 config.dart"
 NAME=cabin-ai
 PORT=8787
+SECRETS=0
 GENERAL=0                 # 두 트랙(분류·일반 대화, v4.14) — 시연용만 켬
 CATALOG=catalog.json      # 서비스 목록 (시연용은 catalog_demo.json — 시연 브랜치 목록, catalog_from_dart.py로 만듦)
 case "$1" in
@@ -30,6 +31,7 @@ case "$1" in
     PORT=8788
     CATALOG=catalog_demo.json
     GENERAL=1
+    SECRETS=1   # 장소 검색 키 (ai-server/set_key.sh로 젯슨 ~/cabin-ai/secrets.env에 넣은 것)
     # 시연 브랜치(origin)의 목록과 catalog_demo.json이 다르면 알림 (시연 쪽에서 목록을 바꾸고 아직 푸시 전일 수 있어 막지는 않음)
     TMP=$(mktemp)
     if git -C "$DIR/.." show origin/demo-paris:packages/cabin_core/lib/service_catalog.dart > "$TMP.dart" 2>/dev/null \
@@ -53,7 +55,7 @@ HOST=$JETSON
 ssh "$HOST" "mkdir -p ~/cabin-ai"
 scp -q "$DIR/app.py" "$DIR/assistant.py" "$DIR/general.py" "$DIR/faq_aviation.json" "$DIR/catalog.json" "$DIR/catalog_demo.json" "$DIR/requirements.txt" "$DIR/Dockerfile" "$HOST:~/cabin-ai/"
 ssh "$HOST" "cd ~/cabin-ai && docker build -q -t cabin-ai . && (docker rm -f $NAME >/dev/null 2>&1 || true) && \
-  docker run -d --name $NAME --restart unless-stopped --network host -e PORT=$PORT -e CATALOG_FILE=$CATALOG -e GENERAL=$GENERAL \
+  docker run -d --name $NAME --restart unless-stopped --network host -e PORT=$PORT -e CATALOG_FILE=$CATALOG -e GENERAL=$GENERAL \$( [ $SECRETS = 1 ] && [ -f ~/cabin-ai/secrets.env ] && echo --env-file ~/cabin-ai/secrets.env ) \
     -e SUPABASE_URL=$SUPABASE_URL -e SUPABASE_KEY=$SUPABASE_KEY -e MODEL=qwen2.5:7b cabin-ai && \
   sleep 4 && curl -s http://127.0.0.1:$PORT/health"
 echo

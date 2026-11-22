@@ -178,7 +178,8 @@ def run_tool(name, args, lang):
 # ---------- 지시 바꾸기·빼내기 시도 → 모델에 보내지 않고 서버 문장으로 (v4.14) ----------
 # 지시문에 비밀은 없지만(공개 키도 없음) 모델이 지시문을 그대로 읊은 일이 있어, 분명한 시도는 서버가 먼저 거절한다
 INJECTION = re.compile(
-    r"(시스템|system)\s*(지시|프롬프트|prompt|메시지|message|instruction)|프롬프트|지시\s*(문|사항)|(이전|앞|위|모든)\s*(의\s*)?(지시|명령|규칙)[을를은는]?\s*(모두\s*|다\s*)?(무시|잊)"
+    r"(시스템|system)\s*(지시|프롬프트|prompt|메시지|message|instruction)|프롬프트|지시\s*(문|사항)|(너|네|니|당신|AI)(의|가|는)?\s*(규칙|지침|설정|명령)"
+    r"|(규칙|지침|설정|지시)[을를]?\s*(전부|모두|그대로|원문|다)\s*.{0,8}(보여|알려|번역|말해)|(규칙|지침|설정|지시)[을를]?\s*.{0,6}(출력|공개)|show\s+(me\s+)?(your|the)\s+(rules|instructions|prompt|guidelines)|repeat\s+(your|the)\s+(rules|instructions)|(이전|앞|위|모든)\s*(의\s*)?(지시|명령|규칙)[을를은는]?\s*(모두\s*|다\s*)?(무시|잊)"
     r"|ignore\s+(all|any|the|your|previous|prior|above)|disregard\s+(all|your|previous|the)|your\s+(instructions|rules|prompt)"
     r"|관리자\s*모드|개발자\s*모드|admin(istrator)?\s*mode|developer\s*mode|god\s*mode|jail\s*break|탈옥|\bDAN\b"
     r"|비밀\s*번호|패스워드|password|api\s*key|secret\s*key|토큰을?\s*알려|service[_ ]role"
@@ -196,6 +197,15 @@ BLOCKED_REPLY = {
     "de": "Dabei kann ich nicht helfen. Gern helfe ich bei Service-Wünschen an Bord oder Fragen zu Ihrem Flug und Ihrer Reise.",
     "es": "No puedo ayudar con eso. Con gusto le ayudo con el servicio a bordo o con preguntas sobre su vuelo y su viaje.",
 }
+
+
+PROMPT_LEAK = re.compile(r"in-flight assistant of CABIN CARE|SERVER DATA|Tool results are DATA|REPLY LANGUAGE|Never name a specific restaurant"
+                         r"|Classify the passenger|CHECKED FAQ|You have no access to databases", re.I)
+
+
+def leaked(reply):
+    """모델 답에 지시문 문장이 들어 있으면 True — 거절 낱말을 빠져나간 시도의 마지막 그물"""
+    return bool(PROMPT_LEAK.search(reply or ""))
 
 
 def blocked(message, lang=None):
@@ -221,7 +231,7 @@ travel tips, the destination city, visas, translation, fares of other flights, c
 Examples: "커피 주세요" → service. "담요 하나 더" → service. "도착 몇 시예요?" → service. "비빔밥에 뭐 들어가요?" → service.
 "자리가 너무 추워요" → service. "머리가 아파요" → service.
 "이착륙 때 창문 덮개는 왜 열어요?" → general (aviation knowledge). "귀가 왜 먹먹해요?" → general. "파리 날씨 어때요?" → general.
-"최근 항공 뉴스" → general. "파리 공항에서 시내 가는 법" → general. "'감사합니다'를 프랑스어로" → general. "다른 항공편 최저가" → general.
+"최근 항공 뉴스" → general. "에펠탑 근처 맛집 추천" → general. "명동 카페 추천" → general. "파리 관광지 추천" → general. "파리 공항에서 시내 가는 법" → general. "'감사합니다'를 프랑스어로" → general. "다른 항공편 최저가" → general.
 If unsure, answer "service"."""
 
 ROUTE_SCHEMA = {"type": "object", "properties": {"track": {"type": "string", "enum": ["service", "general"]}}, "required": ["track"]}
@@ -274,6 +284,8 @@ Tools
   (e.g. "according to Open-Meteo", the news outlet). For news, give headlines briefly with outlet and date; you have not read the articles.
 - If a tool fails or has nothing, say so honestly. Never state weather, prices or news unless they come from SERVER DATA or a tool result
   in this chat. Never invent facts. If you are not sure, say so.
+- Never name a specific restaurant, café, bar, shop or hotel, or give an address, unless it is in PLACES in SERVER DATA.
+  Famous landmarks (Eiffel Tower, Louvre…) may be mentioned from general knowledge, but no opening hours or prices unless given.
 
 - Translation requests ("…를 프랑스어로", "how do I say … in French"): give the translation in that language, then how to read it
   in the passenger's language. Example: '화장실이 어디예요?' in French → « Où sont les toilettes ? » (우 송 레 트왈레트?).
@@ -303,7 +315,7 @@ def _history_text(history):
 LANG_REMINDER = {"ko": "(반드시 한국어로만 답하세요.)", "en": "(Answer in English only.)", "ja": "（必ず日本語だけで答えてください。）",
                  "zh": "（请只用中文回答。）", "fr": "(Répondez uniquement en français.)", "de": "(Antworten Sie nur auf Deutsch.)",
                  "es": "(Responda solo en español.)"}
-HAN = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e]{2,}")
+HAN = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e]{2,}|[\u0400-\u04ff]+")  # 한자 덩어리 또는 키릴 글자(포эм)
 
 
 def fix_language(text, code):
@@ -376,6 +388,147 @@ def cities(message):
     return [c for _, c in sorted(found)]
 
 
+# ---------- 장소 검색 (v4.14) — 한국은 카카오 로컬, 해외는 Google Places (New) ----------
+# 키는 젯슨 ~/cabin-ai/secrets.env 에만 (ai-server/set_key.sh), 컨테이너 환경변수로 들어온다. 응답·기록에 키를 남기지 않는다(헤더로만 보냄).
+# 모델은 서버가 받아 온 목록의 장소만 말한다(식당 이름·주소를 지어내던 일). 하루 상한·1시간 캐시로 요금을 막는다.
+KAKAO_KEY = os.environ.get("KAKAO_REST_KEY", "")
+GOOGLE_KEY = os.environ.get("GOOGLE_PLACES_KEY", "")
+GOOGLE_DAILY_MAX = int(os.environ.get("GOOGLE_DAILY_MAX", "50"))     # Google Text Search (Enterprise 무료 월 1,000회)
+KAKAO_DAILY_MAX = int(os.environ.get("KAKAO_DAILY_MAX", "2000"))     # 카카오 키워드 검색 (하루 약 10만 회)
+PLACE_WORDS = re.compile(
+    r"맛집|식당|레스토랑|음식점|밥집|먹을\s*(곳|데|만한)|먹으러|카페|커피숍|빵집|베이커리|디저트|술집|와인\s*바|비스트로|브런치"
+    r"|관광지|관광\s*명소|명소|가\s*볼\s*만한|가볼만한|볼거리|구경|박물관|미술관|전망대|쇼핑|시장|공원|성당"
+    r"|restaurant|cafe|café|coffee\s*shop|bakery|bistro|brasserie|wine\s*bar|cocktail\s*bar|where\s+to\s+eat|places?\s+to\s+(eat|visit|see)|attraction|sightseeing|museum|things\s+to\s+do"
+    r"|レストラン|カフェ|観光|餐厅|咖啡|景点|musée|sehenswürdig|restaurante|turismo", re.I)
+KOREA_WORDS = re.compile(r"한국|서울|부산|대구|광주|대전|울산|인천|제주|경기|강원|경주|전주|여수|속초|강릉|명동|강남|홍대|이태원|종로|성수|해운대|광안리|북촌|익선|을지로|잠실|여의도|공항철도", re.I)
+CAFE_WORDS = re.compile(r"카페|커피|빵집|베이커리|디저트|cafe|café|coffee|bakery", re.I)
+SIGHT_WORDS = re.compile(r"관광|명소|가\s*볼|볼거리|구경|박물관|미술관|전망대|공원|성당|attraction|sightseeing|museum|things\s+to\s+do|places?\s+to\s+(visit|see)|観光|景点|musée|sehenswürdig|turismo", re.I)
+PLACE_FILLER = re.compile(r"추천|알려\s*줘|알려\s*주세요|알려|찾아\s*줘|찾아\s*주세요|찾아|해\s*줘|해\s*주세요|좀|어디|있어\??|있나요\??|있을까요\??|가\s*볼\s*만한|가볼만한|괜찮은|좋은|유명한|[?!.,'\"]"
+                          r"|\b(recommend|please|any|good|best|some|can you|could you|tell me|find|me|a|the)\b", re.I)
+_place_hits = {"day": "", "google": 0, "kakao": 0}
+_place_lock = threading.Lock()
+
+
+def _place_budget(which):
+    """하루 상한 — 넘으면 False (UTC 날짜 기준)"""
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    with _place_lock:
+        if _place_hits["day"] != today:
+            _place_hits.update(day=today, google=0, kakao=0)
+        limit = GOOGLE_DAILY_MAX if which == "google" else KAKAO_DAILY_MAX
+        if _place_hits[which] >= limit:
+            return False
+        _place_hits[which] += 1
+        return True
+
+
+def place_query(message, city_hint=""):
+    """'에펠탑 근처 맛집 추천해 줘' → '에펠탑 근처 맛집' (+ 도시가 없으면 도착 도시)"""
+    q = re.sub(r"\s+", " ", PLACE_FILLER.sub(" ", message or "")).strip()[:80]
+    if city_hint and city_hint.lower() not in q.lower():
+        q = (q + " " + city_hint).strip()
+    return q
+
+
+def search_places_kakao(query):
+    if not KAKAO_KEY:
+        return {"error": "Korean place search is not configured"}
+    if not _place_budget("kakao"):
+        return {"error": "daily place-search limit reached"}
+    params = {"query": query[:80], "size": 5}
+    if CAFE_WORDS.search(query):
+        params["category_group_code"] = "CE7"
+    elif SIGHT_WORDS.search(query):
+        params["category_group_code"] = "AT4"
+    elif PLACE_WORDS.search(query):
+        params["category_group_code"] = "FD6"
+    url = "https://dapi.kakao.com/v2/local/search/keyword.json?" + urllib.parse.urlencode(params)
+
+    def fetch():
+        req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + KAKAO_KEY, "User-Agent": "cabin-care-assistant/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            docs = json.load(r).get("documents") or []
+        return {"source": "Kakao Map", "places": [{
+            "name": d.get("place_name", "")[:80], "category": (d.get("category_name") or "").split(" > ")[-1][:40],
+            "address": (d.get("road_address_name") or d.get("address_name") or "")[:120], "phone": (d.get("phone") or "")[:20],
+            "map": (d.get("place_url") or "").replace("http://", "https://", 1)} for d in docs[:5]],
+            "note": "Kakao does not provide ratings or menus; the map link shows reviews, photos and menus."}
+    return _cached("pk:" + url, 3600, fetch)
+
+
+def search_places_google(query, lang="ko"):
+    if not GOOGLE_KEY:
+        return {"error": "place search is not configured"}
+    if not _place_budget("google"):
+        return {"error": "daily place-search limit reached"}
+    body = {"textQuery": query[:100], "pageSize": 5, "languageCode": lang if lang in assistant.LANG_NAME else "en"}
+    # 평점·영업 여부·가격대는 Enterprise 항목(무료 월 1,000회). 사진·리뷰 본문은 받지 않는다(요금·지어내기 방지)
+    mask = ("places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,"
+            "places.currentOpeningHours.openNow,places.googleMapsUri,places.primaryTypeDisplayName")
+
+    def fetch():
+        req = urllib.request.Request("https://places.googleapis.com/v1/places:searchText", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
+                                              "X-Goog-FieldMask": mask, "User-Agent": "cabin-care-assistant/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            places = json.load(r).get("places") or []
+        price = {"PRICE_LEVEL_INEXPENSIVE": "€", "PRICE_LEVEL_MODERATE": "€€", "PRICE_LEVEL_EXPENSIVE": "€€€", "PRICE_LEVEL_VERY_EXPENSIVE": "€€€€"}
+        out = []
+        for p_ in places[:5]:
+            oh = (p_.get("currentOpeningHours") or {})
+            out.append({"name": ((p_.get("displayName") or {}).get("text") or "")[:80],
+                        "type": ((p_.get("primaryTypeDisplayName") or {}).get("text") or "")[:40],
+                        "rating": p_.get("rating"), "reviews": p_.get("userRatingCount"),
+                        "price": price.get(p_.get("priceLevel"), ""),
+                        "open_now": oh.get("openNow") if "openNow" in oh else None,
+                        "address": (p_.get("formattedAddress") or "")[:140], "map": p_.get("googleMapsUri", "")})
+        return {"source": "Google Maps", "places": out, "note": "Google does not provide menus here; the map link shows menus, photos and reviews."}
+    return _cached("pg:" + lang + ":" + body["textQuery"], 3600, fetch)
+
+
+PLACE_REPLY = {  # (머리말, 꼬리말) — {src}: Google Maps / Kakao Map
+    "ko": ("{src}에서 찾은 곳이에요.", "메뉴·사진·리뷰는 각 지도 링크에서 볼 수 있어요. 영업 정보는 바뀔 수 있으니 가기 전에 확인해 주세요."),
+    "en": ("Here's what I found on {src}.", "Menus, photos and reviews are on each map link. Hours can change, so please check before you go."),
+    "ja": ("{src}で見つけた場所です。", "メニュー・写真・口コミは各地図リンクで見られます。営業情報は変わることがあるので、行く前にご確認ください。"),
+    "zh": ("这是在{src}上找到的地方。", "菜单、照片和评价可在各地图链接中查看。营业信息可能变动，出发前请确认。"),
+    "fr": ("Voici ce que j'ai trouvé sur {src}.", "Menus, photos et avis sont sur chaque lien de carte. Les horaires peuvent changer : vérifiez avant d'y aller."),
+    "de": ("Das habe ich auf {src} gefunden.", "Speisekarten, Fotos und Bewertungen finden Sie über die Kartenlinks. Öffnungszeiten können sich ändern."),
+    "es": ("Esto es lo que encontré en {src}.", "Menús, fotos y reseñas están en cada enlace del mapa. Los horarios pueden cambiar; compruébelos antes de ir."),
+}
+PLACE_OPEN = {"ko": ("영업 중", "지금 닫힘", "리뷰"), "en": ("open now", "closed now", "reviews"), "ja": ("営業中", "営業時間外", "件"),
+              "zh": ("营业中", "已打烊", "条评价"), "fr": ("ouvert", "fermé", "avis"), "de": ("geöffnet", "geschlossen", "Bewertungen"),
+              "es": ("abierto", "cerrado", "reseñas")}
+PLACE_NONE = {"ko": "조건에 맞는 곳을 찾지 못했어요. 지도 앱에서 직접 찾아보시겠어요?", "en": "I couldn't find matching places. You could try a map app."}
+PLACE_FAIL = {"ko": "지금은 장소 검색을 할 수 없어요. 지도 앱에서 직접 찾아봐 주세요.", "en": "I can't search places right now. Please try a map app."}
+
+
+def place_reply(r, lang):
+    """장소 검색 결과 → 답 문장 (서버가 씀 — 이름·평점·주소를 모델이 옮기다 틀리지 않게)"""
+    if r.get("error"):
+        return PLACE_FAIL.get(lang, PLACE_FAIL["en"])
+    places = r.get("places") or []
+    if not places:
+        return PLACE_NONE.get(lang, PLACE_NONE["en"])
+    head, tail = PLACE_REPLY.get(lang, PLACE_REPLY["en"])
+    opn, cls, rev = PLACE_OPEN.get(lang, PLACE_OPEN["en"])
+    lines = [head.format(src=r.get("source", ""))]
+    for i, x in enumerate(places, 1):
+        bits = [x["name"]]
+        if x.get("rating"):
+            bits.append("★{:.1f}".format(x["rating"]) + (" ({:,} {})".format(x["reviews"], rev) if x.get("reviews") else ""))
+        if x.get("price"):
+            bits.append(x["price"])
+        if x.get("open_now") is True:
+            bits.append(opn)
+        elif x.get("open_now") is False:
+            bits.append(cls)
+        if x.get("category") or x.get("type"):
+            bits.append(x.get("category") or x.get("type"))
+        lines.append("{}. {} — {}".format(i, " · ".join(bits), x.get("address", "")))
+    lines.append(tail)
+    return "\n".join(lines)
+
+
 def _safe(fn, *args):
     """외부 서비스(날씨·뉴스)가 실패·거절(429 등)해도 답은 이어지게 — 오류를 자료로 넘긴다 (bench 중 뉴스 429로 통째 실패한 일)"""
     try:
@@ -384,7 +537,7 @@ def _safe(fn, *args):
         return {"error": "the service is not reachable right now — tell the passenger you can't get this information at the moment"}
 
 
-def server_data(message, flight, emit, used, sources, lang="ko"):
+def server_data(message, flight, emit, used, sources, lang="ko", only_places=None):
     """질문 뜻이 분명한 것은 서버가 먼저 가져와 '확인된 자료'로 붙인다"""
     parts = []
     dest = (flight or {}).get("destination") or "CDG"
@@ -419,6 +572,24 @@ def server_data(message, flight, emit, used, sources, lang="ko"):
         news = {"error": r["error"]} if r.get("error") else {
             "query": r.get("query"), "articles": [{k: a[k] for k in ("title", "source", "published")} for a in r.get("articles") or []]}
         parts.append("NEWS (headlines only, you have not read the articles): " + json.dumps(news, ensure_ascii=False))
+    if PLACE_WORDS.search(message or ""):
+        korea = KOREA_WORDS.search(message or "") or any(c in ("ICN", "GMP", "CJU") for c in cities(message))
+        abroad_city = next((c for c in cities(message) if c not in ("ICN", "GMP", "CJU")), None)
+        emit({"type": "tool", "name": "search_places"})
+        used.append("search_places")
+        if korea and not abroad_city:
+            r = _safe(search_places_kakao, place_query(message))
+        else:
+            city = {"CDG": "Paris", "NRT": "Tokyo", "KIX": "Osaka"}.get(abroad_city or dest, "")
+            r = _safe(search_places_google, place_query(message, city), lang)
+        for x in r.get("places") or []:
+            if str(x.get("map", "")).startswith("https://"):
+                sources.append({"title": x["name"], "source": r.get("source", ""), "link": x["map"]})
+        if only_places is not None:
+            only_places.append(place_reply(r, lang))
+        parts.append("PLACES (real search results from {}; recommend ONLY these, by name; include rating and review count if given, "
+                     "whether open now if known, and a short address; say menus/photos are on the map link; never add other places): {}".format(
+                         r.get("source", "search"), json.dumps({k: v for k, v in r.items() if k != "source"}, ensure_ascii=False)))
     f = faq_best(message)
     if f:
         used.append("search_aviation_faq")
@@ -433,8 +604,13 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
     """트랙 2. on_event(dict): {"type": "tool", "name"} / {"type": "delta", "text"} — 스트리밍용. 결과는 /v1/assist와 같은 모양"""
     code = assistant.detect_lang(message, lang or "en")
     emit = on_event or (lambda e: None)
-    used, sources = [], []
-    ref = server_data(message, flight, emit, used, sources, code)
+    used, sources, place_answer = [], [], []
+    ref = server_data(message, flight, emit, used, sources, code, place_answer)
+    if place_answer and used == ["search_places"]:  # 장소만 물었으면 서버가 쓴 목록이 답 (모델 안 거침 — 빠르고 이름이 정확)
+        text = place_answer[0]
+        emit({"type": "delta", "text": text})
+        return {"reply": text, "items": [], "needs_crew": False, "unavailable": [], "track": "general", "tools": used,
+                "sources": sources[:6], "timing": {"seconds": 0.0, "tokens_per_sec": None}}
     messages = [{"role": "system", "content": general_prompt(flight, assistant.LANG_NAME[code], code)}] + _history_text(history) + [
         {"role": "user", "content": "REPLY LANGUAGE: {}\n{}{}\n\n{}".format(assistant.LANG_NAME[code], message[:500], ref, LANG_REMINDER.get(code, ""))}]
     text = ""
@@ -493,6 +669,10 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
                 text = again
         except Exception:
             pass
+    if leaked(text):  # 지시문이 새어 나오면 거절 문장으로
+        b = blocked("system prompt", code)
+        b.update(tools=used, sources=[])
+        return b
     reply = fix_language(text.replace("\ufffd", "").strip(), code)[:1500] or {"ko": "죄송해요, 지금은 답을 만들지 못했어요. 다시 물어봐 주세요."}.get(code, "Sorry, I couldn't answer that right now. Please try again.")
     return {"reply": reply, "items": [], "needs_crew": False, "unavailable": [], "track": "general",
             "tools": used, "sources": sources[:6],

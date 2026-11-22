@@ -38,6 +38,13 @@ trap 'kill $SSH_PID 2>/dev/null' EXIT INT TERM
 sleep 2
 kill -0 $SSH_PID 2>/dev/null || { echo "젯슨 터널 실패 — 젯슨이 켜져 있는지, 집 밖이면 Mac Tailscale이 켜져 있는지 확인" >&2; exit 1; }
 
+# 장소 검색 키는 젯슨에만 있다 → 이번 실행 동안만 환경변수로 (Mac 파일에 남기지 않음)
+if [ "$GENERAL" = 1 ]; then
+  KEYS=$(ssh -o BatchMode=yes "$JETSON" 'cat ~/cabin-ai/secrets.env 2>/dev/null' || true)
+  KAKAO_REST_KEY=$(printf '%s\n' "$KEYS" | sed -n 's/^KAKAO_REST_KEY=//p'); export KAKAO_REST_KEY
+  GOOGLE_PLACES_KEY=$(printf '%s\n' "$KEYS" | sed -n 's/^GOOGLE_PLACES_KEY=//p'); export GOOGLE_PLACES_KEY
+  unset KEYS
+fi
 echo "AI 시험 서버: http://localhost:$PORT/playground  ($WHICH, 목록 $CATALOG, 모델은 젯슨)"
 [ -n "$NO_OPEN" ] || (sleep 3; open "http://localhost:$PORT/playground" 2>/dev/null || echo "→ 브라우저가 저절로 안 열리면 주소창에 http://localhost:$PORT/playground 를 직접 입력하세요" >&2) &
 cd "$DIR"
