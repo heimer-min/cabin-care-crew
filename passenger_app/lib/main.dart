@@ -62,7 +62,8 @@ class AuthGate extends StatelessWidget {
 /// (시연 브랜치) 웹은 이모지를 흑백 기호 글꼴(Noto Sans Symbols)로 먼저 그려 🛎·☕·🛏가 흑백으로 보였다 →
 /// 컬러 이모지 글꼴을 먼저 찾게 한다 (UI_SPEC 7.5)
 ThemeData _webTheme(ThemeData t) {
-  const emoji = ['CabinEmoji']; // 앱에 넣은 컬러 이모지 부분 글꼴 (assets/fonts/README.md)
+  // 앱에 넣은 컬러 이모지 부분 글꼴 + 한글 글꼴(입력 중 □× 깜빡임 방지) (assets/fonts/README.md)
+  const emoji = ['CabinEmoji', 'CabinKR'];
   // 버튼은 테마가 글자 모양을 따로 정하므로 거기에도 (🛎 기내 서비스 요청)
   ButtonStyle? withEmoji(ButtonStyle? b) {
     final old = b?.textStyle;

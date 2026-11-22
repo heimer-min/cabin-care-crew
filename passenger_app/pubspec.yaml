@@ -106,3 +106,10 @@ flutter:
     - family: CabinEmoji
       fonts:
         - asset: assets/fonts/CabinEmoji.ttf
+    # 한글: 웹에서 조합 중 글자가 □×로 깜빡이던 문제(글꼴 조각을 그때그때 받음) → 한글·영문만 담은 Noto Sans KR 보통·굵게 (각 2.9MB, OFL 1.1)
+    - family: CabinKR
+      fonts:
+        - asset: assets/fonts/CabinKR-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/CabinKR-Bold.ttf
+          weight: 800

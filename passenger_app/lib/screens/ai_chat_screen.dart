@@ -222,13 +222,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Widget _liveBubble() {
     final p = _live;
     if (p != null && p.text.isNotEmpty && p.tool == null) {
-      return _aiBubble(Text('${p.text} ▍', style: const TextStyle(fontSize: 14, height: 1.5)));
+      return _aiBubble(Text('${_keepTogether(p.text)} ▍', style: const TextStyle(fontSize: 14, height: 1.5)));
     }
     final wait = switch (p?.tool) {
       'get_weather' => 'aiToolWeather',
       'search_news' => 'aiToolNews',
       'search_aviation_faq' => 'aiToolFaq',
       'flight_search_link' => 'aiToolFlight',
+      'search_places' => 'aiToolPlaces',
       _ => 'aiThinking',
     };
     return _aiBubble(Row(mainAxisSize: MainAxisSize.min, children: [
@@ -238,19 +239,15 @@ class _AiChatScreenState extends State<AiChatScreen> {
     ]));
   }
 
+  /// 장소 답의 가격대 '€€'·'₩₩'가 줄 끝에서 '€ / €'로 갈리지 않게 글자 사이에 줄바꿈 금지(U+2060)
+  static String _keepTogether(String t) =>
+      t.replaceAllMapped(RegExp(r'([€$£¥₩])(?=[€$£¥₩])'), (m) => '${m[1]}\u2060');
+
   /// 출처 줄: 작은 회색 '출처' + 제목(밑줄, 누르면 휴대폰 브라우저로, https만) — 날씨는 Open-Meteo 표시 조건
+  /// 장소 추천은 지도 링크가 5~6개라 처음엔 3개만, [+N]을 누르면 모두 (UI_SPEC 4.6.5)
   Widget _sources(List<AiSource> list) => Padding(
         padding: const EdgeInsets.only(left: 42, right: 40, top: 0, bottom: 6),
-        child: Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text(L.t('aiSources'), style: const TextStyle(fontSize: 11, color: Colors.black45, fontWeight: FontWeight.w700)),
-          for (final x in list)
-            x.safeUri == null
-                ? Text(x.title, style: const TextStyle(fontSize: 11, color: Colors.black45))
-                : InkWell(
-                    onTap: () => launchUrl(x.safeUri!, mode: LaunchMode.externalApplication),
-                    child: Text(x.title, style: const TextStyle(fontSize: 11, color: Color(0xFF5D6E7E), decoration: TextDecoration.underline)),
-                  ),
-        ]),
+        child: _SourceLine(list),
       );
 
   /// '커피' → 지금 언어의 항목 이름, '첫 번째 식사 · 비빔밥' → 메뉴 이름
@@ -263,7 +260,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (m.error) return _aiBubble(Text(m.text, style: const TextStyle(color: Colors.black54, fontSize: 13.5)), color: const Color(0xFFF2F4F7));
     final a = m.answer!;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (a.reply.isNotEmpty) _aiBubble(Text(a.reply, style: const TextStyle(fontSize: 14, height: 1.5))),
+      if (a.reply.isNotEmpty) _aiBubble(Text(_keepTogether(a.reply), style: const TextStyle(fontSize: 14, height: 1.5))),
       if (a.sources.isNotEmpty) _sources(a.sources),
       // 품절이라 서버가 뺀 것 — 이름은 앱이 번역 (UI_SPEC 4.6.5)
       if (a.unavailable.isNotEmpty)
@@ -297,6 +294,41 @@ class _AiChatScreenState extends State<AiChatScreen> {
               else
                 FilledButton(onPressed: () => _request(a.lines), child: Text(L.t('aiSendThis'))),
             ]),
+          ),
+        ),
+    ]);
+  }
+}
+
+class _SourceLine extends StatefulWidget {
+  const _SourceLine(this.list);
+  final List<AiSource> list;
+  @override
+  State<_SourceLine> createState() => _SourceLineState();
+}
+
+class _SourceLineState extends State<_SourceLine> {
+  static const _first = 3;
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.list;
+    final shown = _open || all.length <= _first + 1 ? all : all.take(_first).toList();
+    const link = TextStyle(fontSize: 11, color: Color(0xFF5D6E7E), decoration: TextDecoration.underline);
+    return Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Text(L.t('aiSources'), style: const TextStyle(fontSize: 11, color: Colors.black45, fontWeight: FontWeight.w700)),
+      for (final x in shown)
+        x.safeUri == null
+            ? Text(x.title, style: const TextStyle(fontSize: 11, color: Colors.black45))
+            : InkWell(onTap: () => launchUrl(x.safeUri!, mode: LaunchMode.externalApplication), child: Text(x.title, style: link)),
+      if (shown.length < all.length)
+        InkWell(
+          onTap: () => setState(() => _open = true),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), border: Border.all(color: Colors.black26)),
+            child: Text('+${all.length - shown.length}', style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w700)),
           ),
         ),
     ]);
