@@ -711,6 +711,13 @@ class RequestStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 앱을 켤 때 토리 인트로 영상 (2026-11-22, 기본 켬, UI_SPEC 4.2-1) — main.dart 가 같은 키를 읽음
+  bool get introOn => _prefs.getBool('introOn') ?? true;
+  Future<void> setIntroOn(bool v) async {
+    await _prefs.setBool('introOn', v);
+    notifyListeners();
+  }
+
   Future<void> setSoundOn(bool v) async {
     soundOn = v;
     await _prefs.setBool('soundOn', v);

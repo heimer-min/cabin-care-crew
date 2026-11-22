@@ -564,6 +564,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ],
           ),
+          // 앱 시작 영상 켜고 끄기 (2026-11-22, UI_SPEC 4.2-1)
+          _Group(
+            title: '앱 시작',
+            footer: '켜 두면 앱을 열 때 토리가 인사하는 짧은 영상이 나옵니다. 다음에 앱을 열 때부터 적용됩니다.',
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.movie_outlined),
+                title: const Text('시작 영상'),
+                value: store.introOn,
+                onChanged: store.setIntroOn,
+              ),
+            ],
+          ),
         ]),
         ),
       ),

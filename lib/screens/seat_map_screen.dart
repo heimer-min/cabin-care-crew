@@ -62,6 +62,10 @@ class SeatMapScreen extends StatelessWidget {
                 online: roster ? z.member.online : null,
                 range: _range(z.member),
                 requests: requests.where((r) => z.member.coversSeat(r.seat)),
+                // 누가 처리했는지로도 센다 (구역 요청 / 내가 처리 구별, UI_SPEC 4.3)
+                handler: _name(z.member),
+                all: requests,
+                covers: z.member.coversSeat,
               ),
             if (unassigned.isNotEmpty || zones.isEmpty)
               _ZoneCard(color: _noZone, title: '담당 없는 좌석', range: '구역 밖', requests: unassigned),
@@ -102,7 +106,7 @@ class SeatMapScreen extends StatelessWidget {
 }
 
 class _ZoneCard extends StatelessWidget {
-  const _ZoneCard({required this.color, required this.title, required this.range, required this.requests, this.isMe = false, this.online});
+  const _ZoneCard({required this.color, required this.title, required this.range, required this.requests, this.isMe = false, this.online, this.handler, this.all = const [], this.covers});
 
   final Color color;
   final String title;
@@ -110,6 +114,9 @@ class _ZoneCard extends StatelessWidget {
   final Iterable<CabinRequest> requests;
   final bool isMe;
   final bool? online; // null = 접속 표시 안 함(명단 없는 구성)
+  final String? handler; // 이 승무원 이름 (처리한 승무원과 비교) — null 이면 예전처럼 구역 건수만
+  final Iterable<CabinRequest> all; // 이 편의 요청 전부
+  final bool Function(String seat)? covers;
 
   @override
   Widget build(BuildContext context) {
@@ -154,12 +161,36 @@ class _ZoneCard extends StatelessWidget {
             ]),
           ]),
         ),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('완료 $done건', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
-          Text('진행 $open건', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-        ]),
+        if (handler == null || covers == null)
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('완료 $done건', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
+            Text('진행 $open건', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          ])
+        else
+          _counts(),
       ]),
     );
+  }
+
+  /// 두 숫자만 (2026-11-22 정리, UI_SPEC 4.3): 처리 = 이 승무원이 직접 완료한 요청(다른 구역 지원 포함) / 대기 = 이 구역에서 아직 안 끝난 요청
+  Widget _counts() {
+    // 카드 이름엔 사무장 표시 ' ★'가 붙어 있어 처리자 이름(요청의 handled_by)과 비교할 땐 뺀다 (이것 때문에 본인 처리가 남의 처리로 보였음)
+    final me = handler!.replaceAll(' ★', '').trim();
+    final done = all.where((r) => r.status == RequestStatus.done && r.handledBy?.trim() == me).toList();
+    final support = done.where((r) => !covers!(r.seat)).length;
+    final waiting = requests.where((r) => r.status != RequestStatus.done).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Text.rich(TextSpan(children: [
+        TextSpan(text: '처리 ${done.length}건', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
+        if (support > 0) TextSpan(text: '  지원 $support건 포함', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF21653F))),
+      ])),
+      Text('대기 $waiting건',
+          style: TextStyle(
+            fontSize: 12,
+            color: waiting > 0 ? const Color(0xFFB86A00) : Colors.black45,
+            fontWeight: waiting > 0 ? FontWeight.w800 : FontWeight.w500,
+          )),
+    ]);
   }
 }
 

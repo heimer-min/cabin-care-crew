@@ -45,6 +45,7 @@ dependencies:
     path: packages/cabin_core
   qr_flutter: ^4.1.0
   image_picker: ^1.2.4
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +68,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # (시연 브랜치) 앱 시작 인트로 영상 — 마스코트 토리 인사 (원본 1280×720 10초에서 가운데 세로 부분만, 소리 없음)
+  assets:
+    - assets/intro/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 시작 화면 = 인트로 영상 첫 장면 크림색 (lib/screens/intro_screen.dart 와 같음) -->
+    <color name="splash_cream">#F2EAD7</color>
+</resources>

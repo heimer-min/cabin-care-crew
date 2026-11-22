@@ -192,6 +192,81 @@ def generate_app(res_dir, ios_dir, doc_path, top, bottom, runway_color, shadow_r
             notify_icon(round(24 * d)).save(folder / "ic_stat_crew.png")
 
 
+# ───────── (시연 브랜치) 승무원 앱: 팔레트 C + 흰 비행기·짧은 활주로 + 마스코트 실루엣 (2026-11-22 사용자 결정 'N1') ─────────
+PAL_SKY, PAL_MID, PAL_CREAM = (0x99, 0xCC, 0xFF), (0xCF, 0xE6, 0xFF), (0xFF, 0xFF, 0xCC)
+PAL_SHADOW = (0x30, 0x60, 0x90)
+MASCOT = ROOT / "docs/design/character/wave_cutout.png"   # 배경 지운 토끼 승무원 (윤곽만 씀)
+DEMO_RUNWAY = (0.18, 0.58, 0.781, 0.031)                  # 짧은 활주로: x0, x1, 가운데 y, 반지름
+DEMO_MASCOT = (0.67, 0.812, 0.38)                         # 왼쪽 x, 발 y(활주로 아래 끝과 같은 높이), 키
+
+
+def background3(size, inset=0.0):
+    """하늘색 → 연하늘 → 크림 (앱 머리 띠와 같은 팔레트 C)"""
+    img = Image.new("RGB", (size, size))
+    px = img.load()
+    span = 1 - 2 * inset
+    for y in range(size):
+        for x in range(size):
+            u = (x / size - inset) / span
+            v = (y / size - inset) / span
+            t = max(0.0, min(1.0, (u + v) / 2))
+            a, b, k = (PAL_SKY, PAL_MID, t / 0.55) if t < 0.55 else (PAL_MID, PAL_CREAM, (t - 0.55) / 0.45)
+            px[x, y] = tuple(round(p + (q - p) * k) for p, q in zip(a, b))
+    return img
+
+
+def demo_mask(size, inset=0.0):
+    """흰색으로 채울 모양: 비행기 + 짧은 활주로 + 마스코트 실루엣 (발은 활주로와 떨어짐)"""
+    x0, x1, yc, r = DEMO_RUNWAY
+    shapes = plane_shape_polygons() + [capsule(x0, x1, yc, r)]
+    m = shape_mask(size, inset, MAIN, shapes)
+    alpha = Image.open(MASCOT).split()[3]
+    alpha = alpha.crop(alpha.getbbox())
+    left, foot, height = DEMO_MASCOT
+    span = (1 - 2 * inset) * size
+    h = max(1, round(height * span))
+    w = max(1, round(alpha.width * h / alpha.height))
+    a = alpha.resize((w, h), Image.LANCZOS)
+    pos = (round(inset * size + left * span), round(inset * size + foot * span) - h)
+    layer = Image.new("L", (size, size), 0)
+    layer.paste(a, pos)
+    return ImageChops.lighter(m, layer)
+
+
+def demo_foreground(size, inset=0.0):
+    shape = demo_mask(size, inset)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    shadow = Image.new("RGBA", (size, size), (*PAL_SHADOW, 0))
+    shadow.putalpha(shape.filter(ImageFilter.GaussianBlur(size * 0.01)).point(lambda a: a * 0.45))
+    out.alpha_composite(shadow, (round(size * 0.01), round(size * 0.014)))
+    white = Image.new("RGBA", (size, size), (*WHITE, 0))
+    white.putalpha(shape)
+    out.alpha_composite(white)
+    return out
+
+
+def generate_crew_demo(res_dir, ios_dir, doc_path):
+    master = background3(1024).convert("RGBA")
+    master.alpha_composite(demo_foreground(1024))
+    master = master.convert("RGB")
+    master.save(doc_path)
+    contents = json.loads((ios_dir / "Contents.json").read_text())
+    for e in contents["images"]:
+        px = round(float(e["size"].split("x")[0]) * int(e["scale"].rstrip("x")))
+        master.resize((px, px), Image.LANCZOS).save(ios_dir / e["filename"])
+    for name, d in DENSITIES.items():
+        folder = res_dir / f"mipmap-{name}"
+        folder.mkdir(exist_ok=True)
+        layer = round(108 * d)
+        background3(layer, ANDROID_INSET).save(folder / "ic_launcher_background.png")
+        demo_foreground(layer, ANDROID_INSET).save(folder / "ic_launcher_foreground.png")
+        mono = Image.new("RGBA", (layer, layer), (*WHITE, 0))
+        mono.putalpha(demo_mask(layer, ANDROID_INSET))
+        mono.save(folder / "ic_launcher_monochrome.png")
+        master.resize((round(48 * d),) * 2, Image.LANCZOS).save(folder / "ic_launcher.png")
+    # 알림 아이콘(ic_stat_crew)과 적응형 xml은 그대로
+
+
 # ───────── 출력 ─────────
 
 def main():
@@ -200,6 +275,12 @@ def main():
             composite(512, NAVY_TOP, NAVY_BOTTOM, GOLD, (8, 20, 38)).save(sys.argv[sys.argv.index("--preview") + 1])
         else:
             composite(512).save(sys.argv[sys.argv.index("--preview") + 1])
+        return
+
+    # (시연 브랜치) 승무원 앱만: 팔레트 C + 마스코트 — python3 tool/make_icons.py --crew-demo
+    if "--crew-demo" in sys.argv:
+        generate_crew_demo(ROOT / "android/app/src/main/res", ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset", ROOT / "docs/app-icon-1024.png")
+        print("done (crew demo)")
         return
 
     # 승무원 앱 (하늘색 + 흰 비행기·활주로)
