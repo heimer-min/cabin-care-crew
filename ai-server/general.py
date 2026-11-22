@@ -385,6 +385,8 @@ def server_data(message, flight, emit, used, sources):
             where = (cities(message) or [dest])[0]
             emit({"type": "tool", "name": "get_weather"})
             used.append("get_weather")
+            # Open-Meteo는 출처 표시 조건(CC BY 4.0) — 날씨를 쓴 답에는 서버가 항상 출처를 붙인다
+            sources.append({"title": "Weather data by Open-Meteo.com", "source": "Open-Meteo", "link": "https://open-meteo.com/"})
             parts.append("WEATHER at {} ({}): {}".format(where, AIRPORT_NAME.get(where, where), json.dumps(_safe(get_weather, where), ensure_ascii=False)))
     if FARE_WORDS.search(message or ""):
         cs = [c for c in cities(message) if c != origin]
@@ -456,6 +458,8 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
             emit({"type": "tool", "name": name})
             result = run_tool(name, fn.get("arguments"), code)
             used.append(name)
+            if name == "get_weather" and not result.get("error") and not any(s["source"] == "Open-Meteo" for s in sources):
+                sources.append({"title": "Weather data by Open-Meteo.com", "source": "Open-Meteo", "link": "https://open-meteo.com/"})
             for a in (result.get("articles") or []):
                 sources.append({"title": a["title"], "source": a["source"], "link": a["link"]})
             if result.get("link"):

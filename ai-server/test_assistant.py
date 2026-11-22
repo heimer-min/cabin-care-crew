@@ -118,5 +118,11 @@ general.get_weather = general.search_news = lambda *a: (_ for _ in ()).throw(Run
 _d = general.server_data("최근 항공 뉴스랑 파리 날씨 알려 줘", None, lambda e: None, [], [])
 general.get_weather, general.search_news = _w, _n
 check("날씨·뉴스 서비스가 실패(429)해도 오류를 자료로 넘김(답은 이어짐)", _d.count("not reachable") == 2, _d[:200])
+_w = general.get_weather
+general.get_weather = lambda code: {"airport": code, "temperature_c": 7.4}
+_src = []
+general.server_data("파리 날씨 어때요?", None, lambda e: None, [], _src)
+general.get_weather = _w
+check("날씨를 쓰면 Open-Meteo 출처를 서버가 붙임(CC BY 4.0)", any(x["source"] == "Open-Meteo" for x in _src), _src)
 print("\n모두 통과" if not fails else "\n실패 {}건".format(fails))
 sys.exit(1 if fails else 0)
