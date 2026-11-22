@@ -80,8 +80,9 @@
   .route{display:grid;grid-template-columns:auto 1fr auto;gap:10px;margin-top:14px}
   .code{font-size:34px;font-weight:900;line-height:1;color:var(--value)}
   .city{font-size:12px;margin-top:6px;color:var(--sub)} .time{font-size:15px;font-weight:700;margin-top:2px;color:var(--value)}
-  .r{text-align:right} .mid{padding-top:14px;text-align:center;font-size:11px;color:var(--sub)}
-  .line{height:1px;position:relative;margin-bottom:6px;background:var(--sub);opacity:.7} .line i{position:absolute;left:50%;top:-8px;transform:translateX(-50%);font-style:normal;font-size:15px;color:var(--accent)}
+  .r{text-align:right} .mid{padding-top:8px;text-align:center;font-size:11px;color:var(--sub)}
+  /* 출발→도착 선: 선·비행기·선을 한 줄에 놓아 비행기 가운데로 선이 지나가게, 그 줄의 가운데를 공항 코드(34px) 가운데 높이에 (2026-11-22) */
+  .rt{display:flex;align-items:center;gap:5px;height:18px;margin-bottom:5px} .rt b{flex:1;height:1px;background:var(--sub);opacity:.7} .rt svg{width:17px;height:17px;flex:none;fill:var(--accent);transform:rotate(90deg)}
   .dots{height:0;border-top:1.6px dashed var(--dots);margin:18px 0 16px;opacity:.6}
   .grid{display:grid;grid-template-columns:11fr 14fr;gap:16px 12px}
   .lbl{font-size:10.5px;font-weight:700;letter-spacing:1.1px;margin-bottom:4px;color:var(--label)}
@@ -322,7 +323,7 @@ function render() {
         <div class="top"><span class="cls">${s.name.replace(/</g,'')}</span><span class="pill">● 운항 중</span></div>
         <div class="route">
           <div><div class="code">ICN</div><div class="city">인천</div><div class="time">12:05</div></div>
-          <div class="mid"><div class="line"><i>✈</i></div>14시간 30분</div>
+          <div class="mid"><div class="rt"><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg><b></b></div>14시간 30분</div>
           <div class="r"><div class="code">CDG</div><div class="city">파리/샤를 드골</div><div class="time">18:35</div></div>
         </div>
         <div class="dots"></div>
