@@ -1,6 +1,7 @@
 import 'package:cabin_core/cabin_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n.dart';
 import '../services/ai_client.dart';
@@ -44,6 +45,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final _scroll = ScrollController();
   final List<_Msg> _msgs = [];
   bool _waiting = false;
+  AiProgress? _live; // 스트리밍 중: 트랙·도구·지금까지 흘러온 글 (UI_SPEC 4.6.5)
 
   @override
   void dispose() {
@@ -70,7 +72,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _Msg reply;
     try {
       final qr = widget.repo.qr; // 좌석 QR이면 기체·좌석으로 (로그인 없음)
-      reply = _Msg.ai(await widget.ai.ask(text, lang: L.lang.value, bookingId: qr == null ? widget.booking.id : null, tailNo: qr?.tail, seat: qr?.seat, history: history));
+      reply = _Msg.ai(await widget.ai.askStream(text,
+          lang: L.lang.value, bookingId: qr == null ? widget.booking.id : null, tailNo: qr?.tail, seat: qr?.seat, history: history, onProgress: (p) {
+        if (!mounted) return;
+        setState(() => _live = p);
+        _toBottom();
+      }));
     } on AiError catch (e) {
       reply = _Msg.error(L.t(switch (e) {
         AiError.tooMany => 'aiTooMany',
@@ -81,8 +88,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
     if (!mounted) return;
     setState(() {
-      _msgs.add(reply);
+      _msgs.add(reply); // 마지막엔 서버가 확정한 답(done)으로 바꿔 끼움
       _waiting = false;
+      _live = null;
     });
     _toBottom();
   }
@@ -121,7 +129,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 Padding(
                   padding: const EdgeInsets.only(left: 42, top: 2, bottom: 6),
                   child: Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final k in ['aiEx1', 'aiEx2', 'aiEx3'])
+                    for (final k in ['aiEx1', 'aiEx2', 'aiEx3', 'aiEx4'])
                       ActionChip(
                         label: Text(L.t(k)),
                         onPressed: () => _send(L.t(k)),
@@ -131,12 +139,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   ]),
                 ),
               for (final (i, m) in _msgs.indexed) m.mine ? _userBubble(m.text) : _answer(m, replaced: i < lastCard),
-              if (_waiting)
-                _aiBubble(Row(mainAxisSize: MainAxisSize.min, children: [
-                  const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                  const SizedBox(width: 10),
-                  Text(L.t('aiThinking'), style: const TextStyle(color: Colors.black54)),
-                ])),
+              if (_waiting) _liveBubble(),
             ]),
           ),
           SafeArea(
@@ -215,6 +218,41 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ]),
       );
 
+  /// 스트리밍 중 말풍선: 일반 대화는 흘러온 글 + 커서, 그 전이나 서비스 요청은 기다림 문구(도구별)
+  Widget _liveBubble() {
+    final p = _live;
+    if (p != null && p.text.isNotEmpty && p.tool == null) {
+      return _aiBubble(Text('${p.text} ▍', style: const TextStyle(fontSize: 14, height: 1.5)));
+    }
+    final wait = switch (p?.tool) {
+      'get_weather' => 'aiToolWeather',
+      'search_news' => 'aiToolNews',
+      'search_aviation_faq' => 'aiToolFaq',
+      'flight_search_link' => 'aiToolFlight',
+      _ => 'aiThinking',
+    };
+    return _aiBubble(Row(mainAxisSize: MainAxisSize.min, children: [
+      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+      const SizedBox(width: 10),
+      Flexible(child: Text(L.t(wait), style: const TextStyle(color: Colors.black54))),
+    ]));
+  }
+
+  /// 출처 줄: 작은 회색 '출처' + 제목(밑줄, 누르면 휴대폰 브라우저로, https만) — 날씨는 Open-Meteo 표시 조건
+  Widget _sources(List<AiSource> list) => Padding(
+        padding: const EdgeInsets.only(left: 42, right: 40, top: 0, bottom: 6),
+        child: Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(L.t('aiSources'), style: const TextStyle(fontSize: 11, color: Colors.black45, fontWeight: FontWeight.w700)),
+          for (final x in list)
+            x.safeUri == null
+                ? Text(x.title, style: const TextStyle(fontSize: 11, color: Colors.black45))
+                : InkWell(
+                    onTap: () => launchUrl(x.safeUri!, mode: LaunchMode.externalApplication),
+                    child: Text(x.title, style: const TextStyle(fontSize: 11, color: Color(0xFF5D6E7E), decoration: TextDecoration.underline)),
+                  ),
+        ]),
+      );
+
   /// '커피' → 지금 언어의 항목 이름, '첫 번째 식사 · 비빔밥' → 메뉴 이름
   static String _offName(String v) {
     final meal = mealCatalog.where((m) => m.serverValue == v).firstOrNull;
@@ -226,6 +264,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final a = m.answer!;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (a.reply.isNotEmpty) _aiBubble(Text(a.reply, style: const TextStyle(fontSize: 14, height: 1.5))),
+      if (a.sources.isNotEmpty) _sources(a.sources),
       // 품절이라 서버가 뺀 것 — 이름은 앱이 번역 (UI_SPEC 4.6.5)
       if (a.unavailable.isNotEmpty)
         Container(

@@ -22,6 +22,11 @@ class _FakeAi extends Fake implements AiClient {
         ? {'reply': '커피 2잔을 요청할까요?', 'items': [_line('커피', 2)], 'needs_crew': false}
         : {'reply': '커피 1잔과 탄산음료 1개로 바꿀까요?', 'items': [_line('커피', 1), _line('탄산음료', 1)], 'needs_crew': false});
   }
+
+  @override
+  Future<AiAnswer> askStream(String message,
+          {required String lang, String? bookingId, String? tailNo, String? seat, List<Map<String, dynamic>> history = const [], void Function(AiProgress p)? onProgress}) =>
+      ask(message, lang: lang, bookingId: bookingId, tailNo: tailNo, seat: seat, history: history);
 }
 
 class _Repo extends Fake implements PassengerRepository {

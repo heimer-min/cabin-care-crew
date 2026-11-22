@@ -42,6 +42,8 @@ dependencies:
     sdk: flutter
   http: ^1.6.0
   flutter_local_notifications: ^23.0.0   # 결항 알림 (v4.7)
+  url_launcher: ^6.3.3
+  fetch_client: ^1.2.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
