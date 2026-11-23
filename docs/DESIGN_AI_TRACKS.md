@@ -23,7 +23,8 @@
 | `search_aviation_faq(query)` | 우리가 검수한 항공 상식 문서(`ai-server/faq_aviation.json`)에서 가까운 3개 | 글자 비교만(외부 호출 없음) |
 | `flight_search_link(origin, destination, date?)` | 다른 항공사 최저가 검색 링크(Google 항공권) — 가격은 링크에서 확인 | 공항 코드 3글자·날짜 형식 |
 | `search_places` (v4.14) | 식당·카페·관광지 — 종류 조건(Google `includedType`·카카오 분류 FD6·CE7·AT4). 해외: Google Text Search(영어 = 원래 이름). 한국 도시만: Google(한국어). 한국 기준 장소: **카카오로 위치** → Google Nearby Search 반경 1.5km 인기순, 막히면 카카오 분류 검색. 그 밖 Google(이름·주소·평점·리뷰 수·가격대·영업 여부·지도 링크, 사진·리뷰 본문은 받지 않음) | 키는 젯슨 `~/cabin-ai/secrets.env`(`set_key.sh`)에만, 헤더로만 보냄. 하루 상한 Google 50·카카오 2,000, 1시간 캐시 |
-| `directions` (v4.14) | 길찾기 — 지도 앱 길찾기 **링크만**(해외 Google 지도 `travelmode=transit`, 한국 카카오맵 `sName·eName`). 외부 API 호출·비용 없음, 노선·시간은 말하지 않음 | 출발·도착은 서버가 낱말로 뽑음, 기내 이야기(화장실·좌석)는 제외 |
+| `transit_route` (v4.14) | 대중교통 경로 요약 — **Google Routes API**(TRANSIT, 한국·해외 모두): 노선·승하차역·정거장 수·분. 문장은 서버가 결과 그대로 씀. 출발이 없으면 도착 공항에서 | 해외 장소는 출발지 근처에서 장소 번호(place ID)로, 한국은 카카오 좌표로 |
+| `directions` (v4.14) | 길찾기 — 지도 앱 길찾기 **링크**(해외 Google 지도 `travelmode=transit`, 한국 카카오맵 `sName·eName`). 외부 API 호출·비용 없음, 노선·시간은 말하지 않음 | 출발·도착은 서버가 낱말로 뽑음, 기내 이야기(화장실·좌석)는 제외 |
 도구는 한 번 답에 최대 2라운드·라운드당 3개. 날씨·뉴스는 10분 캐시. 날씨·뉴스·항공권·상식·장소는 실제로는 뜻이 분명하면 **서버가 미리 가져와** 붙인다(모델이 도구를 안 부르고 지어내던 일). 장소만 물으면 답도 서버가 목록으로 쓴다(이름을 옮기다 틀린 일).
 
 ## 4. 보안 — "AI에게 권한을 주지 않는다"
