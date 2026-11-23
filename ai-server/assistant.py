@@ -204,6 +204,13 @@ MILD_MEDICINE = re.compile(
     r"|band[- ]?aid|bandage|plaster"
     r"|頭痛薬|薬|酔い止め|絆創膏|药|晕机|创可贴|médicament|pansement|medikament|tablette|pflaster|medicamento|pastilla|tirita|curita",
     re.I)
+# 응급·몸 상태를 말하는 낱말 (RED_FLAG보다 넓음 — 응급 표시를 '믿어도 되는지' 볼 때만 씀)
+HEALTH_WORDS = re.compile(
+    r"아프|아파|아픈|통증|쑤|저려|저림|다쳤|다친|부상|피\s|피가|출혈|어지러|어지럽|토할|토했|구토|메스꺼|속이\s*안\s*좋|열이|열나|오한|기절|쓰러|의식|"
+    r"숨|호흡|발작|경련|마비|두드러기|부어|붓|알레르기\s*반응|임신|진통|양수|산소|응급|도와\s*주세요|살려|위험|심장|가슴|머리가|배가|"
+    r"sick|ill\b|hurt|pain|ache|injur|bleed|blood|dizzy|faint|vomit|nause|fever|breath|chok|unconscious|seizure|allergic\s+reaction|swell|"
+    r"pregnan|labor|emergency|help\s+me|heart|chest|痛|苦し|気分が悪|息|救急|疼|难受|呼吸|急救|douleur|malaise|respir|urgence|schmerz|notfall|dolor|urgencia",
+    re.I)
 RED_FLAG = re.compile(
     r"가슴|흉통|숨|호흡|쓰러|기절|의식|실신|경련|발작|마비|출혈|피가\s*(많|안|멈)|심하|심한|극심|너무\s*아|죽을|부었|붓|두드러기|알레르기\s*반응|토혈|피를"
     r"|chest|breath|faint|unconscious|passed out|collapse|seizure|bleed|severe|swell|hives|allergic reaction|numb|stroke|can'?t move"
@@ -338,7 +345,7 @@ SOLD_OUT_REPLY = {
 }
 
 
-def validate(raw, off=None, lang="ko", medicine=False):
+def validate(raw, off=None, lang="ko", medicine=False, message=None):
     """모델 출력(JSON 문자열)을 검사해 안전한 결과만 돌려준다. off: 품절·제공 중단(빼고 'unavailable'에 이름을 담음)"""
     removed_item = False  # 품절이라 요청 후보에서 뺀 것이 있으면 답 문장을 바꾼다
     off_items = set((off or {}).get("items") or [])
@@ -378,6 +385,8 @@ def validate(raw, off=None, lang="ko", medicine=False):
         else:
             items.append({"category": cat["id"], "category_label": cat["label"], "item": name, "quantity": q, "meal": meal})
     needs_crew = bool(data.get("needs_crew"))
+    if needs_crew and message is not None and not HEALTH_WORDS.search(message):
+        needs_crew = False  # 이번 말에 몸 상태·응급 낱말이 하나도 없으면 응급이 아님 (모델이 앞 대화의 응급을 따라 한 일)
     if medicine:  # 가벼운 약 요청 (mild_medicine) — 응급 표시를 끄고 '의약품 요청'을 넣고 답 문장은 서버 문장
         needs_crew = False
         # 모델이 약 대신 넣은 막연한 '기타 …' 항목(기타 음료 등)은 뺀다. 물·담요처럼 콕 집은 항목은 함께 요청한 것으로 둔다
@@ -393,6 +402,36 @@ def validate(raw, off=None, lang="ko", medicine=False):
         partial, none = SOLD_OUT_REPLY.get(lang, SOLD_OUT_REPLY["en"])
         reply = partial if items else none
     return {"reply": reply, "items": items[:10], "needs_crew": needs_crew, "unavailable": unavailable, "dropped": dropped}
+
+
+# 더하는 말이면 앞 요청 카드에서 모델이 빠뜨린 항목을 서버가 다시 채운다 (v4.14: '주스 2개' 다음 '담요 1개 추가'에 주스를 빠뜨린 일)
+ADD_WORDS = re.compile(r"추가|더\s*(주|줘|부탁|요)|(도|두)\s*(주세요|줘|요|부탁)|도요|그리고|also|too\b|as well|\badd\b|plus|another|も(お願い|ください)|也要|aussi|auch|también", re.I)
+REMOVE_WORDS = re.compile(r"빼|취소|말고|대신|바꿔|바꾸|변경|없애|필요\s*없|안\s*(주|줘|필요)|하나만|만\s*(주|줘)|remove|cancel|instead|change|swap|replace|don'?t|no\s+more|only|やめ|キャンセル|不要|取消|annul|enlev|stornier|ohne|cancel|quita", re.I)
+
+
+def merge_draft(items, message, history):
+    """더하는 말이면(빼기·바꾸기 말이 없을 때) 마지막 요청 카드의 항목 중 빠진 것을 앞에 붙인다. 수량은 모델이 낸 것을 그대로 둔다"""
+    if not history or not ADD_WORDS.search(message or "") or REMOVE_WORDS.search(message or ""):
+        return items
+    prev = []
+    for h in reversed(history):
+        if isinstance(h, dict) and h.get("role") == "assistant" and h.get("items"):
+            prev = h["items"]
+            break
+    have = {(i["category"], i["item"], i.get("meal")) for i in items}
+    keep = []
+    for it in prev:
+        cat = SERVICES.get(str(it.get("category")))
+        name = str(it.get("item", "")).strip()
+        if not cat or name not in cat["items"] or (cat["id"], name, it.get("meal")) in have:
+            continue
+        try:
+            q = int(it.get("quantity") or 1)
+        except (TypeError, ValueError):
+            q = 1
+        keep.append({"category": cat["id"], "category_label": cat["label"], "item": name,
+                     "quantity": max(1, min(10, q)) if cat["has_qty"] else 1, "meal": it.get("meal") if cat["id"] == "meal" else None})
+    return (keep + items)[:10]
 
 
 HISTORY_MAX = 8  # 최근 대화 8개(승객·도우미 4쌍)까지 — 지시문 + 대화가 num_ctx 4096 안에 들도록
@@ -426,7 +465,7 @@ def clean_history(history):
             if not text and not items:
                 continue
             out.append({"role": "assistant", "content": json.dumps(
-                {"reply": text[:300], "items": items, "needs_crew": bool(h.get("needs_crew"))}, ensure_ascii=False)})
+                {"reply": text[:300], "items": items, "needs_crew": False}, ensure_ascii=False)})  # 응급 표시는 넘기지 않음(v4.14: 앞의 응급을 따라 해 '물 1개랑 담요 2개'까지 응급으로 표시한 일)
     return out
 
 
@@ -449,7 +488,9 @@ def ask(message, model, flight=None, lang=None, timeout=120, off=None, history=N
     t0 = time.time()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         res = json.load(r)
-    out = validate(res.get("message", {}).get("content", ""), off, code, medicine=mild_medicine(message))
+    out = validate(res.get("message", {}).get("content", ""), off, code, medicine=mild_medicine(message), message=message)
+    if out["items"] and not out["needs_crew"]:
+        out["items"] = merge_draft(out["items"], message, history)
     # 알레르기 질문(위급 증상 낱말 없음 — allergy_answer가 확인) — 답은 서버가 기내식 표시로 계산한 문장.
     # 모델이 가끔 응급으로 표시해 서버 답을 건너뛴 일 → 증상 없이 메뉴만 묻는 질문이면 응급 표시도 끈다
     allergy = allergy_answer(message, code, (off or {}).get("meals"))

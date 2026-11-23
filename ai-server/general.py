@@ -110,25 +110,49 @@ WMO_KO = {0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림", 4
           56: "어는 이슬비", 57: "어는 이슬비", 61: "약한 비", 63: "비", 65: "강한 비", 66: "어는 비", 67: "어는 비", 71: "약한 눈", 73: "눈",
           75: "많은 눈", 77: "싸락눈", 80: "소나기", 81: "소나기", 82: "강한 소나기", 85: "눈 소나기", 86: "강한 눈 소나기", 95: "뇌우",
           96: "우박을 동반한 뇌우", 99: "강한 우박 뇌우"}
+# 날씨 답 — 숫자는 서버가 정확히 넣고(모델이 기온을 빼먹던 일), 말투는 사람처럼 + 상황 맞춤 한마디 (v4.14: 정보만 나열해 딱딱하던 것)
 WEATHER_REPLY = {
-    "ko": "{p} 지금 날씨: {c}, {t}°C (체감 {f}°C). 오늘 최고 {hi}° / 최저 {lo}°, 비 올 확률 {r}%. (Open-Meteo)",
-    "en": "Weather in {p} now: {c}, {t}°C (feels like {f}°C). Today high {hi}° / low {lo}°, chance of rain {r}%. (Open-Meteo)",
-    "ja": "{p}の現在の天気：{c}、{t}°C（体感 {f}°C）。今日の最高 {hi}° / 最低 {lo}°、降水確率 {r}%。（Open-Meteo）",
-    "zh": "{p}现在的天气：{c}，{t}°C（体感 {f}°C）。今天最高 {hi}° / 最低 {lo}°，降雨概率 {r}%。（Open-Meteo）",
-    "fr": "Météo à {p} : {c}, {t} °C (ressenti {f} °C). Aujourd'hui max {hi}° / min {lo}°, risque de pluie {r} %. (Open-Meteo)",
-    "de": "Wetter in {p}: {c}, {t} °C (gefühlt {f} °C). Heute max. {hi}° / min. {lo}°, Regenwahrscheinlichkeit {r} %. (Open-Meteo)",
-    "es": "Tiempo en {p}: {c}, {t} °C (sensación {f} °C). Hoy máx. {hi}° / mín. {lo}°, probabilidad de lluvia {r} %. (Open-Meteo)",
+    "ko": "{p}{j} 지금 {c}, 기온 {t}°C(체감 {f}°C)예요. 오늘은 {lo}~{hi}°C 사이이고 비 올 확률은 {r}%예요.",
+    "en": "Right now in {p} it's {c}, {t}°C (feels like {f}°C). Today ranges from {lo} to {hi}°C, with a {r}% chance of rain.",
+    "ja": "{p}は今{c}、{t}°C（体感{f}°C）です。今日は{lo}〜{hi}°Cで、降水確率は{r}%です。",
+    "zh": "{p}现在{c}，{t}°C（体感{f}°C）。今天{lo}~{hi}°C，降雨概率{r}%。",
+    "fr": "À {p}, il fait actuellement {c}, {t} °C (ressenti {f} °C). Aujourd'hui entre {lo} et {hi} °C, {r} % de risque de pluie.",
+    "de": "In {p} ist es gerade {c}, {t} °C (gefühlt {f} °C). Heute {lo} bis {hi} °C, Regenwahrscheinlichkeit {r} %.",
+    "es": "En {p} ahora está {c}, {t} °C (sensación {f} °C). Hoy entre {lo} y {hi} °C, con {r} % de probabilidad de lluvia.",
+}
+WEATHER_TIP = {  # (비, 추움, 더움, 좋음)
+    "ko": ("우산을 챙기시는 게 좋겠어요.", "꽤 추우니 따뜻한 겉옷을 준비하세요.", "더우니 물을 자주 드세요.", "돌아다니기 좋은 날씨예요."),
+    "en": ("You may want an umbrella.", "It's quite cold, so bring a warm jacket.", "It's hot, so stay hydrated.", "Nice weather for getting around."),
+    "ja": ("傘があると安心です。", "かなり寒いので暖かい上着をどうぞ。", "暑いのでこまめに水分補給を。", "出歩くのにいい天気です。"),
+    "zh": ("建议带把伞。", "比较冷，请准备保暖外套。", "天气炎热，请多补水。", "很适合出行的天气。"),
+    "fr": ("Prenez un parapluie.", "Il fait froid, prévoyez une veste chaude.", "Il fait chaud, pensez à boire.", "Beau temps pour se promener."),
+    "de": ("Ein Regenschirm wäre gut.", "Es ist kalt, nehmen Sie eine warme Jacke mit.", "Es ist heiß, trinken Sie genug.", "Gutes Wetter zum Bummeln."),
+    "es": ("Conviene llevar paraguas.", "Hace frío, lleve una chaqueta abrigada.", "Hace calor, hidrátese.", "Buen tiempo para pasear."),
 }
 
 
 def weather_reply(w, label, lang):
-    """날씨 자료 → 답 문장 (서버가 씀 — 모델이 기온을 빼고 '구름이 많습니다'만 쓰던 일)"""
+    """날씨 자료 → 답 문장 (숫자는 서버가 그대로, 말투는 사람처럼 + 한마디)"""
     if not w or w.get("error"):
         return None
     fmt = lambda v: "-" if v is None else ("{:.0f}".format(v) if isinstance(v, (int, float)) else str(v))
-    cond = WMO_KO.get(w.get("code"), w.get("condition", "")) if lang == "ko" else w.get("condition", "")
-    return WEATHER_REPLY.get(lang, WEATHER_REPLY["en"]).format(p=label, c=cond, t=fmt(w.get("temperature_c")), f=fmt(w.get("feels_like_c")),
+    cond = WMO_KO.get(w.get("code"), w.get("condition", "")) if lang == "ko" else (w.get("condition") or WMO.get(w.get("code"), ""))
+    last = (label or " ").rstrip(" )")[-1:]
+    j = "은" if ("\uac00" <= last <= "\ud7a3" and (ord(last) - 0xAC00) % 28) else "는"  # 받침 있으면 '은'(독일은), 없으면 '는'(파리는)
+    text = WEATHER_REPLY.get(lang, WEATHER_REPLY["en"]).format(p=label, j=j, c=cond, t=fmt(w.get("temperature_c")), f=fmt(w.get("feels_like_c")),
                                                               hi=fmt(w.get("today_max_c")), lo=fmt(w.get("today_min_c")), r=fmt(w.get("rain_chance_pct")))
+    rain, cold, hot, nice = WEATHER_TIP.get(lang, WEATHER_TIP["en"])
+    r, t = w.get("rain_chance_pct") or 0, w.get("feels_like_c")
+    tips = []
+    if r >= 50 or (w.get("code") or 0) >= 51:
+        tips.append(rain)
+    if isinstance(t, (int, float)) and t <= 5:
+        tips.append(cold)
+    elif isinstance(t, (int, float)) and t >= 30:
+        tips.append(hot)
+    if not tips:
+        tips.append(nice)
+    return text + " " + " ".join(tips) + " (Open-Meteo)"
 
 
 def weather_at(lat, lon, label):
@@ -488,7 +512,10 @@ def cities(message):
 # 모델은 서버가 받아 온 목록의 장소만 말한다(식당 이름·주소를 지어내던 일). 하루 상한·1시간 캐시로 요금을 막는다.
 KAKAO_KEY = os.environ.get("KAKAO_REST_KEY", "")
 GOOGLE_KEY = os.environ.get("GOOGLE_PLACES_KEY", "")
-GOOGLE_DAILY_MAX = int(os.environ.get("GOOGLE_DAILY_MAX", "50"))     # Google Text Search (Enterprise 무료 월 1,000회)
+# Google은 기능(SKU)마다 무료 사용량이 따로라 하루 상한도 따로 (v4.14: 길찾기 한 번에 장소 찾기+경로로 2~3번 불러 하나로 묶으면 금방 참)
+GOOGLE_DAILY_MAX = int(os.environ.get("GOOGLE_DAILY_MAX", "30"))       # 평점 포함 장소 추천·주변 검색 (Enterprise, 무료 월 1,000회씩)
+GOOGLE_FIND_MAX = int(os.environ.get("GOOGLE_FIND_MAX", "100"))        # 길찾기용 장소 번호 찾기 (Text Search Pro, 무료 월 5,000회)
+GOOGLE_ROUTE_MAX = int(os.environ.get("GOOGLE_ROUTE_MAX", "100"))      # 대중교통 경로 (Routes API, 무료 월 5,000회 안팎)
 KAKAO_DAILY_MAX = int(os.environ.get("KAKAO_DAILY_MAX", "2000"))     # 카카오 키워드 검색 (하루 약 10만 회)
 PLACE_WORDS = re.compile(
     r"맛집|식당|레스토랑|음식점|밥집|먹을\s*(곳|데|만한)|먹으러|카페|커피숍|빵집|베이커리|디저트|술집|와인\s*바|비스트로|브런치"
@@ -510,7 +537,7 @@ CAFE_WORDS = re.compile(r"카페|커피|빵집|베이커리|디저트|cafe|café
 SIGHT_WORDS = re.compile(r"관광|명소|가\s*볼|볼거리|구경|박물관|미술관|전망대|공원|성당|attraction|sightseeing|museum|things\s+to\s+do|places?\s+to\s+(visit|see)|観光|景点|musée|sehenswürdig|turismo", re.I)
 PLACE_FILLER = re.compile(r"추천|알려\s*줘|알려\s*주세요|알려|찾아\s*줘|찾아\s*주세요|찾아|해\s*줘|해\s*주세요|좀|어디|있어\??|있나요\??|있을까요\??|가\s*볼\s*만한|가볼만한|괜찮은|좋은|유명한|[?!.,'\"]"
                           r"|\b(recommend|please|any|good|best|some|can you|could you|tell me|find|me|a|the)\b", re.I)
-_place_hits = {"day": "", "google": 0, "kakao": 0}
+_place_hits = {"day": "", "google": 0, "google_find": 0, "google_route": 0, "kakao": 0}
 _place_lock = threading.Lock()
 
 
@@ -519,8 +546,8 @@ def _place_budget(which):
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     with _place_lock:
         if _place_hits["day"] != today:
-            _place_hits.update(day=today, google=0, kakao=0)
-        limit = GOOGLE_DAILY_MAX if which == "google" else KAKAO_DAILY_MAX
+            _place_hits.update(day=today, google=0, google_find=0, google_route=0, kakao=0)
+        limit = {"google": GOOGLE_DAILY_MAX, "google_find": GOOGLE_FIND_MAX, "google_route": GOOGLE_ROUTE_MAX}.get(which, KAKAO_DAILY_MAX)
         if _place_hits[which] >= limit:
             return False
         _place_hits[which] += 1
@@ -583,6 +610,15 @@ def kakao_locate(name):
         for d in docs:
             pn = _norm(d.get("place_name"))
             if n and (n in pn or pn in n):
+                return {"name": d.get("place_name"), "x": float(d["x"]), "y": float(d["y"])}
+        # 느슨하게: 이름 글자의 80% 이상이 차례로 들어 있으면 ('인천공항' ↔ '인천국제공항 제1여객터미널')
+        for d in docs[:2]:
+            pn, i, hit = _norm(d.get("place_name")), 0, 0
+            for ch in n:
+                j = pn.find(ch, i)
+                if j >= 0:
+                    hit, i = hit + 1, j + 1
+            if n and hit / len(n) >= 0.8:
                 return {"name": d.get("place_name"), "x": float(d["x"]), "y": float(d["y"])}
         return None
     return _cached("kl:" + name, 3600, fetch)
@@ -755,7 +791,7 @@ CITY_CENTER = re.compile(r"^(시내|시내\s*중심|도심|시내\s*쪽|city\s*(
 HERE_WORDS = re.compile(r"^(여기|지금\s*위치|현재\s*위치|내\s*위치|here|my\s+location)$", re.I)
 AIRPORT_WORDS = re.compile(r"^(공항|airport|the\s+airport|도착\s*공항|샤를\s*드골\s*공항?|CDG)$", re.I)
 ROUTE_REPLY = {
-    "ko": ("{a}에서 {b}까지 가는 길이에요.", "{b}까지 가는 길이에요.", "아래 지도 링크({m})를 누르면 대중교통 경로와 걸리는 시간을 바로 볼 수 있어요."),
+    "ko": ("{a}에서 {b}까지 가는 길이에요.", "{b}까지 가는 길이에요.", "자세한 경로와 지금 출발 시간은 아래 지도 링크({m})에서 볼 수 있어요."),
     "en": ("Here's the way from {a} to {b}.", "Here's the way to {b}.", "Open the map link below ({m}) to see transit routes and travel times."),
     "ja": ("{a}から{b}までの行き方です。", "{b}までの行き方です。", "下の地図リンク（{m}）で公共交通の経路と所要時間を確認できます。"),
     "zh": ("从{a}到{b}的路线。", "去{b}的路线。", "点击下方地图链接（{m}）即可查看公共交通路线和所需时间。"),
@@ -791,18 +827,157 @@ def route_links(a, b, flight, korea):
         a = dest_airport
     if b and AIRPORT_WORDS.match(b) and dest_airport:
         b = dest_airport
-    city = {"CDG": "Paris city center", "NRT": "Tokyo Station", "KIX": "Osaka Station"}.get((flight or {}).get("destination") or "")
+    city = {"CDG": "Paris, France", "NRT": "Tokyo Station", "KIX": "Osaka Station"}.get((flight or {}).get("destination") or "")  # 'Paris city center'는 숙소 광고가 잡힌 일
     if b and CITY_CENTER.match(b) and city and not korea:  # '시내'만으로는 지도가 어디인지 모름 → 도착 도시 중심
         b = city
     if korea:
-        q = {"eName": b}
-        if a:
-            q["sName"] = a
-        return a, b, "카카오맵", "https://map.kakao.com/?" + urllib.parse.urlencode(q)
-    q = {"api": "1", "destination": b, "travelmode": "transit"}
+        # 카카오맵 공식 길찾기 링크 — 이름,위도,경도가 있어야 출발·도착이 채워진다
+        # (예전 ?sName=…&eName=… 모양은 폰에서 빈 지도만 열린 일)
+        lb = kakao_locate(b) if KAKAO_KEY else None
+        la = kakao_locate(a) if (a and KAKAO_KEY) else None
+        q = urllib.parse.quote
+        if lb and "x" in lb and la and "x" in la:
+            link = "https://map.kakao.com/link/by/traffic/{},{},{}/{},{},{}".format(q(la["name"]), la["y"], la["x"], q(lb["name"]), lb["y"], lb["x"])
+        elif lb and "x" in lb:
+            link = "https://map.kakao.com/link/to/{},{},{}".format(q(lb["name"]), lb["y"], lb["x"])  # 출발 = 현재 위치
+        else:
+            link = "https://map.kakao.com/link/search/" + q(b)
+        route_links.last = (la if la and "x" in la else None, lb if lb and "x" in lb else None)
+        return a, b, "카카오맵", link
+    # 해외 — 한국어 이름을 그대로 넣으면 Google이 같은 이름의 한국 장소를 고른 일 → 출발지(또는 도착 도시) 근처에서 먼저 찾아 장소 번호로
+    center = {"CDG": (48.8566, 2.3522), "NRT": (35.6812, 139.7671), "KIX": (34.7025, 135.4959)}.get((flight or {}).get("destination") or "")
+    if not a and dest_airport and dest_airport.isascii():  # 출발을 말하지 않으면 비행기 안이니 도착 공항에서 (경로 요약용)
+        route_links.from_airport = dest_airport
+    else:
+        route_links.from_airport = None
+    pa = google_find(a or route_links.from_airport, center) if (a or route_links.from_airport) else None
+    pb = google_find(b, (pa or {}).get("latlng") or center)
+    qd = {"api": "1", "travelmode": "transit", "destination": (pb or {}).get("name") or b}
+    if pb:
+        qd["destination_place_id"] = pb["id"]
     if a:
-        q["origin"] = a
-    return a, b, "Google 지도", "https://www.google.com/maps/dir/?" + urllib.parse.urlencode(q)
+        qd["origin"] = (pa or {}).get("name") or a
+        if pa:
+            qd["origin_place_id"] = pa["id"]
+    route_links.last = (pa, pb)
+    return a, b, "Google 지도", "https://www.google.com/maps/dir/?" + urllib.parse.urlencode(qd)
+
+
+route_links.last = (None, None)
+route_links.from_airport = None
+
+
+# ---------- 대중교통 경로 요약 (v4.14, Google Routes API) — 한국·해외 모두. 문장은 서버가 결과 그대로 쓴다 ----------
+VEHICLE = {"ko": {"SUBWAY": "지하철", "METRO_RAIL": "지하철", "COMMUTER_TRAIN": "열차", "HEAVY_RAIL": "열차", "RAIL": "열차", "HIGH_SPEED_TRAIN": "고속열차",
+                  "LONG_DISTANCE_TRAIN": "열차", "LIGHT_RAIL": "경전철", "MONORAIL": "모노레일", "TRAM": "트램", "BUS": "버스", "INTERCITY_BUS": "시외버스",
+                  "TROLLEYBUS": "버스", "SHARE_TAXI": "합승택시", "FERRY": "배", "CABLE_CAR": "케이블카", "FUNICULAR": "푸니쿨라"},
+           "en": {"SUBWAY": "Metro", "METRO_RAIL": "Metro", "COMMUTER_TRAIN": "Train", "HEAVY_RAIL": "Train", "RAIL": "Train", "HIGH_SPEED_TRAIN": "High-speed train",
+                  "LONG_DISTANCE_TRAIN": "Train", "LIGHT_RAIL": "Light rail", "MONORAIL": "Monorail", "TRAM": "Tram", "BUS": "Bus", "INTERCITY_BUS": "Coach",
+                  "TROLLEYBUS": "Bus", "SHARE_TAXI": "Shared taxi", "FERRY": "Ferry", "CABLE_CAR": "Cable car", "FUNICULAR": "Funicular"}}
+ROUTES_MASK = ("routes.duration,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,"
+               "routes.legs.steps.transitDetails.transitLine.nameShort,routes.legs.steps.transitDetails.transitLine.name,"
+               "routes.legs.steps.transitDetails.transitLine.vehicle.type,routes.legs.steps.transitDetails.stopDetails.departureStop.name,"
+               "routes.legs.steps.transitDetails.stopDetails.arrivalStop.name,routes.legs.steps.transitDetails.stopCount")
+
+
+def _wp(x):
+    """경유지 표현: {'place_id'} / {'latlng'} / 이름"""
+    if isinstance(x, dict) and x.get("id"):
+        return {"placeId": x["id"]}
+    if isinstance(x, dict) and x.get("y") is not None:
+        return {"location": {"latLng": {"latitude": x["y"], "longitude": x["x"]}}}
+    return {"address": str(x)[:120]}
+
+
+def transit_route(origin, dest, lang="ko"):
+    """Google Routes API 대중교통 → {'minutes', 'steps': [{type, line, from, to, stops, minutes}]} 또는 None"""
+    if not GOOGLE_KEY or not origin or not dest:
+        return None
+
+    def fetch():
+        if not _place_budget("google_route"):
+            return None
+        body = {"origin": _wp(origin), "destination": _wp(dest), "travelMode": "TRANSIT", "languageCode": "ko" if lang == "ko" else "en"}
+        req = urllib.request.Request("https://routes.googleapis.com/directions/v2:computeRoutes", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
+                                              "X-Goog-FieldMask": ROUTES_MASK, "User-Agent": "cabin-care-assistant/1.0"})
+        with urllib.request.urlopen(req, timeout=12) as r:
+            routes = json.load(r).get("routes") or []
+        if not routes:
+            return None
+        sec = lambda v: int(str(v or "0s").rstrip("s") or 0)
+        steps = []
+        for st in (routes[0].get("legs") or [{}])[0].get("steps") or []:
+            t = st.get("transitDetails")
+            if not t:
+                continue
+            line = t.get("transitLine") or {}
+            sd = t.get("stopDetails") or {}
+            steps.append({"type": (line.get("vehicle") or {}).get("type", ""), "short": line.get("nameShort") or "", "name": line.get("name") or "",
+                          "from": (sd.get("departureStop") or {}).get("name", ""), "to": (sd.get("arrivalStop") or {}).get("name", ""),
+                          "stops": t.get("stopCount"), "minutes": round(sec(st.get("staticDuration")) / 60)})
+        return {"minutes": round(sec(routes[0].get("duration")) / 60), "steps": steps} if steps else None
+    key = "rt:{}:{}:{}".format(json.dumps(_wp(origin), sort_keys=True), json.dumps(_wp(dest), sort_keys=True), lang)
+    try:
+        return _cached(key, 3600, fetch)
+    except Exception:
+        return None
+
+
+def line_label(st, lang, paris=False):
+    kind = VEHICLE["ko" if lang == "ko" else "en"].get(st["type"], "")
+    short = st["short"] or st["name"]
+    if paris and st["type"] in ("COMMUTER_TRAIN", "HEAVY_RAIL", "RAIL") and len(short) <= 2:
+        return "RER " + short + ("선" if lang == "ko" else "")       # 파리 교외선은 RER B처럼 부른다
+    if lang == "ko":
+        if st["type"] in ("SUBWAY", "METRO_RAIL") and short.isdigit():
+            return "지하철 {}호선".format(short)
+        if st["type"] in ("BUS", "INTERCITY_BUS", "TROLLEYBUS") and short:
+            return "{} {}번".format(kind, short) if short[0].isdigit() else "{} {}".format(kind, short)
+        return "{} {}".format(kind, short).strip()
+    return "{} {}".format(kind, short).strip()
+
+
+def route_text(rt, lang, paris=False):
+    if not rt:
+        return ""
+    lines = []
+    for i, st in enumerate(rt["steps"], 1):
+        stops = ""
+        if st.get("stops"):
+            stops = " ({}정거장, 약 {}분)".format(st["stops"], st["minutes"]) if lang == "ko" else " ({} stops, ~{} min)".format(st["stops"], st["minutes"])
+        lines.append("{}. {}: {} → {}{}".format(i, line_label(st, lang, paris), st["from"], st["to"], stops))
+    head = "대중교통으로 약 {}분 걸려요 (Google 경로 기준)".format(rt["minutes"]) if lang == "ko" else "About {} min by public transport (per Google)".format(rt["minutes"])
+    tail = "그 밖의 구간은 걸어서 이동해요." if lang == "ko" else "Walk for the remaining parts."
+    return head + "\n" + "\n".join(lines) + "\n" + tail
+
+
+def google_find(name, near=None):
+    """해외 길찾기용: 이름 → {id, name, latlng} (가까운 곳 우선, 50km 안에 치우치게). 키·상한이 없으면 None — 링크는 이름만으로"""
+    if not GOOGLE_KEY or not name:
+        return None
+
+    def fetch():
+        if not _place_budget("google_find"):
+            return None
+        body = {"textQuery": name[:80], "pageSize": 1, "languageCode": "en"}
+        if near:
+            body["locationBias"] = {"circle": {"center": {"latitude": near[0], "longitude": near[1]}, "radius": 50000.0}}
+        req = urllib.request.Request("https://places.googleapis.com/v1/places:searchText", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
+                                              "X-Goog-FieldMask": "places.id,places.displayName,places.location", "User-Agent": "cabin-care-assistant/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            ps = json.load(r).get("places") or []
+        if not ps:
+            return None
+        p_ = ps[0]
+        loc = p_.get("location") or {}
+        return {"id": p_.get("id"), "name": (p_.get("displayName") or {}).get("text") or name,
+                "latlng": (loc.get("latitude"), loc.get("longitude")) if loc else None}
+    try:
+        return _cached("gf:{}:{}".format(name, near), 86400, fetch)
+    except Exception:
+        return None
 
 
 def _safe(fn, *args):
@@ -873,6 +1048,11 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
         if generic(b) and generic(a) and (flight or {}).get("destination") not in (None, "", "ICN", "GMP", "CJU"):
             korea_r = False
         a, b, mapname, link = route_links(a, b, flight, korea_r)
+        pa, pb = route_links.last
+        rt = _safe(transit_route, pa or a, pb or b, lang) if (pa or a) and (pb or b) else None
+        rt = rt if (rt and not rt.get("error")) else None
+        if rt:
+            used.append("transit_route")
         if lang != "ko":
             mapname = {"카카오맵": "Kakao Map", "Google 지도": "Google Maps"}[mapname]
         used.append("directions")
@@ -881,11 +1061,18 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
         if only_places is not None:
             with_a, no_a, tail = ROUTE_REPLY.get(lang, ROUTE_REPLY["en"])
             text = (with_a if a else no_a).format(a=a, b=b)
-            f = faq_best(message) if any(AIRPORT_WORDS.match(x or "") or "Airport" in (x or "") or "공항" in (x or "") for x in (a, b)) else None
+            to_city = bool(b) and (CITY_CENTER.match(b) or b in ("Paris, France", "Tokyo Station", "Osaka Station"))
+            from_airport = bool(a) and (AIRPORT_WORDS.match(a) or "Airport" in a or "공항" in a)
+            # 공항 → 시내일 때만 검수한 상식(CDG → 파리 시내)을 붙인다 (명소가 달라도 같은 공항 설명만 나오던 일)
+            f = faq_best("공항에서 파리 시내 가는 법") if (from_airport and to_city) else None
             if f and lang == "ko":  # 공항이 출발·도착일 때만 검수한 상식(CDG → 파리 시내)을 함께
                 used.append("search_aviation_faq")
                 text += " " + f["a"]
-            only_places.append(text + "\n" + tail.format(m=mapname))
+            paris = (flight or {}).get("destination") == "CDG" and not korea_r
+            body = route_text(rt, lang, paris)
+            if not a and route_links.from_airport and rt:
+                body = ("도착 공항에서 출발하는 경로예요. " if lang == "ko" else "Route from the arrival airport. ") + body
+            only_places.append(text + ("\n" + body if body else "") + "\n" + tail.format(m=mapname))
         parts.append("ROUTE: map link given to the passenger ({} → {}); do not invent lines or times".format(a or "current location", b))
     elif PLACE_WORDS.search(message or ""):
         abroad_city = next((c for c in cities(message) if c not in ("ICN", "GMP", "CJU")), None)
@@ -937,7 +1124,7 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
     emit = on_event or (lambda e: None)
     used, sources, place_answer = [], [], []
     ref = server_data(message, flight, emit, used, sources, code, place_answer)
-    if place_answer and used and used[0] in ("search_places", "directions", "get_weather") and set(used) <= {"search_places", "directions", "search_aviation_faq", "get_weather"} \
+    if place_answer and set(used) & {"search_places", "directions", "get_weather"} and set(used) <= {"search_places", "directions", "search_aviation_faq", "get_weather", "transit_route"} \
             and len(place_answer) == 1:  # 장소만 물었으면 서버가 쓴 목록이 답 (모델 안 거침 — 빠르고 이름이 정확)
         text = place_answer[0]
         emit({"type": "delta", "text": text})

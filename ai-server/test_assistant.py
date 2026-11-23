@@ -213,10 +213,10 @@ _kk, general.KAKAO_KEY = general.KAKAO_KEY, ""
 _u, _s, _a = [], [], []
 general.server_data("공항에서 시내 가는 법 알려 줘", {"destination": "CDG"}, lambda e: None, _u, _s, "ko", _a)
 check("공항→시내: 도착 공항·도시 중심으로 Google 대중교통 링크 + 검수한 상식", "origin=Paris+Charles+de+Gaulle+Airport" in _s[0]["link"]
-      and "destination=Paris+city+center" in _s[0]["link"] and "travelmode=transit" in _s[0]["link"] and "RER B" in _a[0], _s)
+      and "destination=Paris" in _s[0]["link"] and "travelmode=transit" in _s[0]["link"] and "RER B" in _a[0], _s)
 _u, _s, _a = [], [], []
 general.server_data("강남역에서 명동까지 어떻게 가요?", {"destination": "CDG"}, lambda e: None, _u, _s, "ko", _a)
-check("한국 길찾기는 카카오맵 링크, 엉뚱한 상식 안 붙음", _s[0]["link"].startswith("https://map.kakao.com/?") and _u == ["directions"], (_u, _s))
+check("한국 길찾기는 카카오맵 링크, 엉뚱한 상식 안 붙음", _s[0]["link"].startswith("https://map.kakao.com/link/") and _u == ["directions"], (_u, _s))
 _loc = general.kakao_locate
 general.KAKAO_KEY, general.kakao_locate = "fake", lambda name: {"name": "시내버스정류장", "x": 127.0, "y": 37.5}
 _u, _s, _a = [], [], []
@@ -235,10 +235,31 @@ check("공항 6곳 밖 도시도 날씨(뮌헨), 없는 도시는 '찾을 수 �
 check("물건 요청·항공편 질문은 상식 규칙으로 일반 대화에 빠지지 않음", not any(general.faq_best(m) and not general.SERVICE_HINT.search(m) for m in
       ["커피 두 잔이랑 담요 하나 주세요", "Could I get two bottles of water and an eye mask?", "콜라 3개랑 커피 1개, 그리고 담요 2개요", "비행 시간은 얼마나 걸려요?"]))
 check("날씨 답은 서버가 숫자를 넣어 씀", general.weather_reply({"code": 3, "temperature_c": 3.1, "feels_like_c": 0.2, "today_max_c": 5, "today_min_c": 1, "rain_chance_pct": 20},
-      "뮌헨, 독일", "ko") == "뮌헨, 독일 지금 날씨: 흐림, 3°C (체감 0°C). 오늘 최고 5° / 최저 1°, 비 올 확률 20%. (Open-Meteo)")
+      "뮌헨, 독일", "ko") == "뮌헨, 독일은 지금 흐림, 기온 3°C(체감 0°C)예요. 오늘은 1~5°C 사이이고 비 올 확률은 20%예요. 꽤 추우니 따뜻한 겉옷을 준비하세요. (Open-Meteo)",
+      general.weather_reply({"code": 3, "temperature_c": 3.1, "feels_like_c": 0.2, "today_max_c": 5, "today_min_c": 1, "rain_chance_pct": 20}, "뮌헨, 독일", "ko"))
 check("영어 날씨 도시 뽑기 (끝의 now·today 떼기, 여러 어순)", [general.unknown_place(m) for m in ["What's the weather in London now?",
       "What is the weather like in New York right now?", "London weather now", "Is it raining in Berlin?", "What's the weather like?"]]
       == ["London", "New York", "London", "Berlin", None])
+_rt = {"minutes": 52, "steps": [{"type": "COMMUTER_TRAIN", "short": "B", "name": "", "from": "Aéroport Charles de Gaulle 1", "to": "Gare du Nord", "stops": 10, "minutes": 32},
+                                {"type": "SUBWAY", "short": "4", "name": "", "from": "Gare du Nord", "to": "Château Rouge", "stops": 2, "minutes": 2}]}
+_txt = general.route_text(_rt, "ko", paris=True)
+check("경로 문장(서버가 씀): RER B선·지하철 4호선·정거장·분", "1. RER B선: Aéroport Charles de Gaulle 1 → Gare du Nord (10정거장, 약 32분)" in _txt
+      and "2. 지하철 4호선: Gare du Nord → Château Rouge (2정거장, 약 2분)" in _txt and "약 52분" in _txt, _txt)
+check("한국 버스 이름", general.line_label({"type": "BUS", "short": "6002", "name": ""}, "ko") == "버스 6002번")
+general._place_hits.update(day=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"), google=general.GOOGLE_DAILY_MAX, google_find=0, google_route=0)
+check("Google 상한은 기능별로 따로 (추천이 다 차도 경로 상한은 남음)", general._place_budget("google") is False and general._place_budget("google_route") is True)
+general._place_hits.update(google=0, google_find=0, google_route=0)
+_H = [{"role": "user", "text": "주스 2개 주세요"}, {"role": "assistant", "text": "주스 2개", "items": [{"category": "drink", "item": "주스", "quantity": 2}]}]
+_new = [{"category": "comfort", "category_label": "편의용품", "item": "담요", "quantity": 1, "meal": None}]
+_show = lambda it: [(i["item"], i["quantity"]) for i in it]
+check("더하는 말이면 빠진 앞 항목을 채움 (주스 2 + 담요 추가)", _show(assistant.merge_draft(_new, "담요 1개 추가해 주세요", _H)) == [("주스", 2), ("담요", 1)])
+check("빼기·바꾸기 말이나 더하는 말이 없으면 그대로", _show(assistant.merge_draft(_new, "주스는 빼고 담요 주세요", _H)) == [("담요", 1)]
+      and _show(assistant.merge_draft(_new, "담요 주세요", _H)) == [("담요", 1)])
+import json as _json  # noqa: E402
+check("응급 낱말 없는 말의 응급 표시는 끔, 앞 대화에 응급 표시를 넘기지 않음",
+      assistant.validate(_json.dumps({"reply": "x", "needs_crew": True, "items": [{"category": "drink", "item": "생수", "quantity": 1}]}), message="물 1개 주세요")["needs_crew"] is False
+      and assistant.validate(_json.dumps({"reply": "x", "needs_crew": True, "items": []}), message="가슴이 너무 아파요")["needs_crew"] is True
+      and '"needs_crew": false' in assistant.clean_history([{"role": "assistant", "text": "호출", "items": [], "needs_crew": True}])[0]["content"])
 general.KAKAO_KEY = _kk
 print("\n모두 통과" if not fails else "\n실패 {}건".format(fails))
 sys.exit(1 if fails else 0)
