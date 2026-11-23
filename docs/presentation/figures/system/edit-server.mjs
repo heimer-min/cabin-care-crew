@@ -23,8 +23,9 @@ createServer((req, res) => {
     req.on("end", () => {
       try {
         const edits = JSON.parse(body);
-        const cur = existsSync(TEXTS) ? JSON.parse(readFileSync(TEXTS, "utf8")) : { name: {}, steps: {} };
+        const cur = existsSync(TEXTS) ? JSON.parse(readFileSync(TEXTS, "utf8")) : { name: {}, steps: {}, ui: {} };
         Object.assign(cur.name, edits.name || {});
+        cur.ui = { ...(cur.ui || {}), ...(edits.ui || {}) };
         for (const [k, v] of Object.entries(edits.steps || {})) cur.steps[k] = { ...(cur.steps[k] || {}), ...v };
         writeFileSync(TEXTS, JSON.stringify(cur, null, 2) + "\n");
         rebuild();

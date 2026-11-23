@@ -368,7 +368,16 @@ for (const [key, o] of Object.entries(TEXTS.steps || {})) {
   for (const k of ["say", "sayDemo", "data"]) if (o[k] != null) st[k] = o[k];
   if (o.cap != null && st.shot) st.shot = [st.shot[0], o.cap];
   if (o.capBefore != null && st.before) st.before = [st.before[0], o.capBefore];
+  if (o.table && st.table) st.table = { ...st.table, ...o.table };
 }
+const UI = {
+  flow0: FLOWS[0].name, flow1: FLOWS[1].name, modeCabin: "기내에 설치한다면", modeDemo: "실제 시연 구성",
+  title: "CABIN CARE · 기내에 설치한다면", hint: "[다음 ▶]이나 → 키로 한 단계씩",
+  caption: "이 그림은 '실제 비행기에 설치한다면' 이렇게 된다는 모습이에요. 이번 시연에서는 기내 서버 대신 인터넷의 데이터베이스(Supabase)가, 기내 로컬 AI 서버 대신 우리 집 로컬 AI 서버가 같은 일을 해요.",
+  ...(TEXTS.ui || {}),
+};
+FLOWS[0].name = UI.flow0; FLOWS[1].name = UI.flow1;
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 const SHOTS = Object.fromEntries(readdirSync(join(HERE, "screens")).filter((f) => f.endsWith(".jpg")).map((f) => [f, "data:image/jpeg;base64," + readFileSync(join(HERE, "screens", f)).toString("base64")]));
 
@@ -563,11 +572,16 @@ addEventListener("resize", layoutTags);
 // ── ✏️ 글자 고치기 ───────────────────────────────
 const editB = document.querySelector("[data-edit]"), saveB = document.querySelector("[data-save]"), msg = document.querySelector("[data-msg]");
 let EDIT = false, dirty = false;
-const EDITS = { name: {}, steps: {} };
+const EDITS = { name: {}, steps: {}, ui: {} };
+const uiEls = () => [document.querySelector('[data-corner="title"]'), document.querySelector('[data-corner="hint"]'), document.querySelector(".iso-caption")];
+const UIKEY = ["title", "hint", "caption"];
+function uiDirty(k, t) { EDITS.ui[k] = t; dirty = true; saveB.disabled = false; msg.textContent = "저장 안 됨"; }
 const keyOf = () => flow + "." + step;
 function rec(field, val) { (EDITS.steps[keyOf()] = EDITS.steps[keyOf()] || {})[field] = val; dirty = true; saveB.disabled = false; msg.textContent = "저장 안 됨"; }
 function markEditable() {
-  const els = [say, note.querySelector(".txt"), shotEl.querySelector("figcaption"), ...tagsEl.querySelectorAll(".sys-tag")];
+  uiEls().forEach((el, i) => { if (el) el.dataset.uikey = UIKEY[i]; });
+  const els = [say, note.querySelector(".txt"), shotEl.querySelector("figcaption"), ...tagsEl.querySelectorAll(".sys-tag"), ...tbl.querySelectorAll("th, td"), ...uiEls()];
+  document.querySelectorAll("[data-ui]").forEach((b) => b.classList.toggle("editable", EDIT));
   els.forEach((el) => { if (!el) return; el.contentEditable = EDIT ? "plaintext-only" : "false"; el.classList.toggle("editable", EDIT); });
   tagsEl.style.pointerEvents = EDIT ? "auto" : "none";
 }
@@ -579,17 +593,31 @@ document.addEventListener("focusout", (e) => {
   if (el === say) { const f = mode === "demo" ? "sayDemo" : "say"; if ((mode === "demo" ? (raw.sayDemo || raw.say) : raw.say) !== t) { raw[f] = t; rec(f, t); } }
   else if (el.classList.contains("txt") && raw.data !== t) { raw.data = t; rec("data", t); }
   else if (el.tagName === "FIGCAPTION") { const f = shotEl.querySelector(".k").textContent.endsWith("전") ? "capBefore" : "cap"; const arr = f === "cap" ? raw.shot : raw.before; if (arr && arr[1] !== t) { arr[1] = t; rec(f, t); } }
+  else if (el.dataset && el.dataset.uikey) { uiDirty(el.dataset.uikey, t); }
+  else if ((el.tagName === "TD" || el.tagName === "TH") && tbl.contains(el) && raw.table) {
+    const tb = { cols: [...tbl.querySelectorAll("th")].map((x) => x.textContent.trim()), rows: [...tbl.querySelectorAll("tr")].slice(1).map((tr) => [...tr.querySelectorAll("td")].map((x) => (x.textContent.trim() === "—" ? "" : x.textContent.trim()))) };
+    raw.table = { ...raw.table, ...tb }; rec("table", tb);
+  }
   else if (el.classList.contains("sys-tag")) { const n = el.dataset.tag; if (NAME[n][0] !== t) { NAME[n][0] = t; EDITS.name[n] = t; dirty = true; saveB.disabled = false; msg.textContent = "저장 안 됨"; } }
 });
 document.addEventListener("keydown", (e) => { if (EDIT && e.target.isContentEditable && e.key === "Enter") { e.preventDefault(); e.target.blur(); } }, true);
-editB.addEventListener("click", () => { EDIT = !EDIT; editB.setAttribute("aria-pressed", String(EDIT)); document.body.classList.toggle("sys-editing", EDIT); saveB.hidden = !EDIT; msg.hidden = !EDIT; markEditable(); if (EDIT) msg.textContent = "바꿀 글자를 눌러 고치고 [저장]"; });
+document.addEventListener("click", (e) => {
+  const b = EDIT && e.target.closest && e.target.closest("[data-ui]");
+  if (!b) return;
+  e.stopPropagation(); e.preventDefault();
+  const t = prompt("버튼 이름", b.textContent.trim());
+  if (t == null || !t.trim() || t.trim() === b.textContent.trim()) return;
+  b.textContent = t.trim(); uiDirty(b.dataset.ui, t.trim());
+  if (b.dataset.ui === "flow0" || b.dataset.ui === "flow1") { FLOWS[Number(b.dataset.ui.slice(-1))].name = t.trim(); }
+}, true);
+editB.addEventListener("click", () => { EDIT = !EDIT; editB.setAttribute("aria-pressed", String(EDIT)); document.body.classList.toggle("sys-editing", EDIT); saveB.hidden = !EDIT; msg.hidden = !EDIT; markEditable(); if (EDIT) msg.textContent = "점선 글자를 눌러 고치고 [저장] · 버튼 이름은 버튼을 누르면 바꿔요"; });
 saveB.addEventListener("click", async () => {
   if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
   saveB.disabled = true; msg.textContent = "저장하는 중…";
   try {
     const r = await fetch("/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(EDITS) });
     if (!r.ok) throw new Error(r.status);
-    msg.textContent = "저장했어요 · 두 판 모두 다시 만들었어요"; dirty = false; EDITS.name = {}; EDITS.steps = {};
+    msg.textContent = "저장했어요 · 두 판 모두 다시 만들었어요"; dirty = false; EDITS.name = {}; EDITS.steps = {}; EDITS.ui = {};
   } catch (err) {
     // 저장 서버 없이 파일로 연 경우: texts-edit.json으로 내려받기
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(EDITS, null, 2)], { type: "application/json" })); a.download = "texts-edit.json"; a.click();
@@ -656,6 +684,9 @@ svg.demo [data-dev="srv"] path,svg.demo [data-dev="jet"] path,svg.demo [data-dev
 .sys-ext-s{font:800 11px ${FONT};text-anchor:middle}
 .sys-editing .editable{outline:2px dashed #F2994A;outline-offset:3px;border-radius:6px;cursor:text;background:rgba(242,153,74,.07)}
 .sys-tag.editable{pointer-events:auto}
+[data-table].editable,[data-table] .editable{pointer-events:auto}
+.sys-editing [data-table]{pointer-events:auto}
+.sys-ctl button.editable{outline:2px dashed #F2994A;outline-offset:2px}
 .sys-ctl button[data-edit][aria-pressed="true"]{border-color:#F2994A;background:#F2994A;color:#fff}
 .sys-ctl button[data-save]{border-color:#F2994A;color:#F2994A}
 [data-msg]{align-self:center;font:600 13px ${FONT};color:#F2994A}
@@ -682,13 +713,12 @@ svg.demo [data-dev="srv"] path,svg.demo [data-dev="jet"] path,svg.demo [data-dev
 
 const plate = k.plateHtml({
   fig: "Fig 1",
-  title: "CABIN CARE · 기내에 설치한다면",
-  hint: "[다음 ▶]이나 → 키로 한 단계씩",
+  title: UI.title,
+  hint: UI.hint,
   readout: "",
   keys: [],
-  caption:
-    "이 그림은 '실제 비행기에 설치한다면' 이렇게 된다는 모습이에요. 이번 시연에서는 기내 서버 대신 인터넷의 데이터베이스(Supabase)가, 기내 로컬 AI 서버 대신 우리 집 로컬 AI 서버가 같은 일을 해요.",
-  body: `<div class="sys-top"><div class="sys-ctl"><button type="button" data-flow="0" aria-pressed="true">① 그냥 주문할 때</button><button type="button" data-flow="1" aria-pressed="false">② AI에게 말로 할 때</button><span class="sys-sep"></span><button type="button" data-mode="cabin" class="m" aria-pressed="true">기내에 설치한다면</button><button type="button" data-mode="demo" class="m" aria-pressed="false">실제 시연 구성</button><span class="gap"></span><button type="button" data-prev>◀ 이전</button><button type="button" data-next>다음 ▶</button><button type="button" data-auto aria-pressed="false">자동 재생 ▶</button><button type="button" data-edit aria-pressed="false" title="화면의 글자를 눌러 바로 고쳐요">✏️ 글자 고치기</button><button type="button" data-save hidden disabled>저장</button><span data-msg hidden></span></div>
+  caption: UI.caption,
+  body: `<div class="sys-top"><div class="sys-ctl"><button type="button" data-flow="0" data-ui="flow0" aria-pressed="true">${esc(UI.flow0)}</button><button type="button" data-flow="1" data-ui="flow1" aria-pressed="false">${esc(UI.flow1)}</button><span class="sys-sep"></span><button type="button" data-mode="cabin" data-ui="modeCabin" class="m" aria-pressed="true">${esc(UI.modeCabin)}</button><button type="button" data-mode="demo" data-ui="modeDemo" class="m" aria-pressed="false">${esc(UI.modeDemo)}</button><span class="gap"></span><button type="button" data-prev>◀ 이전</button><button type="button" data-next>다음 ▶</button><button type="button" data-auto aria-pressed="false">자동 재생 ▶</button><button type="button" data-edit aria-pressed="false" title="화면의 글자를 눌러 바로 고쳐요">✏️ 글자 고치기</button><button type="button" data-save hidden disabled>저장</button><span data-msg hidden></span></div>
 <div class="sys-row"><div class="sys-txt"><div data-head></div><div data-say></div></div></div></div>
 <div class="sys-main"><div class="sys-wrap"><div class="iso-stage" tabindex="0" role="img" aria-label="CABIN CARE 기내 구조와 주문이 오가는 길">${svg}</div><svg class="sys-ovl" aria-hidden="true"></svg><div class="sys-tags" aria-hidden="true"></div><div data-note style="opacity:0"></div><div data-table style="opacity:0"></div></div><figure data-shot class="off" tabindex="0" title="누르면 크게"><img alt="실제 앱 화면" src=""><figcaption></figcaption><span class="k">실제 화면</span></figure></div></div>`,
 });
