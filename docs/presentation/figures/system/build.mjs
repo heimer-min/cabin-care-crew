@@ -322,7 +322,7 @@ const svg = k.figureSvg({
 const OVERVIEW = {
   path: [], kind: "srv", focus: ["p", "rt", "srv", "jet", "pur", "yal", "ant"], data: "",
   sayDemo: "이번 시연에서는 기내 서버 대신 인터넷의 데이터베이스(Supabase)가, 기내 로컬 AI 서버 대신 우리 집 로컬 AI 서버가 같은 일을 해요. 비행기 안 장비 선반은 쓰지 않아요.",
-  say: "비행기 안을 잘라 본 모형이에요. [다음]을 누르면 승객 요청이 어떻게 처리 되는지 차례로 볼 수 있어요.",
+  say: "비행기 안을 잘라 본 모형이에요. [다음]을 누르면 승객 요청이 어떻게 처리되는지 차례로 볼 수 있어요.",
 };
 const FLOWS = [
   {
