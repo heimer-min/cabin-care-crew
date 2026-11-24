@@ -3,9 +3,9 @@
 # 코드 복사 → 이미지 빌드 → 컨테이너 교체. 재부팅해도 자동으로 다시 켜짐(--restart unless-stopped)
 #
 # 젯슨에는 AI 서버가 두 개 (v4.13) — AI 모델(Ollama)은 하나를 같이 쓰고, 서버는 각자 다른 Supabase를 본다
-#   sh ai-server/deploy.sh                 고객 앱용 cabin-ai      :8787 → Funnel https://hi-xavier.taild87456.ts.net
+#   sh ai-server/deploy.sh                 고객 앱용 cabin-ai      :8787 → https://ai.dejavahi.com (Cloudflare 터널)
 #                                          이 폴더의 packages/cabin_core/lib/config.dart (main = 포트폴리오 DB)
-#   sh ai-server/deploy.sh --demo          QR 웹 시연용 cabin-ai-demo :8788 → Funnel https://hi-xavier.taild87456.ts.net:8443
+#   sh ai-server/deploy.sh --demo          QR 웹 시연용 cabin-ai-demo :8788 → https://ai-demo.dejavahi.com
 #                                          시연 브랜치(origin/demo-paris)의 config.dart = 시연용 Supabase
 #   sh ai-server/deploy.sh --all           코드를 고쳤을 때: 위 두 개를 차례로
 #   sh ai-server/deploy.sh --config 파일    고객 앱용 자리에 그 config.dart로
@@ -53,9 +53,15 @@ echo "$NAME (:$PORT) → Supabase: $SUPABASE_URL ($WHICH), 목록 $CATALOG, 두 
 . "$DIR/jetson_host.sh"   # 집이면 192.168.50.2, 밖이면 Tailscale hi-xavier
 HOST=$JETSON
 ssh "$HOST" "mkdir -p ~/cabin-ai"
-scp -q "$DIR/app.py" "$DIR/assistant.py" "$DIR/general.py" "$DIR/faq_aviation.json" "$DIR/catalog.json" "$DIR/catalog_demo.json" "$DIR/requirements.txt" "$DIR/Dockerfile" "$HOST:~/cabin-ai/"
+# 운영 페이지가 로그인하는 Supabase (관리자 확인, v4.14 AI 사용량) — 두 서버 모두 같은 곳
+ADMIN_URL=$(grep -o "https://[a-z0-9]*\.supabase\.co" "$DIR/../admin-web/src/shared/supabase.json" | head -1)
+ADMIN_KEY=$(grep -o "sb_publishable_[A-Za-z0-9_-]*" "$DIR/../admin-web/src/shared/supabase.json" | head -1)
+[ -n "$ADMIN_URL" ] && [ -n "$ADMIN_KEY" ] || { echo "운영 페이지 Supabase 주소·공개 키를 못 찾음 (admin-web/src/shared/supabase.json)" >&2; exit 1; }
+ssh "$HOST" "mkdir -p ~/cabin-ai/data/$NAME"
+scp -q "$DIR/app.py" "$DIR/assistant.py" "$DIR/general.py" "$DIR/usage.py" "$DIR/faq_aviation.json" "$DIR/catalog.json" "$DIR/catalog_demo.json" "$DIR/requirements.txt" "$DIR/Dockerfile" "$HOST:~/cabin-ai/"
 ssh "$HOST" "cd ~/cabin-ai && docker build -q -t cabin-ai . && (docker rm -f $NAME >/dev/null 2>&1 || true) && \
   docker run -d --name $NAME --restart unless-stopped --network host -e PORT=$PORT -e CATALOG_FILE=$CATALOG -e GENERAL=$GENERAL \$( [ $SECRETS = 1 ] && [ -f ~/cabin-ai/secrets.env ] && echo --env-file ~/cabin-ai/secrets.env ) \
+    -v ~/cabin-ai/data/$NAME:/data -e ADMIN_SUPABASE_URL=$ADMIN_URL -e ADMIN_SUPABASE_KEY=$ADMIN_KEY \
     -e SUPABASE_URL=$SUPABASE_URL -e SUPABASE_KEY=$SUPABASE_KEY -e MODEL=qwen2.5:7b cabin-ai && \
   sleep 4 && curl -s http://127.0.0.1:$PORT/health"
 echo

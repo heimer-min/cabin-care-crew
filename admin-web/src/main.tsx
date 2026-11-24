@@ -18,6 +18,7 @@ import { CrewRosterPage } from './pages/CrewRoster';
 import { StaffPage } from './pages/Staff';
 import { MemberDetailPage, MembersPage } from './pages/Members';
 import { StaffDetailPage } from './pages/StaffDetail';
+import { AiUsagePage } from './pages/AiUsage';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: 1 } } });
 
@@ -63,6 +64,7 @@ container._root.render(
                 <Route path="/routes" element={<Navigate to="/schedules" replace />} />
                 <Route path="/aircraft" element={<AircraftPage />} />
                 <Route path="/audit" element={<AuditPage />} />
+                <Route path="/ai-usage" element={<AiUsagePage />} />
               </Route>
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>

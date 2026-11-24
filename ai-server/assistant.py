@@ -211,8 +211,10 @@ HEALTH_WORDS = re.compile(
     r"sick|ill\b|hurt|pain|ache|injur|bleed|blood|dizzy|faint|vomit|nause|fever|breath|chok|unconscious|seizure|allergic\s+reaction|swell|"
     r"pregnan|labor|emergency|help\s+me|heart|chest|痛|苦し|気分が悪|息|救急|疼|难受|呼吸|急救|douleur|malaise|respir|urgence|schmerz|notfall|dolor|urgencia",
     re.I)
+# '너무 아파요'·'심해요'는 빼 둠 — 한국어에서 흔한 강조라 "머리가 너무 아파요. 두통약 주세요"가 응급 카드로 갔다 (v4.14).
+# 그런 말은 약 카드 + "증상이 심해지면 호출 버튼" 서버 문장으로. 부위·증상이 위험하면(가슴·숨·의식…) 그대로 응급
 RED_FLAG = re.compile(
-    r"가슴|흉통|숨|호흡|쓰러|기절|의식|실신|경련|발작|마비|출혈|피가\s*(많|안|멈)|심하|심한|극심|너무\s*아|죽을|부었|붓|두드러기|알레르기\s*반응|토혈|피를"
+    r"가슴|흉통|숨|호흡|쓰러|기절|의식|실신|경련|발작|마비|출혈|피가\s*(많|안|멈)|극심|죽을|부었|붓|두드러기|알레르기\s*반응|토혈|피를"
     r"|chest|breath|faint|unconscious|passed out|collapse|seizure|bleed|severe|swell|hives|allergic reaction|numb|stroke|can'?t move"
     r"|胸|息|意識|倒れ|呼吸|晕倒|昏迷|poitrine|respir|évanoui|brust|atem|ohnmacht|pecho|respirar|desmay",
     re.I)
@@ -345,6 +347,29 @@ SOLD_OUT_REPLY = {
 }
 
 
+# 모델이 JSON의 reply 칸에 다른 언어(중국어)나 자기 설명("JSON 형식을 지키지 않았다…")을 쓴 경우 — 화면에 그대로 나갔다 (v4.14 시연 제보)
+FOREIGN = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e]{2,}|[\u0400-\u04ff]+")
+META = re.compile(r"\bJSON\b|\bschema\b|\bformat(ted)?\b.*\b(request|requirement|output)|system\s*prompt|지시문|형식을", re.I)
+SAFE_REPLY = {  # (응급, 요청 카드 있음, 그 밖)
+    "ko": ("많이 불편하시군요. 지금 바로 좌석의 승무원 호출 버튼을 눌러 주세요.", "아래 내용으로 요청할까요?", "죄송해요, 다시 한 번 말씀해 주시겠어요?"),
+    "en": ("I'm sorry you're feeling unwell. Please press the crew call button at your seat right away.", "Shall I send the request below?", "Sorry, could you say that again?"),
+    "ja": ("おつらいですね。すぐに座席の乗務員呼び出しボタンを押してください。", "以下の内容で依頼しますか？", "すみません、もう一度おっしゃっていただけますか？"),
+    "zh": ("您不舒服，请立即按座位上的乘务员呼叫按钮。", "要按以下内容提交请求吗？", "抱歉，请再说一遍好吗？"),
+    "fr": ("Je suis désolé que vous ne vous sentiez pas bien. Appuyez tout de suite sur le bouton d'appel de votre siège.", "Dois-je envoyer la demande ci-dessous ?", "Pardon, pouvez-vous répéter ?"),
+    "de": ("Das tut mir leid. Bitte drücken Sie sofort die Ruftaste an Ihrem Sitz.", "Soll ich die folgende Anfrage senden?", "Entschuldigung, können Sie das wiederholen?"),
+    "es": ("Lamento que no se encuentre bien. Pulse ahora el botón de llamada de su asiento.", "¿Envío la solicitud de abajo?", "Perdón, ¿puede repetirlo?"),
+}
+
+
+def clean_reply(reply, lang, needs_crew, has_items):
+    """다른 언어 글자·속말이 섞이면 서버 문장으로 바꾼다 (중국어·일본어로 답할 때는 한자 검사는 하지 않음)"""
+    bad = META.search(reply) or (lang not in ("zh", "ja") and FOREIGN.search(reply))
+    if not bad and reply.strip():
+        return reply
+    crew, card, other = SAFE_REPLY.get(lang, SAFE_REPLY["en"])
+    return crew if needs_crew else card if has_items else other
+
+
 def validate(raw, off=None, lang="ko", medicine=False, message=None):
     """모델 출력(JSON 문자열)을 검사해 안전한 결과만 돌려준다. off: 품절·제공 중단(빼고 'unavailable'에 이름을 담음)"""
     removed_item = False  # 품절이라 요청 후보에서 뺀 것이 있으면 답 문장을 바꾼다
@@ -401,6 +426,7 @@ def validate(raw, off=None, lang="ko", medicine=False, message=None):
     elif removed_item and not needs_crew:
         partial, none = SOLD_OUT_REPLY.get(lang, SOLD_OUT_REPLY["en"])
         reply = partial if items else none
+    reply = clean_reply(reply, lang, needs_crew, bool(items))
     return {"reply": reply, "items": items[:10], "needs_crew": needs_crew, "unavailable": unavailable, "dropped": dropped}
 
 

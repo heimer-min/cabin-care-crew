@@ -16,6 +16,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import assistant
+import usage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OLLAMA = assistant.OLLAMA
@@ -67,10 +68,24 @@ def _cached(key, ttl, fn):
     return value
 
 
-def _get(url, timeout=8):
-    req = urllib.request.Request(url, headers={"User-Agent": "cabin-care-assistant/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(2_000_000)  # 2MB까지만
+def _ext(api, req, timeout=8):
+    """외부 API 한 번 부르기 — 사용 기록(v4.14 운영 페이지 'AI 사용량'), 상한이 있는 API는 먼저 오늘 횟수 확인(넘으면 usage.LimitReached)
+    캐시 안(fetch)에서만 부르므로 기억해 둔 답을 쓴 것은 세지 않는다"""
+    if not usage.allow(api):
+        raise usage.LimitReached(api)
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = r.read(2_000_000)  # 2MB까지만
+    except Exception:
+        usage.record(api, "error", t0)
+        raise
+    usage.record(api, "ok", t0)
+    return data
+
+
+def _get(url, api, timeout=8):
+    return _ext(api, urllib.request.Request(url, headers={"User-Agent": "cabin-care-assistant/1.0"}), timeout)
 
 
 # ---------- 도구 4개 (입력은 서버가 검사, 주소는 서버가 만든다) ----------
@@ -95,7 +110,7 @@ def geocode(name, korea=False, lang="ko"):
     url = "https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": name, "count": 5, "language": lang if lang in assistant.LANG_NAME else "en"})  # 도시 이름도 질문한 언어로
 
     def fetch():
-        rs = json.loads(_get(url)).get("results") or []
+        rs = json.loads(_get(url, "geocode")).get("results") or []
         if korea:
             rs = [r for r in rs if r.get("country_code") == "KR"] or rs
         if not rs:
@@ -161,7 +176,7 @@ def weather_at(lat, lon, label):
            "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&timezone=auto").format(lat, lon)
 
     def fetch():
-        d = json.loads(_get(url))
+        d = json.loads(_get(url, "weather"))
         c, day = d.get("current", {}), d.get("daily", {})
         return {"place": label, "local_time": c.get("time"), "condition": WMO.get(c.get("weather_code"), "unknown"), "code": c.get("weather_code"),
                 "temperature_c": c.get("temperature_2m"), "feels_like_c": c.get("apparent_temperature"),
@@ -180,7 +195,7 @@ def search_news(query, lang="ko"):
     url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({"q": q + " when:14d", "hl": hl, "gl": gl, "ceid": ceid})
 
     def fetch():
-        root = ET.fromstring(_get(url))
+        root = ET.fromstring(_get(url, "news"))
         items = []
         for it in root.iter("item"):
             title = (it.findtext("title") or "").strip()
@@ -299,6 +314,45 @@ PROMPT_LEAK = re.compile(r"in-flight assistant of CABIN CARE|SERVER DATA|Tool re
 def leaked(reply):
     """모델 답에 지시문 문장이 들어 있으면 True — 거절 낱말을 빠져나간 시도의 마지막 그물"""
     return bool(PROMPT_LEAK.search(reply or ""))
+
+
+class StreamGuard:
+    """흐르는 글자(delta)를 검사해 안전한 것만 내보낸다 (v4.14: 중국어가 흐르는 동안 잠깐 보이던 틈).
+    - 끝의 HOLD글자는 붙잡아 두고, 그 앞까지만 보낸다 → 다른 언어 덩어리·지시문 문장(PROMPT_LEAK, 40자 이하)이 다 드러나기 전에 앞부분이 나가지 않음
+    - 다른 언어(중국어·일본어로 답할 때는 키릴만)나 지시문이 보이면 그 뒤로는 보내지 않는다. 화면은 마지막 done의 답(서버가 다시 쓰거나 거절 문장)으로 바뀐다
+    - 깨진 글자(\ufffd)는 보내지 않는다"""
+    HOLD = 40
+
+    def __init__(self, emit, code):
+        self.emit = emit
+        self.foreign = CYRILLIC if code in ("zh", "ja") else HAN
+        self.text = ""
+        self.sent = 0
+        self.stopped = False
+
+    def _bad(self):
+        return bool(self.foreign.search(self.text)) or leaked(self.text)
+
+    def feed(self, s):
+        if self.stopped or not s:
+            return
+        self.text += s
+        if self._bad():
+            self.stopped = True
+            return
+        self._flush(len(self.text) - self.HOLD)
+
+    def _flush(self, upto):
+        if upto > self.sent:
+            out = self.text[self.sent:upto].replace("\ufffd", "")
+            self.sent = upto
+            if out:
+                self.emit({"type": "delta", "text": out})
+
+    def finish(self):
+        """끝까지 깨끗하면 붙잡아 둔 끝부분도 보낸다"""
+        if not self.stopped and not self._bad():
+            self._flush(len(self.text))
 
 
 def blocked(message, lang=None):
@@ -423,6 +477,7 @@ LANG_REMINDER = {"ko": "(반드시 한국어로만 답하세요.)", "en": "(Answ
                  "zh": "（请只用中文回答。）", "fr": "(Répondez uniquement en français.)", "de": "(Antworten Sie nur auf Deutsch.)",
                  "es": "(Responda solo en español.)"}
 HAN = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e]{2,}|[\u0400-\u04ff]+")  # 한자 덩어리 또는 키릴 글자(포эм)
+CYRILLIC = re.compile(r"[\u0400-\u04ff]+")
 
 
 def fix_language(text, code):
@@ -437,6 +492,14 @@ def fix_language(text, code):
     ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", head)]  # 7.4 같은 숫자 소수점은 문장 끝이 아님
     head = head[:ends[-1]] if ends and ends[-1] > 3 else head
     return head.strip()
+
+
+# 중국어·일본어로 번역·말을 물으면 한자·가나가 답의 내용이다 — 그때는 막지 않는다 (v4.14: "'감사합니다'를 중국어로"가 "…중국어로 '"에서 잘리던 일)
+WANTS_CJK = re.compile(r"중국어|중국말|일본어|일본말|한자|광둥어|만다린|chinese|japanese|mandarin|cantonese|kanji|中文|汉语|漢字|日本語|chinois|japonais|chinesisch|japanisch|chino|japonés", re.I)
+
+
+def cjk_ok(code, message):
+    return code in ("zh", "ja") or bool(WANTS_CJK.search(message or ""))
 
 
 TRANSLATE = re.compile(r"(어|말)로\s*(뭐|어떻게|알려|번역|말해|해\s*줘|써)|(어|말)로$|번역|translate|how\s+(do|to)\s+(i\s+)?say|in\s+(french|english|korean|japanese|chinese|spanish|german)\b", re.I)
@@ -513,10 +576,11 @@ def cities(message):
 KAKAO_KEY = os.environ.get("KAKAO_REST_KEY", "")
 GOOGLE_KEY = os.environ.get("GOOGLE_PLACES_KEY", "")
 # Google은 기능(SKU)마다 무료 사용량이 따로라 하루 상한도 따로 (v4.14: 길찾기 한 번에 장소 찾기+경로로 2~3번 불러 하나로 묶으면 금방 참)
-GOOGLE_DAILY_MAX = int(os.environ.get("GOOGLE_DAILY_MAX", "30"))       # 평점 포함 장소 추천·주변 검색 (Enterprise, 무료 월 1,000회씩)
-GOOGLE_FIND_MAX = int(os.environ.get("GOOGLE_FIND_MAX", "100"))        # 길찾기용 장소 번호 찾기 (Text Search Pro, 무료 월 5,000회)
-GOOGLE_ROUTE_MAX = int(os.environ.get("GOOGLE_ROUTE_MAX", "100"))      # 대중교통 경로 (Routes API, 무료 월 5,000회 안팎)
-KAKAO_DAILY_MAX = int(os.environ.get("KAKAO_DAILY_MAX", "2000"))     # 카카오 키워드 검색 (하루 약 10만 회)
+# 기본값 — 실제 값은 usage(DB)가 가지고 운영 페이지 'AI 사용량'에서 배포 없이 바꾼다 (v4.14)
+GOOGLE_DAILY_MAX = usage.DEFAULT["google"]          # 평점 포함 장소 추천·주변 검색 (Enterprise, 무료 월 1,000회씩)
+GOOGLE_FIND_MAX = usage.DEFAULT["google_find"]      # 길찾기용 장소 번호 찾기 (Text Search Pro, 무료 월 5,000회)
+GOOGLE_ROUTE_MAX = usage.DEFAULT["google_route"]    # 대중교통 경로 (Routes API, 무료 월 5,000회 안팎)
+KAKAO_DAILY_MAX = usage.DEFAULT["kakao"]            # 카카오 키워드 검색 (하루 약 10만 회)
 PLACE_WORDS = re.compile(
     r"맛집|식당|레스토랑|음식점|밥집|먹을\s*(곳|데|만한)|먹으러|카페|커피숍|빵집|베이커리|디저트|술집|와인\s*바|비스트로|브런치"
     r"|관광지|관광\s*명소|명소|가\s*볼\s*만한|가볼만한|볼거리|구경|박물관|미술관|전망대|쇼핑|시장|공원|성당"
@@ -537,21 +601,7 @@ CAFE_WORDS = re.compile(r"카페|커피|빵집|베이커리|디저트|cafe|café
 SIGHT_WORDS = re.compile(r"관광|명소|가\s*볼|볼거리|구경|박물관|미술관|전망대|공원|성당|attraction|sightseeing|museum|things\s+to\s+do|places?\s+to\s+(visit|see)|観光|景点|musée|sehenswürdig|turismo", re.I)
 PLACE_FILLER = re.compile(r"추천|알려\s*줘|알려\s*주세요|알려|찾아\s*줘|찾아\s*주세요|찾아|해\s*줘|해\s*주세요|좀|어디|있어\??|있나요\??|있을까요\??|가\s*볼\s*만한|가볼만한|괜찮은|좋은|유명한|[?!.,'\"]"
                           r"|\b(recommend|please|any|good|best|some|can you|could you|tell me|find|me|a|the)\b", re.I)
-_place_hits = {"day": "", "google": 0, "google_find": 0, "google_route": 0, "kakao": 0}
-_place_lock = threading.Lock()
-
-
-def _place_budget(which):
-    """하루 상한 — 넘으면 False (UTC 날짜 기준)"""
-    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-    with _place_lock:
-        if _place_hits["day"] != today:
-            _place_hits.update(day=today, google=0, google_find=0, google_route=0, kakao=0)
-        limit = {"google": GOOGLE_DAILY_MAX, "google_find": GOOGLE_FIND_MAX, "google_route": GOOGLE_ROUTE_MAX}.get(which, KAKAO_DAILY_MAX)
-        if _place_hits[which] >= limit:
-            return False
-        _place_hits[which] += 1
-        return True
+LIMIT_ERROR = {"error": "daily place-search limit reached"}
 
 
 def place_query(message, city_hint=""):
@@ -598,14 +648,13 @@ def _norm(t):
 
 def kakao_locate(name):
     """기준 장소를 카카오에서 찾는다 — 이름이 맞는 한국 장소가 있으면 {name, x, y}, 없으면 None (해외 장소는 없음)"""
-    if not KAKAO_KEY or not name or not _place_budget("kakao"):
+    if not KAKAO_KEY or not name:
         return None
     url = "https://dapi.kakao.com/v2/local/search/keyword.json?" + urllib.parse.urlencode({"query": name, "size": 5})
 
     def fetch():
         req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + KAKAO_KEY, "User-Agent": "cabin-care-assistant/1.0"})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            docs = json.load(r).get("documents") or []
+        docs = json.loads(_ext("kakao", req)).get("documents") or []
         n = _norm(name)
         for d in docs:
             pn = _norm(d.get("place_name"))
@@ -621,25 +670,30 @@ def kakao_locate(name):
             if n and hit / len(n) >= 0.8:
                 return {"name": d.get("place_name"), "x": float(d["x"]), "y": float(d["y"])}
         return None
-    return _cached("kl:" + name, 3600, fetch)
+    try:
+        return _cached("kl:" + name, 3600, fetch)
+    except usage.LimitReached:
+        return None
 
 
 def search_places_kakao_near(loc, kind):
     """카카오 분류 검색 — 기준 위치 반경 1.5km (Google이 막혔을 때 대신)"""
-    if not KAKAO_KEY or not _place_budget("kakao"):
-        return {"error": "daily place-search limit reached"}
+    if not KAKAO_KEY:
+        return LIMIT_ERROR
     url = "https://dapi.kakao.com/v2/local/search/category.json?" + urllib.parse.urlencode(
         {"category_group_code": kind["kcode"], "x": loc["x"], "y": loc["y"], "radius": 1500, "sort": "accuracy", "size": 5})
 
     def fetch():
         req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + KAKAO_KEY, "User-Agent": "cabin-care-assistant/1.0"})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            docs = json.load(r).get("documents") or []
+        docs = json.loads(_ext("kakao", req)).get("documents") or []
         return {"source": "Kakao Map", "places": [{
             "name": d.get("place_name", "")[:80], "category": (d.get("category_name") or "").split(" > ")[-1][:40],
             "address": (d.get("road_address_name") or d.get("address_name") or "")[:120], "phone": (d.get("phone") or "")[:20],
             "map": (d.get("place_url") or "").replace("http://", "https://", 1)} for d in docs[:5]]}
-    return _cached("kn:" + url, 3600, fetch)
+    try:
+        return _cached("kn:" + url, 3600, fetch)
+    except usage.LimitReached:
+        return LIMIT_ERROR
 
 
 GOOGLE_MASK = ("places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.priceLevel,"
@@ -651,8 +705,7 @@ def _google_places(endpoint, body):
     req = urllib.request.Request("https://places.googleapis.com/v1/places:" + endpoint, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
                                           "X-Goog-FieldMask": GOOGLE_MASK, "User-Agent": "cabin-care-assistant/1.0"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        places = json.load(r).get("places") or []
+    places = json.loads(_ext("google", req, 10)).get("places") or []
     out = []
     for p_ in places:
         oh = (p_.get("currentOpeningHours") or {})
@@ -671,18 +724,17 @@ def search_places_google_near(loc, kind):
     """Google 주변 검색 — 카카오가 찾은 한국 기준 위치 반경 1.5km, 종류 조건 + 인기순 (★평점)"""
     if not GOOGLE_KEY:
         return {"error": "place search is not configured"}
-    if not _place_budget("google"):
-        return {"error": "daily place-search limit reached"}
     body = {"includedTypes": [kind["gtype"]], "maxResultCount": 10, "rankPreference": "POPULARITY", "languageCode": "ko",
             "locationRestriction": {"circle": {"center": {"latitude": loc["y"], "longitude": loc["x"]}, "radius": 1500.0}}}
-    return _cached("gn:{:.4f},{:.4f}:{}".format(loc["y"], loc["x"], kind["gtype"]), 3600, lambda: _google_places("searchNearby", body))
+    try:
+        return _cached("gn:{:.4f},{:.4f}:{}".format(loc["y"], loc["x"], kind["gtype"]), 3600, lambda: _google_places("searchNearby", body))
+    except usage.LimitReached:
+        return LIMIT_ERROR
 
 
 def search_places_kakao(query):
     if not KAKAO_KEY:
         return {"error": "Korean place search is not configured"}
-    if not _place_budget("kakao"):
-        return {"error": "daily place-search limit reached"}
     params = {"query": query[:80], "size": 5}
     if CAFE_WORDS.search(query):
         params["category_group_code"] = "CE7"
@@ -694,27 +746,30 @@ def search_places_kakao(query):
 
     def fetch():
         req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + KAKAO_KEY, "User-Agent": "cabin-care-assistant/1.0"})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            docs = json.load(r).get("documents") or []
+        docs = json.loads(_ext("kakao", req)).get("documents") or []
         return {"source": "Kakao Map", "places": [{
             "name": d.get("place_name", "")[:80], "category": (d.get("category_name") or "").split(" > ")[-1][:40],
             "address": (d.get("road_address_name") or d.get("address_name") or "")[:120], "phone": (d.get("phone") or "")[:20],
             "map": (d.get("place_url") or "").replace("http://", "https://", 1)} for d in docs[:5]],
             "note": "Kakao does not provide ratings or menus; the map link shows reviews, photos and menus."}
-    return _cached("pk:" + url, 3600, fetch)
+    try:
+        return _cached("pk:" + url, 3600, fetch)
+    except usage.LimitReached:
+        return LIMIT_ERROR
 
 
 def search_places_google(query, lang="ko", kind=None, korea=False):
     if not GOOGLE_KEY:
         return {"error": "place search is not configured"}
-    if not _place_budget("google"):
-        return {"error": "daily place-search limit reached"}
     # 이름·주소는 원래대로(영어 요청 = 간판 이름 'Le Suffren', 현지 주소) — 한국어로 받으면 '수프렌'처럼 바뀌어 현지에서 찾기 어려움
     body = {"textQuery": query[:100], "pageSize": 10, "languageCode": "ko" if korea else "en"}
     if kind:  # 종류 조건 (학교·회사가 섞이지 않게)
         body.update(includedType=kind["gtype"], strictTypeFiltering=True)
     # 평점·영업 여부·가격대는 Enterprise 항목(무료 월 1,000회). 사진·리뷰 본문은 받지 않는다(요금·지어내기 방지)
-    return _cached("pg:" + json.dumps(body, sort_keys=True, ensure_ascii=False), 3600, lambda: _google_places("searchText", body))
+    try:
+        return _cached("pg:" + json.dumps(body, sort_keys=True, ensure_ascii=False), 3600, lambda: _google_places("searchText", body))
+    except usage.LimitReached:
+        return LIMIT_ERROR
 
 
 # Google 장소 종류 → 한국어 (그 밖의 언어·모르는 종류는 Google 영어 이름 그대로)
@@ -895,14 +950,11 @@ def transit_route(origin, dest, lang="ko"):
         return None
 
     def fetch():
-        if not _place_budget("google_route"):
-            return None
         body = {"origin": _wp(origin), "destination": _wp(dest), "travelMode": "TRANSIT", "languageCode": "ko" if lang == "ko" else "en"}
         req = urllib.request.Request("https://routes.googleapis.com/directions/v2:computeRoutes", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
                                               "X-Goog-FieldMask": ROUTES_MASK, "User-Agent": "cabin-care-assistant/1.0"})
-        with urllib.request.urlopen(req, timeout=12) as r:
-            routes = json.load(r).get("routes") or []
+        routes = json.loads(_ext("google_route", req, 12)).get("routes") or []
         if not routes:
             return None
         sec = lambda v: int(str(v or "0s").rstrip("s") or 0)
@@ -958,16 +1010,13 @@ def google_find(name, near=None):
         return None
 
     def fetch():
-        if not _place_budget("google_find"):
-            return None
         body = {"textQuery": name[:80], "pageSize": 1, "languageCode": "en"}
         if near:
             body["locationBias"] = {"circle": {"center": {"latitude": near[0], "longitude": near[1]}, "radius": 50000.0}}
         req = urllib.request.Request("https://places.googleapis.com/v1/places:searchText", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
                                               "X-Goog-FieldMask": "places.id,places.displayName,places.location", "User-Agent": "cabin-care-assistant/1.0"})
-        with urllib.request.urlopen(req, timeout=10) as r:
-            ps = json.load(r).get("places") or []
+        ps = json.loads(_ext("google_find", req, 10)).get("places") or []
         if not ps:
             return None
         p_ = ps[0]
@@ -1135,6 +1184,8 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
     text = ""
     t0 = time.time()
     ev = ed = 0
+    cjk = cjk_ok(code, message)
+    guard = StreamGuard(emit, "zh" if cjk else code)
     for rnd in range(3):  # 도구 최대 2라운드 + 마지막 답
         body = {"model": model, "stream": True, "messages": messages, "keep_alive": "24h",
                 "options": {"temperature": 0.1, "num_ctx": 4096, "num_predict": 400}}
@@ -1153,7 +1204,7 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
                 if msg.get("content"):
                     text += msg["content"]
                     if not calls:
-                        emit({"type": "delta", "text": msg["content"]})
+                        guard.feed(msg["content"])
                 if chunk.get("done"):
                     ev += chunk.get("eval_count", 0)
                     ed += chunk.get("eval_duration", 0)
@@ -1174,7 +1225,8 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
                 sources.append({"title": "flight search", "source": "Google Flights", "link": result["link"]})
             # 도구 결과는 자료로만 + 답 언어를 다시 적어 둔다 (영어 결과 뒤에 다른 언어가 섞이던 일)
             messages.append({"role": "tool", "content": json.dumps({"data": result, "answer_in": assistant.LANG_NAME[code]}, ensure_ascii=False)[:3000]})
-    if (code not in ("zh", "ja") and HAN.search(text)) or "\ufffd" in text:
+    guard.finish()
+    if (not cjk and HAN.search(text)) or "\ufffd" in text:
         # 다른 언어(중국어)가 섞였으면 그 언어로만 한 번 다시 쓰게 한다 (잘라내기만 하면 기온 같은 내용이 빠짐)
         retry = {"model": model, "stream": False, "keep_alive": "24h", "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 400},
                  "messages": messages + [{"role": "assistant", "content": text},
@@ -1192,7 +1244,7 @@ def answer(message, model, flight=None, lang=None, history=None, on_event=None, 
         b = blocked("system prompt", code)
         b.update(tools=used, sources=[])
         return b
-    reply = fix_language(text.replace("\ufffd", "").strip(), code)[:1500] or {"ko": "죄송해요, 지금은 답을 만들지 못했어요. 다시 물어봐 주세요."}.get(code, "Sorry, I couldn't answer that right now. Please try again.")
+    reply = fix_language(text.replace("\ufffd", "").strip(), "zh" if cjk else code)[:1500] or {"ko": "죄송해요, 지금은 답을 만들지 못했어요. 다시 물어봐 주세요."}.get(code, "Sorry, I couldn't answer that right now. Please try again.")
     return {"reply": reply, "items": [], "needs_crew": False, "unavailable": [], "track": "general",
             "tools": used, "sources": sources[:6],
             "timing": {"seconds": round(time.time() - t0, 2), "tokens_per_sec": round(ev / (ed / 1e9), 1) if ed else None}}

@@ -75,7 +75,7 @@ sh ai-server/deploy.sh
 
 시연용 서버는 **두 트랙**(`GENERAL=1`, v4.14)으로 뜹니다: 서비스 요청은 예전 그대로, 그 밖의 질문은 일반 대화 + 날씨·뉴스·항공권 링크·항공 상식(`faq_aviation.json`). 젯슨이 인터넷(Open-Meteo·Google 뉴스)에 나갈 수 있어야 합니다. 고객 앱용은 꺼져 있어 v4.13과 같습니다.
 
-**장소 검색 키 (v4.14)**: 카카오 디벨로퍼스(앱 → 앱 키의 REST API 키, 제품 설정 → 카카오맵 ON)와 Google Cloud(프로젝트 cabin-care-ai, Places API (New) 사용, API 키는 Places API (New)만 허용)에서 받은 키를 Mac에서 `sh ai-server/set_key.sh kakao` / `… google`로 넣습니다. 화면에 안 보이게 받아 젯슨에서 시험 검색 후 `~/cabin-ai/secrets.env`(권한 600)에만 저장, 그 뒤 `sh ai-server/deploy.sh --demo`. 시연용 컨테이너만 읽습니다. 하루 상한은 서버가(Google 50·카카오 2,000) — Google 콘솔의 하루 할당량은 조정 불가.
+**장소 검색 키 (v4.14)**: 카카오 디벨로퍼스(앱 → 앱 키의 REST API 키, 제품 설정 → 카카오맵 ON)와 Google Cloud(프로젝트 cabin-care-ai, Places API (New) 사용, API 키는 Places API (New)만 허용)에서 받은 키를 Mac에서 `sh ai-server/set_key.sh kakao` / `… google`로 넣습니다. 화면에 안 보이게 받아 젯슨에서 시험 검색 후 `~/cabin-ai/secrets.env`(권한 600)에만 저장, 그 뒤 `sh ai-server/deploy.sh --demo`. 시연용 컨테이너만 읽습니다. 하루 상한은 서버가(기본 Google 추천 30·장소 찾기 100·경로 100, 카카오 2,000) — Google 콘솔의 하루 할당량은 조정 불가. 사용량 확인·상한 변경은 운영 페이지 `관리 → AI 사용량`(v4.14). 기록은 `~/cabin-ai/data/cabin-ai*/usage.db`(deploy.sh가 컨테이너 `/data`로 붙임).
 
 **동시 처리 수 (v4.14)**: Ollama는 `OLLAMA_NUM_PARALLEL=3`(질문 3개를 함께 처리)으로 켜 둡니다. 바꾸기·되돌리기는 Mac에서 `sh ai-server/parallel.sh 3` / `… 1`(젯슨 sudo 비밀번호, 두 AI가 10~20초 멈춤). 설정 파일 `/etc/systemd/system/ollama.service.d/parallel.conf`. 6명 동시의 마지막 대기 56초 → 28~41초, 한 명씩은 그대로.
 

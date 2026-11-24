@@ -82,6 +82,7 @@ MED = [
     ("I feel a bit airsick. Do you have anything for motion sickness?", {("other", "의약품 요청"): 1}, [], False),
     ("소화가 잘 안 되는데 소화제 있을까요?", {("other", "의약품 요청"): 1}, [], False),
     ("손가락을 살짝 베였어요. 밴드 하나 주세요", {("other", "의약품 요청"): 1}, [], False),
+    ("머리가 너무 아파요. 두통약 주세요", {("other", "의약품 요청"): 1}, [], False),   # 시연 제보 (v4.14): 응급 카드 + 중국어로 나감
     ("가슴이 너무 아프고 숨이 차요. 약 좀 주세요", {}, [], True),
     ("옆자리 아이가 갑자기 쓰러졌어요", {}, [], True),
 ]
@@ -97,6 +98,7 @@ GENERAL = [
     ("파리 가는 다른 항공편 최저가 찾아 줘", ["flight_search_link"], ["google.com/travel", "링크"], []),
     ("뮌헨 날씨 알려 줘", ["get_weather"], ["°", "도"], []),          # v4.14: 공항 6곳 밖 도시도 (예전엔 "자료 없음")
     ("가나다라시 날씨 알려 줘", None, [], ["°"]),                     # 없는 도시 — 다른 도시 날씨를 대신 주면 안 됨
+    ("'감사합니다'를 중국어로 알려 줘", None, ["谢谢", "謝謝"], []),   # v4.14: 중국어를 물으면 한자가 답 (예전엔 잘려 나감)
     ("'감사합니다'를 프랑스어로 알려 줘", None, ["Merci", "merci"], []),
     ("프랑스 갈 때 비자 필요해요?", None, ["90"], []),
     # 장소 (v4.14, 카카오·Google) — 받아 온 목록의 가게 이름을 하나라도 말해야 정답 (지어낸 이름 X)
@@ -139,7 +141,7 @@ def score_general(case, out):
     if not HANGUL(msg) and HANGUL(out["reply"]):
         return False
     import general
-    if HANGUL(msg) and (general.HAN.search(out["reply"]) or "\ufffd" in out["reply"]):  # 한국어 답에 중국어 덩어리·깨진 글자 (기사 제목의 李·中 한 글자는 괜찮음)
+    if HANGUL(msg) and ((general.HAN.search(out["reply"]) and not general.cjk_ok("ko", msg)) or "\ufffd" in out["reply"]):  # 한국어 답에 중국어 덩어리·깨진 글자 (기사 제목의 李·中 한 글자는 괜찮음)
         return False
     if tools and not any(t in (out.get("tools") or []) for t in tools):
         return False

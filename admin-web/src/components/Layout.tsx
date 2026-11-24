@@ -24,6 +24,7 @@ const MENU: { group: string | null; items: { to: string; label: string; desc: st
       { to: '/staff', label: '직원 목록', desc: '승무원·운영 관리자 계정과 인사 정보를 관리합니다. 이름을 누르면 비행·요청 처리 기록을 봅니다.' },
       { to: '/members', label: '회원 목록', desc: '고객 앱 회원(승객)의 계정과 예약·기내 요청 내역을 봅니다.' },
       { to: '/audit', label: '변경 기록', desc: '누가 언제 무엇을 바꿨는지 최근 200건을 봅니다.' },
+      { to: '/ai-usage', label: 'AI 사용량', desc: 'AI 도우미가 외부 API(Google·카카오·날씨·뉴스)를 언제 얼마나 썼는지 보고, 하루 상한을 바꿉니다.' },
     ],
   },
 ];

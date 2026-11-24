@@ -6,6 +6,9 @@ POST /v1/assist   두 가지 길
   history(v4.12): 최근 대화 8개까지 [{role: user|assistant, text, items?, needs_crew?}] — 저장하지 않음
   → {reply, items[], needs_crew, timing}
 GET  /health      → {ok, model, ollama, supabase}
+GET  /admin/usage  (v4.14) 운영 관리자만 — 외부 API 사용량·상한·최근 호출 (docs/UI_SPEC.md 6.15)
+POST /admin/limits (v4.14) 운영 관리자만 — {api, limit} 하루 상한 바꾸기(배포 없이 바로)
+  관리자 확인: 운영 페이지 로그인 토큰을 ADMIN_SUPABASE(포트폴리오 프로젝트, 두 서버 모두)의 /auth/v1/user + is_admin()으로
 
 - 회원: 토큰을 Supabase /auth/v1/user 로 확인(공개 키만 사용, secret 키 없음).
   항공편 정보는 앱이 보낸 값이 아니라, 회원 본인 토큰으로 예약을 조회해 넣는다(RLS로 본인 것만)
@@ -33,6 +36,7 @@ from pydantic import BaseModel, Field
 
 import assistant
 import general
+import usage
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")  # 공개(publishable) 키
@@ -47,6 +51,10 @@ GENERAL = os.environ.get("GENERAL") == "1"
 # 시험 화면의 'DB 없이' 모드 (PLAYGROUND일 때만 받음): Supabase를 부르지 않는 가상 항공편
 MOCK_FLIGHT = {"flight_no": "KE901", "origin": "ICN", "destination": "CDG", "dep": "12:05", "arr": "18:35",
                "seat": "30C", "model": "B777-300ER", "duration": "14 h 30 min"}
+
+# 운영 페이지(관리자 로그인)가 쓰는 Supabase — 시연용 서버도 관리자 확인은 이쪽으로 (v4.14)
+ADMIN_SUPABASE_URL = os.environ.get("ADMIN_SUPABASE_URL", SUPABASE_URL).rstrip("/")
+ADMIN_SUPABASE_KEY = os.environ.get("ADMIN_SUPABASE_KEY", SUPABASE_KEY)
 
 app = FastAPI(title="CABIN CARE AI", docs_url=None, redoc_url=None)
 # 회원 토큰이나 운항 중인 기체·좌석이 있어야 쓸 수 있으므로 출처는 열어 둔다(웹 빌드·QR 웹에서 부름)
@@ -246,6 +254,67 @@ def unavailable():
     with _off_lock:
         _off["at"], _off["value"] = now, value
     return value
+
+
+# ---------- 운영 관리자 확인 (v4.14, AI 사용량) ----------
+_admins = {}
+
+
+def _admin_call(path, token, body=None):
+    req = urllib.request.Request(ADMIN_SUPABASE_URL + path, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"apikey": ADMIN_SUPABASE_KEY, "Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.load(r)
+
+
+def admin_of(authorization):
+    """운영 페이지 로그인 토큰 → 관리자 이메일(기록용). 로그인이 아니면 401, 관리자가 아니면 403 (1분 캐시)"""
+    if not ADMIN_SUPABASE_URL or not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "LOGIN_REQUIRED")
+    token = authorization[7:].strip()
+    now = time.time()
+    with _users_lock:
+        hit = _admins.get(token)
+        if hit and hit[1] > now:
+            if hit[0] is None:
+                raise HTTPException(403, "ADMIN_ONLY")
+            return hit[0]
+    try:
+        user = _admin_call("/auth/v1/user", token)
+        ok = _admin_call("/rest/v1/rpc/is_admin", token, {}) is True
+    except urllib.error.HTTPError:
+        raise HTTPException(401, "LOGIN_REQUIRED")
+    except Exception:
+        raise HTTPException(503, "AUTH_UNAVAILABLE")
+    who = (user.get("email") or user.get("id") or "?") if ok else None
+    with _users_lock:
+        if len(_admins) > 200:
+            _admins.clear()
+        _admins[token] = (who, now + 60)
+    if who is None:
+        raise HTTPException(403, "ADMIN_ONLY")
+    return who
+
+
+class LimitIn(BaseModel):
+    api: str = Field(..., max_length=20)
+    limit: int
+
+
+@app.get("/admin/usage")
+def admin_usage(authorization: Optional[str] = Header(None)):
+    admin_of(authorization)
+    return usage.summary()
+
+
+@app.post("/admin/limits")
+def admin_limits(body: LimitIn, authorization: Optional[str] = Header(None)):
+    who = admin_of(authorization)
+    try:
+        old, new = usage.set_limit(body.api, body.limit, who)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"api": body.api, "old": old, "new": new}
 
 
 # ---------- 엔드포인트 ----------
