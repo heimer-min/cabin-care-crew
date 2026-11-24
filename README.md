@@ -48,7 +48,7 @@
 | `lib/`, `android/`, `ios/`, `pubspec.yaml` | 승무원 앱(Flutter, 갤럭시·아이폰) |
 | `passenger_app/` | 고객 앱(Flutter): 회원, 항공편 찾기, 좌석(비즈니스·일반석 가격), 시연 결제, 내 티켓(지연·결항 표시, 예약 변경·취소, 지난 티켓 지우기, 결항 알림), 기내 서비스 요청, 홀로 티켓, AI 도우미 |
 | `packages/cabin_core/` | 두 앱이 함께 쓰는 코드: 색·테마, 좌석 배치, 모델, 서비스·기내식·공항 목록, Supabase 설정, 기능 스위치 |
-| `admin-web/` | 항공사 운영 페이지(React + TypeScript, Vite): 대시보드(매출 포함)·운항편·정기 스케줄·기체·승무원 스케줄·서비스 품목·직원(사번·사진)·회원·변경 기록. `src/shared/`는 공용 패키지에서 내보낸 JSON(손으로 고치지 않음) |
+| `admin-web/` | 항공사 운영 페이지(React + TypeScript, Vite): 대시보드(매출 포함)·운항편·정기 스케줄·기체·승무원 스케줄·서비스 품목·직원(사번·사진)·회원·변경 기록·AI 사용량. `src/shared/`는 공용 패키지에서 내보낸 JSON(손으로 고치지 않음) |
 | `passenger-web/` | 승객 웹(빌드 없이 올리는 HTML·JS·CSS). `index.html`·`app.js`·`style.css`·`i18n.js`(7개 언어)·`api.js`(서버)·`config.js`(서버 주소)·`flags.js`(기능 스위치, 자동 생성)·`crew.html`(승무원 웹 보드)·`qr.html`(좌석 QR 인쇄) |
 | `config/types/*.json` | 시연 타입(기본·A·B·C·D)별 기능 스위치 값 |
 | **서버** | |
