@@ -293,7 +293,7 @@ const NAME = {
 };
 const SCREEN = Object.fromEntries(Object.entries(N).map(([n, p]) => [n, at(p)]));
 // 실제 시연 구성에서만 보이는 바깥 장소(화면 좌표)
-Object.assign(SCREEN, { inet: [600, 58], db: [790, 150], home: [190, 70], wx: [852, 46] });
+Object.assign(SCREEN, { inet: [650, 60], db: [800, 160], home: [440, 48], wx: [858, 50] });
 Object.assign(NAME, { inet: ["인터넷", "net"], db: ["인터넷 데이터베이스 · Supabase", "srv"], home: ["우리 집 로컬 AI 서버", "ai"], wx: ["날씨 서비스", "out"] });
 function extSvg() {
   const [ix, iy] = SCREEN.inet, [dx, dy] = SCREEN.db, [hx, hy] = SCREEN.home, [wx, wy] = SCREEN.wx;

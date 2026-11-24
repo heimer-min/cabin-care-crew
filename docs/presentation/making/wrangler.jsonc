@@ -1,0 +1,10 @@
+// 요소별 제작 정리 배포 (Cloudflare Workers 정적 파일). QR 웹·설명 그림과 별도 사이트.
+// 만들기: python3 site.py → 올리기: npx wrangler@4 deploy (이 폴더에서)
+{
+  "name": "cabin-care-making",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./site" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "cabin-care-making.dejavahi.com", "custom_domain": true }]
+}
