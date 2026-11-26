@@ -918,7 +918,7 @@ NOT_ROUTE = re.compile(r"가져\s*(가|갈|와|올)|가지고\s*(가|갈|타|탈
 IN_CABIN = re.compile(r"화장실|좌석|자리|비상구|기내|비행기|승무원|갤리|게이트|탑승구|toilet|lavatory|restroom|bathroom|seat|exit\s*row|gate|plane|cabin", re.I)
 CITY_CENTER = re.compile(r"^(시내|시내\s*중심|도심|시내\s*쪽|city\s*(center|centre)|downtown|the\s+city)$", re.I)
 HERE_WORDS = re.compile(r"^(여기|지금\s*위치|현재\s*위치|내\s*위치|here|my\s+location)$", re.I)
-AIRPORT_WORDS = re.compile(r"^(공항|airport|the\s+airport|도착\s*공항|샤를\s*드골\s*공항?|CDG)$", re.I)
+AIRPORT_WORDS = re.compile(r"^(공항|airport|the\s+airport|도착\s*공항|샤를\s*드\s*골\s*공항?|CDG|CDG\s*공항|charles\s+de\s+gaulle(\s+airport)?)$", re.I)  # '파리 공항'은 오를리·보베도 있어 정하지 않음 (v4.14)
 ROUTE_REPLY = {
     "ko": ("{a}에서 {b}까지 가는 길이에요.", "{b}까지 가는 길이에요.", "자세한 경로와 지금 출발 시간은 아래 지도 링크({m})에서 볼 수 있어요."),
     "en": ("Here's the way from {a} to {b}.", "Here's the way to {b}.", "Open the map link below ({m}) to see transit routes and travel times."),
@@ -946,6 +946,66 @@ def route_ask(message):
     if a and HERE_WORDS.match(a):
         a = None
     return a, b
+
+
+# 공항이 여러 곳인 도시 (v4.14) — "파리 공항에서 에펠탑"처럼 도시 + 공항만 말하면 어느 공항인지 되묻는다
+# (사용자 지적: 파리엔 샤를 드골·오를리·보베가 있어 '파리 공항'을 하나로 정하면 안 됨). 여객 공항만, 한 곳뿐인 도시는 바로 길찾기
+MULTI_AIRPORTS = [
+    (r"파리|paris|パリ|巴黎", "파리", "Paris", [("샤를 드골 공항", "Charles de Gaulle", "CDG"), ("오를리 공항", "Orly", "ORY"), ("보베 공항", "Beauvais", "BVA")]),
+    (r"런던|london|ロンドン|伦敦", "런던", "London", [("히스로 공항", "Heathrow", "LHR"), ("개트윅 공항", "Gatwick", "LGW"), ("스탠스테드 공항", "Stansted", "STN"),
+                                                ("루턴 공항", "Luton", "LTN"), ("런던 시티 공항", "London City", "LCY")]),
+    (r"도쿄|동경|tokyo|東京", "도쿄", "Tokyo", [("하네다 공항", "Haneda", "HND"), ("나리타 공항", "Narita", "NRT")]),
+    (r"서울|seoul|ソウル|首尔", "서울", "Seoul", [("인천국제공항", "Incheon", "ICN"), ("김포국제공항", "Gimpo", "GMP")]),
+    (r"오사카|osaka|大阪", "오사카", "Osaka", [("간사이 국제공항", "Kansai", "KIX"), ("이타미 공항(오사카 국제공항)", "Itami", "ITM")]),
+    (r"뉴욕|new\s*york|ニューヨーク|纽约", "뉴욕", "New York", [("존 F. 케네디 공항", "JFK", "JFK"), ("뉴어크 공항", "Newark", "EWR"), ("라과디아 공항", "LaGuardia", "LGA")]),
+    (r"밀라노|milan|milano", "밀라노", "Milan", [("말펜사 공항", "Malpensa", "MXP"), ("리나테 공항", "Linate", "LIN"), ("베르가모 공항", "Bergamo", "BGY")]),
+    (r"로마|rome|roma", "로마", "Rome", [("피우미치노 공항", "Fiumicino", "FCO"), ("참피노 공항", "Ciampino", "CIA")]),
+    (r"방콕|bangkok|バンコク|曼谷", "방콕", "Bangkok", [("수완나품 공항", "Suvarnabhumi", "BKK"), ("돈므앙 공항", "Don Mueang", "DMK")]),
+    (r"상하이|상해|shanghai|上海", "상하이", "Shanghai", [("푸둥 공항", "Pudong", "PVG"), ("훙차오 공항", "Hongqiao", "SHA")]),
+    (r"베이징|북경|beijing|北京", "베이징", "Beijing", [("서우두 공항", "Capital", "PEK"), ("다싱 공항", "Daxing", "PKX")]),
+    (r"타이베이|타이페이|taipei|台北", "타이베이", "Taipei", [("타오위안 공항", "Taoyuan", "TPE"), ("쑹산 공항", "Songshan", "TSA")]),
+    (r"이스탄불|istanbul", "이스탄불", "Istanbul", [("이스탄불 공항", "Istanbul Airport", "IST"), ("사비하 괵첸 공항", "Sabiha Gökçen", "SAW")]),
+    (r"두바이|dubai", "두바이", "Dubai", [("두바이 국제공항", "Dubai International", "DXB"), ("알막툼 국제공항", "Al Maktoum", "DWC")]),
+    (r"모스크바|moscow", "모스크바", "Moscow", [("셰레메티예보 공항", "Sheremetyevo", "SVO"), ("도모데도보 공항", "Domodedovo", "DME"), ("브누코보 공항", "Vnukovo", "VKO")]),
+    (r"워싱턴|washington", "워싱턴", "Washington", [("덜레스 공항", "Dulles", "IAD"), ("레이건 내셔널 공항", "Reagan National", "DCA"), ("볼티모어-워싱턴 공항", "Baltimore-Washington", "BWI")]),
+    (r"시카고|chicago", "시카고", "Chicago", [("오헤어 공항", "O'Hare", "ORD"), ("미드웨이 공항", "Midway", "MDW")]),
+    (r"자카르타|jakarta", "자카르타", "Jakarta", [("수카르노-하타 공항", "Soekarno-Hatta", "CGK"), ("할림 공항", "Halim", "HLP")]),
+    (r"상파울루|são\s*paulo|sao\s*paulo", "상파울루", "São Paulo", [("과룰류스 공항", "Guarulhos", "GRU"), ("콩고냐스 공항", "Congonhas", "CGH")]),
+    (r"스톡홀름|stockholm", "스톡홀름", "Stockholm", [("알란다 공항", "Arlanda", "ARN"), ("브롬마 공항", "Bromma", "BMA")]),
+]
+CITY_AIRPORT = re.compile(r"^(?P<c>.+?)\s*(?:의\s*)?(?:국제\s*)?(?:공항|airports?|空港|机场)$|^airports?\s+(?:in|of|near)\s+(?P<c2>.+)$", re.I)
+AIRPORT_CHOICE = {
+    "ko": ("{c}에는 공항이 여러 곳 있어요.", "어느 공항에서 출발하시나요? 예: \"{ex}에서 {other}까지\"", "어느 공항으로 가시나요? 예: \"{other}에서 {ex}까지\""),
+    "en": ("There are several airports in {c}.", "Which airport are you leaving from? e.g. \"from {ex} to {other}\"", "Which airport are you going to? e.g. \"from {other} to {ex}\""),
+}
+
+
+def city_airports(phrase):
+    """'파리 공항'·'Paris airport'처럼 도시 + 공항뿐이면 (도시 이름 ko, en, 공항 목록), 공항 이름이 분명하거나 한 곳뿐인 도시면 None"""
+    m = CITY_AIRPORT.match((phrase or "").strip())
+    if not m:
+        return None
+    city = (m.group("c") or m.group("c2") or "").strip()
+    for rx, ko, en, ports in MULTI_AIRPORTS:
+        if re.fullmatch(r"(?:{})(?:\s*시)?".format(rx), city, re.I):
+            return ko, en, ports
+    return None
+
+
+def airport_choice_reply(a, b, lang):
+    """출발·도착 중 '도시 + 공항'이 공항 여러 곳인 도시면 되묻는 문장 (서버가 씀), 아니면 None"""
+    for which, phrase, other in (("from", a, b), ("to", b, a)):
+        hit = city_airports(phrase)
+        if not hit:
+            continue
+        ko, en, ports = hit
+        head, ask_from, ask_to = AIRPORT_CHOICE["ko" if lang == "ko" else "en"]
+        rows = ["{}. {} ({})".format(i, p[0] if lang == "ko" else p[1], p[2]) for i, p in enumerate(ports, 1)]
+        ex = ports[0][0] if lang == "ko" else ports[0][1]
+        oth = other or ("목적지" if lang == "ko" else "your destination")
+        ask = (ask_from if which == "from" else ask_to).format(ex=ex, other=oth)
+        return head.format(c=ko if lang == "ko" else en) + "\n" + "\n".join(rows) + "\n" + ask
+    return None
 
 
 def route_links(a, b, flight, korea):
@@ -1018,13 +1078,26 @@ def _wp(x):
     return {"address": str(x)[:120]}
 
 
-def transit_route(origin, dest, lang="ko"):
+def next_morning(lon, now=None):
+    """도착지 경도로 대략의 현지 시각을 잡아 다음 아침 9시(UTC, RFC3339) — 밤엔 대중교통이 없어 '지금 출발' 경로가 비던 일 (v4.14)"""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    off = datetime.timedelta(hours=round(float(lon) / 15))       # 경도 15°마다 1시간 (서머타임·국경은 무시 — 아침 무렵이면 충분)
+    local = now + off
+    t = local.replace(hour=9, minute=0, second=0, microsecond=0)
+    if t <= local:
+        t += datetime.timedelta(days=1)
+    return (t - off).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def transit_route(origin, dest, lang="ko", depart=None):
     """Google Routes API 대중교통 → {'minutes', 'steps': [{type, line, from, to, stops, minutes}]} 또는 None"""
     if not GOOGLE_KEY or not origin or not dest:
         return None
 
     def fetch():
         body = {"origin": _wp(origin), "destination": _wp(dest), "travelMode": "TRANSIT", "languageCode": "ko" if lang == "ko" else "en"}
+        if depart:
+            body["departureTime"] = depart
         req = urllib.request.Request("https://routes.googleapis.com/directions/v2:computeRoutes", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
                                               "X-Goog-FieldMask": ROUTES_MASK, "User-Agent": "cabin-care-assistant/1.0"})
@@ -1043,7 +1116,7 @@ def transit_route(origin, dest, lang="ko"):
                           "from": (sd.get("departureStop") or {}).get("name", ""), "to": (sd.get("arrivalStop") or {}).get("name", ""),
                           "stops": t.get("stopCount"), "minutes": round(sec(st.get("staticDuration")) / 60)})
         return {"minutes": round(sec(routes[0].get("duration")) / 60), "steps": steps} if steps else None
-    key = "rt:{}:{}:{}".format(json.dumps(_wp(origin), sort_keys=True), json.dumps(_wp(dest), sort_keys=True), lang)
+    key = "rt:{}:{}:{}:{}".format(json.dumps(_wp(origin), sort_keys=True), json.dumps(_wp(dest), sort_keys=True), lang, depart or "now")
     try:
         return _cached(key, 3600, fetch)
     except Exception:
@@ -1169,7 +1242,14 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
             "query": r.get("query"), "articles": [{k: a[k] for k in ("title", "source", "published")} for a in r.get("articles") or []]}
         parts.append("NEWS (headlines only, you have not read the articles): " + json.dumps(news, ensure_ascii=False))
     ask_route = route_ask(message)
-    if ask_route:
+    if ask_route and airport_choice_reply(ask_route[0], ask_route[1], lang):
+        # '파리 공항에서 에펠탑'처럼 공항이 여러 곳인 도시면 경로를 정하지 않고 되묻는다 (v4.14)
+        emit({"type": "tool", "name": "directions"})
+        used.append("directions")
+        if only_places is not None:
+            only_places.append(airport_choice_reply(ask_route[0], ask_route[1], lang))
+        parts.append("AIRPORT: the city has several airports — ask which one; do not pick one")
+    elif ask_route:
         a, b = ask_route
         abroad_r = bool(ABROAD_WORDS.search(message or "")) or any(c not in ("ICN", "GMP", "CJU") for c in cities(message))
         generic = lambda x: not x or CITY_CENTER.match(x) or AIRPORT_WORDS.match(x) or HERE_WORDS.match(x)
@@ -1182,6 +1262,15 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
         pa, pb = route_links.last
         rt = _safe(transit_route, pa or a, pb or b, lang) if (pa or a) and (pb or b) else None
         rt = rt if (rt and not rt.get("error")) else None
+        morning = False
+        if not rt and (pa or a) and (pb or b):  # 지금 운행하는 대중교통이 없음(현지 밤) → 아침 9시 출발로 한 번 더
+            lon = next((x["latlng"][1] for x in (pb, pa) if isinstance(x, dict) and x.get("latlng") and x["latlng"][1] is not None), None)
+            if lon is None:
+                lon = next((x["x"] for x in (pb, pa) if isinstance(x, dict) and x.get("x") is not None), None)
+            if lon is not None:
+                rt = _safe(transit_route, pa or a, pb or b, lang, next_morning(lon))
+                rt = rt if (rt and not rt.get("error")) else None
+                morning = bool(rt)
         if rt:
             used.append("transit_route")
         if lang != "ko":
@@ -1191,18 +1280,26 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
                         "source": mapname, "link": link})
         if only_places is not None:
             with_a, no_a, tail = ROUTE_REPLY.get(lang, ROUTE_REPLY["en"])
-            text = (with_a if a else no_a).format(a=a, b=b)
+            show = lambda x: airport_name(dest, lang) if x and x.endswith("Airport") and dest in ("CDG", "NRT", "KIX") else x   # 'Paris Charles de Gaulle Airport' → 파리 샤를 드골 공항
+            text = (with_a if a else no_a).format(a=show(a), b=show(b))
             to_city = bool(b) and (CITY_CENTER.match(b) or b in ("Paris, France", "Tokyo Station", "Osaka Station"))
             from_airport = bool(a) and (AIRPORT_WORDS.match(a) or "Airport" in a or "공항" in a)
             # 공항 → 시내일 때만 검수한 상식(CDG → 파리 시내)을 붙인다 (명소가 달라도 같은 공항 설명만 나오던 일)
-            f = faq_best("공항에서 파리 시내 가는 법") if (from_airport and to_city) else None
+            cdg_trip = (flight or {}).get("destination") == "CDG" and not korea_r
+            # 경로를 못 찾았는데 파리 공항 출발이면 검수한 '공항 → 시내' 상식이라도 (v4.14: CDG → 에펠탑이 Google에 경로 없음으로 나온 날)
+            f = faq_best("공항에서 파리 시내 가는 법") if (from_airport and (to_city or (not rt and cdg_trip))) else None
             if f and lang == "ko":  # 공항이 출발·도착일 때만 검수한 상식(CDG → 파리 시내)을 함께
                 used.append("search_aviation_faq")
                 text += " " + f["a"]
             paris = (flight or {}).get("destination") == "CDG" and not korea_r
             body = route_text(rt, lang, paris)
+            if morning:
+                body = ("지금 출발하는 대중교통 경로는 찾지 못해 다음 아침 출발 기준으로 안내해요(운행 시간·공사 여부를 확인하세요). " if lang == "ko" else "No route was found for leaving now, so this is for the next morning (check service hours and works). ") + body
             if not a and route_links.from_airport and rt:
                 body = ("도착 공항에서 출발하는 경로예요. " if lang == "ko" else "Route from the arrival airport. ") + body
+            if not rt and GOOGLE_KEY:  # 경로가 없으면 없다고 (링크만 덩그러니 나오던 일)
+                body = "지금 Google에서 대중교통 경로를 찾지 못했어요(운행 중단·공사일 수 있어요)." if lang == "ko" else \
+                    "Google couldn't find a public transport route right now (there may be a disruption or works)."
             only_places.append(text + ("\n" + body if body else "") + "\n" + tail.format(m=mapname))
         parts.append("ROUTE: map link given to the passenger ({} → {}); do not invent lines or times".format(a or "current location", b))
     elif PLACE_WORDS.search(message or ""):

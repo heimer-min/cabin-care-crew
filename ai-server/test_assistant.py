@@ -360,6 +360,21 @@ _mi = demo.meal_info_answer("두부커리와 쌀밥은 어떤요리인가요?", 
 check("기내식 설명은 목록 그대로 (알레르기 대두·밀을 거꾸로 말하지 않음)", _mi and _mi.startswith("두부커리와 쌀밥(첫 번째 식사)은 두부와 채소를") and "알레르기 유발 성분: 대두, 밀." in _mi
       and "안심" not in _mi and demo.meal_info_answer("비빔밥 주세요", "ko") is None and demo.meal_info_answer("커피 주세요", "ko") is None
       and "Allergens: Wheat" in (demo.meal_info_answer("What is the goulash like?", "en") or "x") or "Allergens:" in (demo.meal_info_answer("What is the goulash like?", "en") or ""), _mi)
+check("'샤를 드골 공항'(띄어 써도)은 샤를드골, '파리 공항'·오를리는 정하지 않음", all(general.AIRPORT_WORDS.match(x) for x in ["샤를 드골 공항", "샤를드골 공항", "Charles de Gaulle Airport"])
+      and not any(general.AIRPORT_WORDS.match(x) for x in ["파리 공항", "오를리공항", "Paris airport"]))
+_ask = lambda q, lang="ko": general.airport_choice_reply(*general.route_ask(q), lang)
+check("공항이 여러 곳인 도시 + 공항이면 되묻기 (파리·도쿄·서울·런던·Paris airport)",
+      all(_ask(q) for q in ["파리 공항에서 에펠타워 어떻게 가?", "도쿄 공항에서 시부야까지 어떻게 가요?", "서울 공항에서 명동까지 어떻게 가요?", "런던 공항에서 빅벤까지 어떻게 가요?"])
+      and _ask("How do I get from Paris airport to the Louvre?", "en") and "Orly (ORY)" in _ask("How do I get from Paris airport to the Louvre?", "en")
+      and "2. 오를리 공항 (ORY)" in _ask("파리 공항에서 에펠타워 어떻게 가?") and "어느 공항에서 출발하시나요" in _ask("파리 공항에서 에펠타워 어떻게 가?"),
+      _ask("파리 공항에서 에펠타워 어떻게 가?"))
+check("공항 이름이 분명하거나 한 곳뿐인 도시·'공항'만은 바로 길찾기",
+      not any(_ask(q) for q in ["샤를 드골 공항에서 에펠탑까지 어떻게 가?", "오를리공항에서 에펠탑 어떻게 가?", "인천공항에서 명동까지 어떻게 가요?",
+                                "나리타 공항에서 시부야까지 어떻게 가요?", "제주공항에서 성산일출봉까지 어떻게 가요?", "공항에서 시내 가는 법 알려 줘", "에펠탑에서 루브르까지 어떻게 가요?"]))
+check("도착지가 '도시 + 공항'이어도 되묻기", "어느 공항으로 가시나요" in (_ask("에펠탑에서 파리 공항까지 어떻게 가요?") or ""))
+_now = datetime.datetime(2026, 11, 26, 1, 0, tzinfo=datetime.timezone.utc)  # 파리 새벽 2시
+check("다음 아침 9시 (경도로 현지 시각)", general.next_morning(2.3, _now) == "2026-11-26T09:00:00Z" and general.next_morning(126.9, _now) == "2026-11-27T01:00:00Z",  # 경도로 잡아 한국은 UTC+8 근처 — 아침 무렵이면 충분
+      (general.next_morning(2.3, _now), general.next_morning(126.9, _now)))
 _H = [{"role": "user", "text": "주스 2개 주세요"}, {"role": "assistant", "text": "주스 2개", "items": [{"category": "drink", "item": "주스", "quantity": 2}]}]
 _new = [{"category": "comfort", "category_label": "편의용품", "item": "담요", "quantity": 1, "meal": None}]
 _show = lambda it: [(i["item"], i["quantity"]) for i in it]
