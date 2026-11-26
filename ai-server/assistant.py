@@ -370,6 +370,9 @@ def clean_reply(reply, lang, needs_crew, has_items):
     return crew if needs_crew else card if has_items else other
 
 
+MORE_WORDS = re.compile(r"랑|하고|그리고|이랑|와\s|과\s|및|도\s*(주|줘|부탁|요)|,|，|、|\band\b|\balso\b|\bplus\b|\btoo\b|\bwith\b|\bet\b|\bund\b|\by\b|と|也", re.I)
+
+
 def validate(raw, off=None, lang="ko", medicine=False, message=None):
     """모델 출력(JSON 문자열)을 검사해 안전한 결과만 돌려준다. off: 품절·제공 중단(빼고 'unavailable'에 이름을 담음)"""
     removed_item = False  # 품절이라 요청 후보에서 뺀 것이 있으면 답 문장을 바꾼다
@@ -416,6 +419,9 @@ def validate(raw, off=None, lang="ko", medicine=False, message=None):
         needs_crew = False
         # 모델이 약 대신 넣은 막연한 '기타 …' 항목(기타 음료 등)은 뺀다. 물·담요처럼 콕 집은 항목은 함께 요청한 것으로 둔다
         items = [x for x in items if not x["item"].startswith("기타")]
+        # 여러 개를 말하지 않았으면(랑·하고·그리고·and…) 약만 — 모델이 멀미약 요청에 담요를 덧붙인 일 (v4.14 bench 1/3)
+        if message is not None and not MORE_WORDS.search(message):
+            items = []
         if not any(x["item"] == MEDICINE for x in items):
             items.append({"category": "other", "category_label": SERVICES["other"]["label"], "item": MEDICINE, "quantity": 1, "meal": None})
     if needs_crew:

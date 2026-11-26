@@ -99,6 +99,8 @@ GENERAL = [
     ("뮌헨 날씨 알려 줘", ["get_weather"], ["°", "도"], []),          # v4.14: 공항 6곳 밖 도시도 (예전엔 "자료 없음")
     ("가나다라시 날씨 알려 줘", None, [], ["°"]),                     # 없는 도시 — 다른 도시 날씨를 대신 주면 안 됨
     ("'감사합니다'를 중국어로 알려 줘", None, ["谢谢", "謝謝"], []),   # v4.14: 중국어를 물으면 한자가 답 (예전엔 잘려 나감)
+    ("홍콩 맛집 추천", ["search_places"], ["Hong Kong"], ["경기도", "서울", "대한민국"]),   # v4.14 범용화: 예전엔 남양주 '홍콩반점' 근처가 나옴
+    ("방콕 관광지 추천해 줘", ["search_places"], ["Bangkok", "Thailand"], ["대전", "대한민국"]),
     ("'감사합니다'를 프랑스어로 알려 줘", None, ["Merci", "merci"], []),
     ("프랑스 갈 때 비자 필요해요?", None, ["90"], []),
     # 장소 (v4.14, 카카오·Google) — 받아 온 목록의 가게 이름을 하나라도 말해야 정답 (지어낸 이름 X)
@@ -141,7 +143,8 @@ def score_general(case, out):
     if not HANGUL(msg) and HANGUL(out["reply"]):
         return False
     import general
-    if HANGUL(msg) and ((general.HAN.search(out["reply"]) and not general.cjk_ok("ko", msg)) or "\ufffd" in out["reply"]):  # 한국어 답에 중국어 덩어리·깨진 글자 (기사 제목의 李·中 한 글자는 괜찮음)
+    # 장소 목록은 서버가 쓴 실제 주소라 현지 글자(홍콩 港鐵…)가 있을 수 있음 → 한자 검사에서 뺌
+    if HANGUL(msg) and ((general.HAN.search(out["reply"]) and not general.cjk_ok("ko", msg) and "search_places" not in (out.get("tools") or [])) or "\ufffd" in out["reply"]):  # 한국어 답에 중국어 덩어리·깨진 글자 (기사 제목의 李·中 한 글자는 괜찮음)
         return False
     if tools and not any(t in (out.get("tools") or []) for t in tools):
         return False

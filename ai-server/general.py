@@ -116,7 +116,7 @@ def geocode(name, korea=False, lang="ko"):
         if not rs:
             return None
         r = max(rs, key=lambda x: x.get("population") or 0)
-        return {"name": r.get("name") or name, "lat": r["latitude"], "lon": r["longitude"],
+        return {"name": r.get("name") or name, "lat": r["latitude"], "lon": r["longitude"], "cc": r.get("country_code"), "pop": r.get("population") or 0,
                 "label": ", ".join(x for x in (r.get("name"), r.get("country")) if x)}
     return _cached("geo:{}:{}:{}".format(int(korea), lang, name), 86400, fetch)
 
@@ -584,6 +584,8 @@ KAKAO_DAILY_MAX = usage.DEFAULT["kakao"]            # 카카오 키워드 검색
 PLACE_WORDS = re.compile(
     r"맛집|식당|레스토랑|음식점|밥집|먹을\s*(곳|데|만한)|먹으러|카페|커피숍|빵집|베이커리|디저트|술집|와인\s*바|비스트로|브런치"
     r"|관광지|관광\s*명소|명소|가\s*볼\s*만한|가볼만한|볼거리|구경|박물관|미술관|전망대|쇼핑|시장|공원|성당"
+    r"|여행지|여행\s*(갈|할)\s*(곳|만한)|가\s*볼\s*(곳|데)|갈\s*만한\s*곳|놀\s*(곳|거리|만한)|야시장|해변|비치|투어"  # v4.14: '홍콩 여행지'를 장소로 못 알아봐 모델이 지어낸 일
+    r"|where\s+to\s+go|places?\s+to\s+go|things\s+to\s+see|night\s*market|beach"
     r"|restaurant|cafe|café|coffee\s*shop|bakery|bistro|brasserie|wine\s*bar|cocktail\s*bar|where\s+to\s+eat|places?\s+to\s+(eat|visit|see)|attraction|sightseeing|museum|things\s+to\s+do"
     r"|レストラン|カフェ|観光|餐厅|咖啡|景点|musée|sehenswürdig|restaurante|turismo", re.I)
 KOREA_WORDS = re.compile(
@@ -616,13 +618,19 @@ def place_query(message, city_hint=""):
 KIND_RULES = [  # (종류, 낱말, Google includedType, 카카오 분류 코드, 한국어 검색어)
     ("cafe", re.compile(r"카페|커피|빵집|베이커리|디저트|cafe|café|coffee|bakery|カフェ|咖啡", re.I), "cafe", "CE7", "카페"),
     ("bar", re.compile(r"술집|와인\s*바|wine\s*bar|cocktail\s*bar|펍|\bpub\b", re.I), "bar", "FD6", "술집"),
-    ("sight", re.compile(r"관광|명소|가\s*볼|볼거리|구경|박물관|미술관|전망대|공원|성당|attraction|sightseeing|museum|things\s+to\s+do|places?\s+to\s+(visit|see)|観光|景点|musée|sehenswürdig|turismo", re.I), "tourist_attraction", "AT4", "관광명소"),
+    ("sight", re.compile(r"관광|명소|가\s*볼|볼거리|구경|박물관|미술관|전망대|공원|성당|여행지|갈\s*만한\s*곳|놀\s*(곳|거리|만한)|야시장|해변|비치|투어|attraction|sightseeing|museum|things\s+to\s+(do|see)|places?\s+to\s+(visit|see|go)|where\s+to\s+go|night\s*market|beach|観光|景点|musée|sehenswürdig|turismo", re.I), "tourist_attraction", "AT4", "관광명소"),
     ("food", re.compile(r".", re.S), "restaurant", "FD6", "맛집"),   # 그 밖(맛집·식당·먹을 곳…)은 음식점
 ]
 
 
+FOOD_WORDS = re.compile(r"맛집|식당|레스토랑|음식점|밥집|먹을|먹으러|restaurant|where\s+to\s+eat|places?\s+to\s+eat", re.I)
+
+
 def place_kind(message):
-    for kind, rx, gtype, kcode, ko in KIND_RULES:
+    rules = KIND_RULES
+    if FOOD_WORDS.search(message or ""):  # '해변 근처 맛집'·'야시장 맛집'은 음식점 (v4.14 — 해변이 관광지로 잡히던 것)
+        rules = KIND_RULES[:2] + KIND_RULES[3:]
+    for kind, rx, gtype, kcode, ko in rules:
         if rx.search(message or ""):
             return {"kind": kind, "gtype": gtype, "kcode": kcode, "ko": ko}
 
@@ -640,6 +648,33 @@ def landmark(message):
         q = rx.sub(" ", q)
     q = NEAR_WORDS.sub(" ", q)
     return re.sub(r"\s+", " ", q).strip()[:40]
+
+
+def foreign_city(text, lang="ko"):
+    """'홍콩'·'방콕'·'타이베이 야' → {name, lat, lon, cc} (한국 밖의 인구 5만 이상 도시), 없으면 None (v4.14 범용화).
+    한국어로 쓴 해외 도시가 카카오에서 같은 이름의 한국 가게(홍콩반점·치앙마이방콕)로 잡히던 일 — 카카오보다 먼저 본다"""
+    words = [w for w in re.findall(r"[가-힣A-Za-z][가-힣A-Za-z.'-]+", text or "") if len(w) >= 2][:3]
+    tries = ([text] if len(words) > 1 else []) + words
+    for w in tries:
+        try:
+            g = geocode(w, False, lang if lang in assistant.LANG_NAME else "en")  # 질문 언어로 찾아야 한국어 이름(홍콩)이 잡힘
+        except Exception:
+            g = None
+        if g and g.get("cc") and g["cc"] != "KR" and (g.get("pop") or 0) >= 50000:
+            return dict(g, word=w)
+    return None
+
+
+# '홍콩 맛집'처럼 도시 + 일반 낱말뿐이면 영어로 찾는다 — 한국어 글자로 찾으면 그 도시의 한식당이 섞임 (v4.14)
+WORLD_GENERIC = re.compile(r"맛집|식당|음식점|레스토랑|밥집|관광지|관광\s*명소|명소|여행지|가\s*볼\s*만한\s*곳|가볼만한\s*곳|가\s*볼\s*(곳|데)|갈\s*만한\s*곳|볼거리|놀\s*(곳|거리)|추천|알려\s*줘|좀|해\s*줘|[?!.,]", re.I)
+KIND_EN = {"restaurant": "best restaurants", "cafe": "best cafes", "bar": "best bars", "tourist_attraction": "top tourist attractions"}
+
+
+def world_query(message, city_word, city_en, kind):
+    left = WORLD_GENERIC.sub(" ", (message or "").replace(city_word, " "))
+    if re.sub(r"\s+", "", left):
+        return place_query(message)  # 딤섬·해변 근처·야시장처럼 콕 집은 말이 있으면 그 말로
+    return "{} in {}".format(KIND_EN.get(kind["gtype"], "best places"), city_en)  # 'best restaurants in 홍콩' — 도시 이름은 Google이 알아봄, 맛집이라는 한국어 낱말은 뺌
 
 
 def _norm(t):
@@ -758,13 +793,15 @@ def search_places_kakao(query):
         return LIMIT_ERROR
 
 
-def search_places_google(query, lang="ko", kind=None, korea=False):
+def search_places_google(query, lang="ko", kind=None, korea=False, near=None):
     if not GOOGLE_KEY:
         return {"error": "place search is not configured"}
     # 이름·주소는 원래대로(영어 요청 = 간판 이름 'Le Suffren', 현지 주소) — 한국어로 받으면 '수프렌'처럼 바뀌어 현지에서 찾기 어려움
     body = {"textQuery": query[:100], "pageSize": 10, "languageCode": "ko" if korea else "en"}
     if kind:  # 종류 조건 (학교·회사가 섞이지 않게)
         body.update(includedType=kind["gtype"], strictTypeFiltering=True)
+    if near:  # 그 도시 근처를 먼저 (v4.14 범용화 — 같은 이름의 다른 나라 장소가 끼지 않게)
+        body["locationBias"] = {"circle": {"center": {"latitude": near[0], "longitude": near[1]}, "radius": 30000.0}}
     # 평점·영업 여부·가격대는 Enterprise 항목(무료 월 1,000회). 사진·리뷰 본문은 받지 않는다(요금·지어내기 방지)
     try:
         return _cached("pg:" + json.dumps(body, sort_keys=True, ensure_ascii=False), 3600, lambda: _google_places("searchText", body))
@@ -1128,10 +1165,16 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
         abroad = bool(abroad_city) or bool(ABROAD_WORDS.search(message or ""))
         kind = place_kind(message)
         lm = "" if abroad else landmark(message)
+        # 파리 낱말·한국 낱말로 정해지지 않은 이름 → 지도로 해외 도시인지 (홍콩·방콕·타이베이…) — 파리·한국 질문은 지금 길 그대로
+        world = None
+        if lm and not KOREA_CITY.match(lm) and not KOREA_WORDS.search(message or "") and not KOREA_PLACE.search(message or ""):
+            world = foreign_city(lm, lang)
         emit({"type": "tool", "name": "search_places"})
         used.append("search_places")
         if abroad:  # 해외 명소·도시를 말함 → Google 텍스트 검색 (종류 조건)
             r = _safe(search_places_google, place_query(message), lang, kind)
+        elif world:  # 지도로 확인한 해외 도시 → 그 도시 근처 Google 텍스트 검색
+            r = _safe(search_places_google, world_query(message, world["word"], world["word"], kind), lang, kind, False, (world["lat"], world["lon"]))
         elif lm and KOREA_CITY.match(lm):  # 한국 도시 이름만 (목포 맛집) → Google 텍스트 검색, 한국어 이름
             r = _safe(search_places_google, "{} {}".format(lm, kind["ko"]), lang, kind, True)
             if r.get("error") or not r.get("places"):
@@ -1148,7 +1191,11 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
                 r = _safe(search_places_kakao, place_query(message))
             else:  # 장소 이름이 없음(맛집 추천해 줘) → 도착 도시 기준 Google
                 city = {"CDG": "Paris", "NRT": "Tokyo", "KIX": "Osaka"}.get(dest, "")
-                r = _safe(search_places_google, place_query(message, city), lang, kind)
+                ap = None if city else google_find("{} airport".format(dest))
+                if ap and ap.get("latlng") and ap["latlng"][0] is not None:  # v4.14 범용화: 다른 도착 공항이면 그 근처 30km를 먼저
+                    r = _safe(search_places_google, place_query(message), lang, kind, False, ap["latlng"])
+                else:
+                    r = _safe(search_places_google, place_query(message, city), lang, kind)
         for x in r.get("places") or []:
             if str(x.get("map", "")).startswith("https://"):
                 sources.append({"title": x["name"], "source": r.get("source", ""), "link": x["map"]})

@@ -91,6 +91,10 @@ check("서비스 답에 중국어·속말이 섞이면 서버 문장 (시연 제
       and demo.validate(json.dumps({"reply": "Sure, here is the JSON output", "needs_crew": False, "items": [{"category": "drink", "item": "생수", "quantity": 1}]}), None, "en")["reply"] == "Shall I send the request below?"
       and demo.validate(json.dumps({"reply": "好的，请稍等。", "needs_crew": False, "items": []}), None, "zh")["reply"] == "好的，请稍等。"
       and demo.validate(json.dumps({"reply": "물 1개 요청할까요?", "needs_crew": False, "items": []}), None, "ko")["reply"] == "물 1개 요청할까요?")
+_sick = json.dumps({"reply": "x", "needs_crew": False, "items": [{"category": "comfort", "item": "담요", "quantity": 1}]})
+check("약만 달라면 약만 (모델이 덧붙인 담요는 뺌), 여러 개를 말하면 함께",
+      [i["item"] for i in demo.validate(_sick, None, "en", medicine=True, message="I feel a bit airsick. Do you have anything for motion sickness?")["items"]] == ["의약품 요청"]
+      and [i["item"] for i in demo.validate(_sick, None, "ko", medicine=True, message="담요랑 두통약 주세요")["items"]] == ["담요", "의약품 요청"])
 crewraw = json.dumps({"reply": "조종석으로 요청하겠습니다", "needs_crew": True, "items": [{"category": "drink", "item": "생수", "quantity": 1},
                                                                                 {"category": "drink", "item": "기타 음료", "quantity": 1}]})
 mo = demo.validate(crewraw, None, "ko", medicine=True)
@@ -319,6 +323,25 @@ check("흐르는 답: 한자 한 글자(기사 제목)·일본어 답의 한자�
       _stream("ja", list("パリは今晴れています。散歩にいい天気です。")) == "パリは今晴れています。散歩にいい天気です。")
 check("중국어·일본어를 물으면 한자는 답의 내용 (그 밖엔 막음)", general.cjk_ok("ko", "'감사합니다'를 중국어로 알려 줘") and general.cjk_ok("en", "How do I say thanks in Japanese?")
       and not general.cjk_ok("ko", "머리가 너무 아파요. 두통약 주세요") and not general.cjk_ok("ko", "파리 맛집 추천해 줘") and general.cjk_ok("zh", "你好"))
+# 범용화 (v4.14) — 한국어로 쓴 해외 도시는 지도로 확인해 Google, 한국 가게 이름(홍콩반점)으로 가지 않음
+_geo = general.geocode
+_W = {"홍콩": ("HK", 7000000), "방콕": ("TH", 5000000), "타이베이": ("TW", 2600000), "명동": ("KR", 0), "치즈": (None, 0)}
+general.geocode = lambda name, korea=False, lang="ko": ({"name": name, "lat": 1.0, "lon": 2.0, "cc": _W[name][0], "pop": _W[name][1]} if name in _W and _W[name][0] else None)
+check("해외 도시 판단 (한국 지명·모르는 말은 아님)", [bool(general.foreign_city(x)) for x in ["홍콩", "방콕", "타이베이 야", "명동", "치즈 케이크"]] == [True, True, True, False, False])
+_calls = []
+_gp, _kl = general.search_places_google, general.kakao_locate
+general.search_places_google = lambda q, lang="ko", kind=None, korea=False, near=None: _calls.append((q, near)) or {"source": "Google Maps", "places": []}
+general.kakao_locate = lambda name: _calls.append(("kakao", name)) or {"name": "홍콩반점", "x": 127.0, "y": 37.5}
+general.server_data("홍콩 여행지 추천해 줘", {"destination": "CDG"}, lambda e: None, [], [], "ko", [])
+check("'홍콩 여행지'는 장소 질문 → 홍콩 근처 Google (카카오 안 부름)", _calls and _calls[0][1] == (1.0, 2.0) and not any(c[0] == "kakao" for c in _calls), _calls)
+general.search_places_google, general.kakao_locate, general.geocode = _gp, _kl, _geo
+check("도시 + 일반 낱말뿐이면 영어 검색어, 콕 집은 말은 그대로", general.world_query("홍콩 맛집 추천", "홍콩", "Hong Kong", {"gtype": "restaurant"}) == "best restaurants in Hong Kong"
+      and general.world_query("방콕 관광지 추천해 줘", "방콕", "Bangkok", {"gtype": "tourist_attraction"}) == "top tourist attractions in Bangkok"
+      and "딤섬" in general.world_query("홍콩 딤섬 맛집", "홍콩", "Hong Kong", {"gtype": "restaurant"})
+      and "야시장" in general.world_query("타이베이 야시장 추천", "타이베이", "Taipei", {"gtype": "tourist_attraction"}))
+check("장소 종류: 맛집이 있으면 음식점 (해변 근처 맛집), 여행지·야시장은 관광", general.place_kind("다낭 해변 근처 맛집")["gtype"] == "restaurant"
+      and general.place_kind("홍콩 여행지 추천")["gtype"] == "tourist_attraction" and general.place_kind("타이베이 야시장")["gtype"] == "tourist_attraction"
+      and general.place_kind("루브르 근처 카페")["gtype"] == "cafe")
 _H = [{"role": "user", "text": "주스 2개 주세요"}, {"role": "assistant", "text": "주스 2개", "items": [{"category": "drink", "item": "주스", "quantity": 2}]}]
 _new = [{"category": "comfort", "category_label": "편의용품", "item": "담요", "quantity": 1, "meal": None}]
 _show = lambda it: [(i["item"], i["quantity"]) for i in it]
