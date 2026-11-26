@@ -302,6 +302,63 @@ def allergy_answer(message, lang="ko", off_meals=None):
     return with_safe.format(a=a, m=meals, j=j) if safe else none.format(a=a, k=k)
 
 
+# ---------- 기내식 설명 (v4.14) — 서버가 목록 그대로 ----------
+# "두부커리와 쌀밥은 어떤 요리인가요?"에 모델이 "대두와 밀 알레르기도 안심하고 드실 수 있습니다"라고 거꾸로 말한 일 → 설명·재료·알레르기는 목록 글자 그대로
+def _meal_keys():
+    stop = {"쌀밥", "소고기", "요리", "달걀", "볶음밥", "감자", "으깬", "소스의", "rice", "beef", "with", "and", "the", "egg", "fried", "sauce", "potatoes", "mashed",
+            "vegetables", "mixed", "black", "glass", "pork", "bean", "noodles", "curry", "tofu"}   # 흔한 낱말은 빼고 요리 이름만
+    keys = []
+    for m in CATALOG.get("meals") or []:
+        for name in (m.get("name"), m.get("name_en")):
+            if not name:
+                continue
+            keys.append((name.lower(), m))
+            for w in re.split(r"[\s·,()（）]+|와|과|의", name):
+                w = w.strip().lower()
+                if len(w) >= 3 and w not in stop:
+                    keys.append((w, m))
+    return sorted(keys, key=lambda k: len(k[0]), reverse=True)
+
+
+MEAL_KEYS = _meal_keys()
+MEAL_ASK = re.compile(r"주세요|줘|부탁|드릴게|먹을게|먹고\s*싶|로\s*할게|으로\s*할게|바꿔|변경|please|can\s+i\s+(get|have)|i'?d\s+like|i\s+want|i'?ll\s+have", re.I)
+MEAL_INFO = {
+    "ko": ("{name}({when}){j} {about} 주요 재료: {ing}. 알레르기 유발 성분: {al}.", "알레르기가 있으면 승무원에게 꼭 알려 주세요.", "지금은 제공하지 않는 메뉴예요."),
+    "en": ("{name}. Allergens: {al}.", "If you have any allergy, please tell the crew.", "This dish is not being served right now."),
+}
+
+
+def meals_in(message):
+    t = (message or "").lower()
+    found = []
+    for k, m in MEAL_KEYS:
+        if k in t and m not in found:
+            found.append(m)
+            t = t.replace(k, " ")
+    return found
+
+
+def meal_info_answer(message, lang="ko", off_meals=None):
+    """기내식이 무엇인지 묻는 말이면 목록 그대로 만든 답 (주문·변경 요청이면 None)"""
+    ms = meals_in(message)
+    if not ms or MEAL_ASK.search(message or ""):
+        return None
+    head, tail, off = MEAL_INFO["ko" if lang == "ko" else "en"]
+    out = []
+    for m in ms[:2]:
+        if lang == "ko":
+            last = m["name"].rstrip(")")[-1]
+            j = "은" if ("\uac00" <= last <= "\ud7a3" and (ord(last) - 0xAC00) % 28) else "는"   # 비빔밥은 / 으깬 감자는
+            t = head.format(name=m["name"], when=m["value"].split(" · ")[0], j=j, about=m.get("about", ""),
+                            ing=", ".join(m.get("ingredients") or []), al=", ".join(m.get("allergens") or []) or "없음")
+        else:
+            t = head.format(name=m.get("name_en") or m["name"], al=", ".join(m.get("allergens_en") or []) or "none")
+        if m["value"] in set(off_meals or []):
+            t += " " + off
+        out.append(t)
+    return " ".join(out) + " " + tail
+
+
 def system_prompt(flight=None, conversation=False):
     # 항공편 정보가 없으면(티켓 없이 물어봄·남의 예약 번호) 모른다고 분명히 적어 지어내지 않게
     f = "\n[PASSENGER FLIGHT] unknown — never guess flight times, seat or gate; say the passenger can check the ticket screen or ask the crew.\n"
@@ -530,6 +587,10 @@ def ask(message, model, flight=None, lang=None, timeout=120, off=None, history=N
         out["needs_crew"] = False
         out["reply"] = allergy
         out["items"] = [i for i in out["items"] if i["item"] != "알레르기 문의"]
+    info = None if (allergy or out["needs_crew"] or RED_FLAG.search(message or "")) else meal_info_answer(message, code, (off or {}).get("meals"))
+    if info:  # 기내식 설명은 서버가 목록 그대로 (모델이 알레르기를 거꾸로 말한 일)
+        out["reply"] = info
+        out["items"] = []
     ev, ed = res.get("eval_count", 0), res.get("eval_duration", 1)
     out["timing"] = {"seconds": round(time.time() - t0, 2), "tokens_per_sec": round(ev / (ed / 1e9), 1) if ed else None}
     return out

@@ -352,6 +352,14 @@ for _q in ["오늘 인천 용현동 날씨 알려줘", "인천 국제공항말�
     general.server_data(_q, {"destination": "CDG"}, lambda e: None, [], [], "ko", [])
 general.geocode, general.weather_at, general.get_weather = _g0, _w0, _ga
 check("한국 동네·도시는 그곳 날씨, 공항이라고 할 때만 공항 (파리는 그대로)", _seen == [("인천 용현동", True), ("인천 용현동", True), ("서울", True), ("AIRPORT", "ICN"), ("AIRPORT", "CDG")], _seen)
+check("'어떤 요리인가요'는 길찾기 아님 (가요 ≠ 가다)", general.route_ask("두부커리와 쌀밥은 어떤요리인가요?") is None and general.route_ask("이거 매운가요?") is None
+      and general.route_ask("에펠탑에서 루브르까지 어떻게 가요?") == ("에펠탑", "루브르") and general.route_ask("여기서 몽마르트르 가요?") == (None, "몽마르트르"))
+check("기내식 이름 질문은 서비스로 (맛집 질문은 아님)", general.route("두부커리와 쌀밥은 어떤요리인가요?", "none") == "service"
+      and general.route("What is the goulash like?", "none") == "service" and not general.meal_question("서울 비빔밥 맛집 추천"), general.MEAL_KEYS)
+_mi = demo.meal_info_answer("두부커리와 쌀밥은 어떤요리인가요?", "ko")
+check("기내식 설명은 목록 그대로 (알레르기 대두·밀을 거꾸로 말하지 않음)", _mi and _mi.startswith("두부커리와 쌀밥(첫 번째 식사)은 두부와 채소를") and "알레르기 유발 성분: 대두, 밀." in _mi
+      and "안심" not in _mi and demo.meal_info_answer("비빔밥 주세요", "ko") is None and demo.meal_info_answer("커피 주세요", "ko") is None
+      and "Allergens: Wheat" in (demo.meal_info_answer("What is the goulash like?", "en") or "x") or "Allergens:" in (demo.meal_info_answer("What is the goulash like?", "en") or ""), _mi)
 _H = [{"role": "user", "text": "주스 2개 주세요"}, {"role": "assistant", "text": "주스 2개", "items": [{"category": "drink", "item": "주스", "quantity": 2}]}]
 _new = [{"category": "comfort", "category_label": "편의용품", "item": "담요", "quantity": 1, "meal": None}]
 _show = lambda it: [(i["item"], i["quantity"]) for i in it]

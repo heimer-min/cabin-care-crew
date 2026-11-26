@@ -397,11 +397,21 @@ SERVICE_HINT = re.compile(
 ROUTE_SCHEMA = {"type": "object", "properties": {"track": {"type": "string", "enum": ["service", "general"]}}, "required": ["track"]}
 
 
+MEAL_KEYS = [k for k, _ in assistant.MEAL_KEYS]  # 기내식 이름 낱말 (목록은 assistant)
+
+
+def meal_question(message):
+    t = (message or "").lower()
+    return any(k in t for k in MEAL_KEYS) and not PLACE_WORDS.search(message or "")
+
+
 def route(message, model, history=None, timeout=30):
     """'service' | 'general'. 약·위급 증상 낱말이면 서버가 service로 (안전). 실패하면 service(v4.13과 같은 동작)"""
     past = [h for h in (history or [])[-4:] if isinstance(h, dict)]
     if assistant.mild_medicine(message) or assistant.RED_FLAG.search(message or "") or assistant.allergy_answer(message, "en"):
         return "service"  # 약·위급·알레르기는 서버가 바로 서비스로 (알레르기 질문을 모델이 가끔 일반 대화로 보내 서버 계산을 건너뛴 일)
+    if meal_question(message):  # 기내식 이름이 있으면(장소 질문이 아니면) 서비스 — 메뉴 설명은 서비스 쪽 목록에 있음
+        return "service"
     if faq_best(message) and not SERVICE_HINT.search(message or "") and not past:
         # 검수한 항공 상식과 분명히 맞고, 물건 요청·이 항공편 질문 낌새가 없을 때만 일반 대화로 ('보조배터리 몇 개'를 서비스로 보내 틀린 답이 나간 일)
         # (낌새를 안 보면 '커피 두 잔이랑 담요'·'비행 시간은 얼마나'까지 일반 대화로 빠져 요청 카드가 안 나오고 비행 시간을 지어낸 일)
@@ -902,7 +912,7 @@ def place_reply(r, lang):
 
 # ---------- 길찾기 (v4.14) — 지도 앱 길찾기 링크만 (외부 API 호출 없음, 비용 없음) ----------
 # 경로·노선·시간을 모델이 지어내지 않게, 답은 서버가 쓰고 실제 경로는 지도 앱(Google 지도 대중교통 / 카카오맵)에서 보게 한다.
-ROUTE_KO = re.compile(r"(?:(?P<a>[^\s].*?)\s*에서\s+)?(?P<b>[^\s].*?)\s*(?:까지|으로|로|에)?\s*(?:어떻게\s*(?:가|갈)|가는\s*(?:법|길|방법)|가려면|갈\s*수\s*있|가나요|가요\??$|길\s*(?:알려|찾아))")
+ROUTE_KO = re.compile(r"(?:(?P<a>[^\s].*?)\s*에서\s+)?(?P<b>[^\s].*?)\s*(?:까지|으로|로|에)?\s*(?:어떻게\s*(?:가|갈)|가는\s*(?:법|길|방법)|가려면|갈\s*수\s*있|(?:(?<=\s)|(?<=에)|(?<=로)|(?<=지))가나요|(?:(?<=\s)|(?<=에)|(?<=로)|(?<=지))가요\??$|길\s*(?:알려|찾아))")  # '어떤 요리인가요'의 '가요'는 길찾기 아님 (v4.14)
 ROUTE_EN = re.compile(r"(?:how\s+(?:do|can|to|should)\s+(?:i|we)?\s*(?:get|go)|directions|way|route)\s+(?:from\s+(?P<a>.+?)\s+)?to\s+(?P<b>.+?)[?.!]?$", re.I)
 NOT_ROUTE = re.compile(r"가져\s*(가|갈|와|올)|가지고\s*(가|갈|타|탈)|들고\s*(가|갈|타|탈)|반입|몇\s*개|개까지|bring|carry|take\s+on\s*board", re.I)
 IN_CABIN = re.compile(r"화장실|좌석|자리|비상구|기내|비행기|승무원|갤리|게이트|탑승구|toilet|lavatory|restroom|bathroom|seat|exit\s*row|gate|plane|cabin", re.I)
