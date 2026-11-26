@@ -104,6 +104,9 @@ def geocode(name, korea=False, lang="ko"):
     if not name:
         return None
     if korea and KAKAO_KEY:
+        reg = kakao_region(name)
+        if reg:
+            return {"name": name, "lat": reg["y"], "lon": reg["x"], "label": reg["label"] if lang == "ko" else name + " (South Korea)"}
         loc = kakao_locate(name)
         if loc and "x" in loc:
             return {"name": name, "lat": loc["y"], "lon": loc["x"], "label": name + (" (대한민국)" if lang == "ko" else " (South Korea)")}
@@ -546,6 +549,11 @@ PLACE_BEFORE_EN = re.compile(r"\b([A-Z][a-zA-Z'.-]+(?:\s+[A-Z][a-zA-Z'.-]+){0,2}
 TIME_TAIL = re.compile(r"(\s+(right\s+now|now|today|tonight|tomorrow|currently|at\s+the\s+moment|this\s+(morning|afternoon|evening|week|weekend)|like))+\s*$", re.I)
 
 
+KR_WEATHER_CITY = re.compile(r"인천|서울|김포|제주|\b(seoul|incheon|gimpo|jeju)\b", re.I)
+NOT_AIRPORT = re.compile(r"공항\s*(말고|아니라|아니고|빼고|대신)|not\s+(at\s+)?the\s+airport", re.I)   # '인천 국제공항말고 용현동'
+AIRPORT_ASK = re.compile(r"공항|airport|空港|机场|aéroport|flughafen|aeropuerto|\b(ICN|GMP|CJU)\b", re.I)
+
+
 def unknown_place(message):
     """날씨를 묻는 곳이 표에 없는 도시면 그 이름 (런던을 물었는데 파리 날씨를 준 일)"""
     msg = re.sub(r"[?!.]+", " ", message or "").strip()
@@ -679,6 +687,25 @@ def world_query(message, city_word, city_en, kind):
 
 def _norm(t):
     return re.sub(r"[\s·\-_.()]", "", str(t or "")).lower()
+
+
+def kakao_region(name):
+    """카카오 주소 검색 — '인천 용현동'·'서울'·'해운대구' 같은 지역 이름 → {x, y, label('인천 미추홀구 용현동')} 또는 None (v4.14 동네 날씨)"""
+    if not KAKAO_KEY or not name:
+        return None
+    url = "https://dapi.kakao.com/v2/local/search/address.json?" + urllib.parse.urlencode({"query": name, "size": 1})
+
+    def fetch():
+        req = urllib.request.Request(url, headers={"Authorization": "KakaoAK " + KAKAO_KEY, "User-Agent": "cabin-care-assistant/1.0"})
+        docs = json.loads(_ext("kakao", req)).get("documents") or []
+        if not docs:
+            return None
+        d = docs[0]
+        return {"x": float(d["x"]), "y": float(d["y"]), "label": d.get("address_name") or name}
+    try:
+        return _cached("kr:" + name, 86400, fetch)
+    except Exception:
+        return None
 
 
 def kakao_locate(name):
@@ -1082,10 +1109,18 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
     if WEATHER_WORDS.search(message or ""):
         # 공항 표에 있는 곳 → 그대로, 그 밖의 도시를 말함 → 좌표를 찾아서 (v4.14: 예전엔 6곳만 되고 뮌헨은 "자료 없음"이던 일)
         other = None if cities(message) else unknown_place(message)
+        # v4.14: 표의 인천·서울·김포·제주는 공항 코드(ICN…)로 바뀌어 '인천 용현동'·'서울' 날씨에도 인천공항 날씨를 주던 일
+        #   → 한국 도시·동네는 그곳 날씨(카카오 주소), '공항'이라고 할 때만 공항 날씨. 파리·도쿄·오사카는 지금처럼
+        kr_city = KR_WEATHER_CITY.search(message or "")
+        airport_ask = AIRPORT_ASK.search(message or "") and not NOT_AIRPORT.search(message or "")
+        if kr_city and not airport_ask and not ABROAD_WORDS.search(message or ""):
+            near = PLACE_BEFORE.search(re.sub(r"[?!.]+", " ", message or ""))
+            word = re.sub(r"(의|은|는|에)$", "", near.group(1)) if near else ""
+            other = kr_city.group(0) if (not word or word in GENERIC_PLACE or KR_WEATHER_CITY.fullmatch(word)) else "{} {}".format(kr_city.group(0), word)
         emit({"type": "tool", "name": "get_weather"})
         used.append("get_weather")
         if other:
-            korea_w = not ABROAD_WORDS.search(other) and bool(KOREA_WORDS.search(other) or KOREA_CITY.match(other) or KOREA_PLACE.search(other))
+            korea_w = not ABROAD_WORDS.search(other) and bool(KOREA_WORDS.search(other) or KOREA_CITY.match(other) or KOREA_PLACE.search(other) or KR_WEATHER_CITY.search(other))
             g = _safe(geocode, other, korea_w, lang)
             if not g or g.get("error"):
                 parts.append("WEATHER: could not find a place named \"{}\" — say so and ask for a nearby city; do not give weather for another place.".format(other))

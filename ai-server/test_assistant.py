@@ -342,6 +342,16 @@ check("도시 + 일반 낱말뿐이면 영어 검색어, 콕 집은 말은 그�
 check("장소 종류: 맛집이 있으면 음식점 (해변 근처 맛집), 여행지·야시장은 관광", general.place_kind("다낭 해변 근처 맛집")["gtype"] == "restaurant"
       and general.place_kind("홍콩 여행지 추천")["gtype"] == "tourist_attraction" and general.place_kind("타이베이 야시장")["gtype"] == "tourist_attraction"
       and general.place_kind("루브르 근처 카페")["gtype"] == "cafe")
+# 동네·도시 날씨 (v4.14) — '인천 용현동'·'서울'은 그곳 날씨, '인천공항'일 때만 공항
+_seen = []
+_g0, _w0, _ga = general.geocode, general.weather_at, general.get_weather
+general.geocode = lambda name, korea=False, lang="ko": _seen.append((name, korea)) or {"name": name, "lat": 37.4, "lon": 126.6, "label": name}
+general.weather_at = lambda lat, lon, label: {"place": label, "temperature_c": 10}
+general.get_weather = lambda code: _seen.append(("AIRPORT", code)) or {"airport": code, "temperature_c": 10}
+for _q in ["오늘 인천 용현동 날씨 알려줘", "인천 국제공항말고 인천에 있는 용현동의 날씨 알려달라고", "서울날씨는?", "인천공항 날씨 어때요?", "파리 지금 날씨 어때요?"]:
+    general.server_data(_q, {"destination": "CDG"}, lambda e: None, [], [], "ko", [])
+general.geocode, general.weather_at, general.get_weather = _g0, _w0, _ga
+check("한국 동네·도시는 그곳 날씨, 공항이라고 할 때만 공항 (파리는 그대로)", _seen == [("인천 용현동", True), ("인천 용현동", True), ("서울", True), ("AIRPORT", "ICN"), ("AIRPORT", "CDG")], _seen)
 _H = [{"role": "user", "text": "주스 2개 주세요"}, {"role": "assistant", "text": "주스 2개", "items": [{"category": "drink", "item": "주스", "quantity": 2}]}]
 _new = [{"category": "comfort", "category_label": "편의용품", "item": "담요", "quantity": 1, "meal": None}]
 _show = lambda it: [(i["item"], i["quantity"]) for i in it]
