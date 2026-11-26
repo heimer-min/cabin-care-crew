@@ -358,6 +358,8 @@ def _answer(body, flight, off, on_event=None):
         if on_event:
             on_event({"type": "start", "track": "general"})
         return stop
+    if GENERAL:  # '파리 공항' 되묻기 뒤의 '샤를드골 공항'·'2번' → 앞 질문을 그 공항으로 (v4.14)
+        msg = general.resolve_airport_choice(msg, body.history) or msg
     track = general.route(msg, MODEL, body.history) if GENERAL else "service"
     if on_event:
         on_event({"type": "start", "track": track})

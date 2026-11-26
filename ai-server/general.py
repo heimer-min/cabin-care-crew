@@ -262,7 +262,7 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {"airport": {"type": "string", "description": "IATA code, e.g. CDG"}}, "required": ["airport"]}}},
     {"type": "function", "function": {"name": "search_news", "description": "Recent news headlines (last 2 weeks) for a short search query.",
         "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "a few keywords, e.g. 항공업계 or airline industry"}}, "required": ["query"]}}},
-    {"type": "function", "function": {"name": "search_aviation_faq", "description": "Checked answers to common passenger questions about flying (window shades, ear pressure, turbulence, jet lag, power banks, visas for France, Paris airport transport…).",
+    {"type": "function", "function": {"name": "search_aviation_faq", "description": "Checked answers to common passenger questions about flying (window shades, ear pressure, turbulence, jet lag, power banks, visas for France…).",
         "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
     {"type": "function", "function": {"name": "flight_search_link", "description": "A link to search the lowest fares on other flights. You cannot see prices.",
         "parameters": {"type": "object", "properties": {"origin": {"type": "string"}, "destination": {"type": "string"},
@@ -412,6 +412,8 @@ def route(message, model, history=None, timeout=30):
         return "service"  # 약·위급·알레르기는 서버가 바로 서비스로 (알레르기 질문을 모델이 가끔 일반 대화로 보내 서버 계산을 건너뛴 일)
     if meal_question(message):  # 기내식 이름이 있으면(장소 질문이 아니면) 서비스 — 메뉴 설명은 서비스 쪽 목록에 있음
         return "service"
+    if route_ask(message):  # 'A에서 B까지 어떻게 가'는 늘 길찾기 (대화 중에 모델이 서비스로 보내 앞 답을 베낀 일, v4.14)
+        return "general"
     if faq_best(message) and not SERVICE_HINT.search(message or "") and not past:
         # 검수한 항공 상식과 분명히 맞고, 물건 요청·이 항공편 질문 낌새가 없을 때만 일반 대화로 ('보조배터리 몇 개'를 서비스로 보내 틀린 답이 나간 일)
         # (낌새를 안 보면 '커피 두 잔이랑 담요'·'비행 시간은 얼마나'까지 일반 대화로 빠져 요청 카드가 안 나오고 비행 시간을 지어낸 일)
@@ -1008,6 +1010,47 @@ def airport_choice_reply(a, b, lang):
     return None
 
 
+CHOICE_HEAD = re.compile(r"에는 공항이 여러 곳 있어요|There are several airports in")
+NUM_PICK = re.compile(r"^\s*(?:(\d)\s*번?|(첫|두|세|네|다섯)\s*번째)\b", re.I)
+KO_ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}
+
+
+def resolve_airport_choice(message, history):
+    """앞 답이 '공항이 여러 곳' 되묻기였고 이번 말이 그중 하나를 고르면('샤를드골 공항'·'2번'·'Orly') 앞 질문의 '도시 + 공항'을 그 공항으로 바꾼 질문, 아니면 None"""
+    hist = [h for h in (history or []) if isinstance(h, dict)]
+    if len(hist) < 2 or hist[-1].get("role") != "assistant" or not CHOICE_HEAD.search(str(hist[-1].get("text") or "")):
+        return None
+    prev = next((str(h.get("text") or "") for h in reversed(hist[:-1]) if h.get("role") == "user"), "")
+    ask = route_ask(prev)
+    if not ask:
+        return None
+    msg = (message or "").strip()
+    if route_ask(msg):  # 새로 길찾기를 다 말했으면 그대로
+        return None
+    for i, phrase in enumerate(ask):
+        hit = city_airports(phrase)
+        if not hit:
+            continue
+        ports = hit[2]
+        pick = None
+        m = NUM_PICK.match(msg)
+        if m:
+            n = int(m.group(1)) if m.group(1) else KO_ORD[m.group(2)]
+            pick = ports[n - 1] if 1 <= n <= len(ports) else None
+        else:
+            t = _norm(msg)
+            for p_ in ports:
+                keys = [_norm(re.sub(r"\s*(국제)?공항.*$", "", p_[0])), _norm(p_[1]), p_[2].lower()]
+                if any(k and k in t for k in keys):
+                    pick = p_
+                    break
+        if not pick:
+            return None
+        name = pick[0] if re.search(r"[가-힣]", prev) else pick[1] + " Airport"
+        return prev.replace(phrase, name, 1)
+    return None
+
+
 def route_links(a, b, flight, korea):
     """지도 길찾기 링크 (출발이 없으면 지도 앱이 현재 위치에서)"""
     dest_airport = {"CDG": "Paris Charles de Gaulle Airport", "NRT": "Narita Airport", "KIX": "Kansai Airport",
@@ -1280,17 +1323,14 @@ def server_data(message, flight, emit, used, sources, lang="ko", only_places=Non
                         "source": mapname, "link": link})
         if only_places is not None:
             with_a, no_a, tail = ROUTE_REPLY.get(lang, ROUTE_REPLY["en"])
-            show = lambda x: airport_name(dest, lang) if x and x.endswith("Airport") and dest in ("CDG", "NRT", "KIX") else x   # 'Paris Charles de Gaulle Airport' → 파리 샤를 드골 공항
+            center_ko = {"Paris, France": "파리 시내", "Tokyo Station": "도쿄역", "Osaka Station": "오사카역"}
+            show = lambda x: airport_name(dest, lang) if x and x.endswith("Airport") and dest in ("CDG", "NRT", "KIX") else \
+                (center_ko.get(x, x) if lang == "ko" else x)   # 'Paris Charles de Gaulle Airport' → 파리 샤를 드골 공항, 'Paris, France' → 파리 시내
             text = (with_a if a else no_a).format(a=show(a), b=show(b))
             to_city = bool(b) and (CITY_CENTER.match(b) or b in ("Paris, France", "Tokyo Station", "Osaka Station"))
             from_airport = bool(a) and (AIRPORT_WORDS.match(a) or "Airport" in a or "공항" in a)
             # 공항 → 시내일 때만 검수한 상식(CDG → 파리 시내)을 붙인다 (명소가 달라도 같은 공항 설명만 나오던 일)
-            cdg_trip = (flight or {}).get("destination") == "CDG" and not korea_r
-            # 경로를 못 찾았는데 파리 공항 출발이면 검수한 '공항 → 시내' 상식이라도 (v4.14: CDG → 에펠탑이 Google에 경로 없음으로 나온 날)
-            f = faq_best("공항에서 파리 시내 가는 법") if (from_airport and (to_city or (not rt and cdg_trip))) else None
-            if f and lang == "ko":  # 공항이 출발·도착일 때만 검수한 상식(CDG → 파리 시내)을 함께
-                used.append("search_aviation_faq")
-                text += " " + f["a"]
+            # (v4.14) 공항 → 시내 상식(FAQ)은 붙이지 않는다 — 길찾기는 실시간 경로(Google)와 대화 맥락으로만 (사용자 결정: 예전 자료가 다른 공항·명소 질문에도 섞여 나간 일)
             paris = (flight or {}).get("destination") == "CDG" and not korea_r
             body = route_text(rt, lang, paris)
             if morning:

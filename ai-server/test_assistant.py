@@ -212,11 +212,11 @@ check("장소 검색 실패·결과 없음 문장", "할 수 없어요" in gener
 check("키릴 글자 섞임도 다시 쓰기 대상", bool(general.HAN.search("포эм")))
 # 항공 상식 40개 (v4.14, 사용자 검증본) — 드문 조각을 무겁게(IDF), 번역 요청엔 안 붙임
 faq_want = {"창문에 작은 구멍은 왜 있어요?": 29, "비행 중에 문 열 수 있어요?": 30, "기장이랑 부기장은 다른 거 먹어요?": 32, "좌석에 I가 없는 이유": 37,
-            "딩동 소리는 뭐예요?": 38, "귀가 먹먹한데 왜 그래요?": 5, "보조배터리 몇 개까지 가져갈 수 있어요?": 15, "루아시버스 타도 돼요?": 27,
+            "딩동 소리는 뭐예요?": 38, "귀가 먹먹한데 왜 그래요?": 5, "보조배터리 몇 개까지 가져갈 수 있어요?": 15,
             "is turbulence dangerous": 6, "파리 지금 날씨 어때요?": None, "'감사합니다'를 프랑스어로 알려 줘": None, "에펠탑 근처 맛집 추천해 줘": None, "커피 두 잔 주세요": None}
 check("상식 문서 고르기 (새 항목·흔한 말·번역 요청)", {q: (general.faq_best(q) or {}).get("id") for q in faq_want} == faq_want,
       {q: (general.faq_best(q) or {}).get("id") for q in faq_want})
-check("상식 문서 40개, 칸 모양", len(general.FAQ) == 40 and all(set(f) == {"id", "q", "tags", "a"} for f in general.FAQ))
+check("상식 문서 39개(공항→시내 27번은 v4.14에 뺌 — 길찾기는 실시간 경로로), 칸 모양", len(general.FAQ) == 39 and not any(f["id"] == 27 for f in general.FAQ) and all(set(f) == {"id", "q", "tags", "a"} for f in general.FAQ))
 # 길찾기 (v4.14) — 지도 링크만, 기내 이야기는 아님
 check("길찾기 출발·도착 뽑기", [general.route_ask(m) for m in ["에펠탑에서 루브르까지 어떻게 가요?", "여기서 몽마르트르 가려면?", "How do I get to the Louvre?",
       "화장실 어떻게 가요?", "커피 두 잔 주세요", "보조배터리 몇 개까지 가져갈 수 있어요?", "Can I bring a power bank on board?"]]
@@ -224,8 +224,8 @@ check("길찾기 출발·도착 뽑기", [general.route_ask(m) for m in ["에펠
 _kk, general.KAKAO_KEY = general.KAKAO_KEY, ""
 _u, _s, _a = [], [], []
 general.server_data("공항에서 시내 가는 법 알려 줘", {"destination": "CDG"}, lambda e: None, _u, _s, "ko", _a)
-check("공항→시내: 도착 공항·도시 중심으로 Google 대중교통 링크 + 검수한 상식", "origin=Paris+Charles+de+Gaulle+Airport" in _s[0]["link"]
-      and "destination=Paris" in _s[0]["link"] and "travelmode=transit" in _s[0]["link"] and "RER B" in _a[0], _s)
+check("공항→시내: 도착 공항·도시 중심으로 Google 대중교통 링크, 예전 상식(RER B·루아시버스 문장)은 안 붙음", "origin=Paris+Charles+de+Gaulle+Airport" in _s[0]["link"]
+      and "destination=Paris" in _s[0]["link"] and "travelmode=transit" in _s[0]["link"] and "35~50분" not in _a[0] and "search_aviation_faq" not in _u, (_s, _a))
 _u, _s, _a = [], [], []
 general.server_data("강남역에서 명동까지 어떻게 가요?", {"destination": "CDG"}, lambda e: None, _u, _s, "ko", _a)
 check("한국 길찾기는 카카오맵 링크, 엉뚱한 상식 안 붙음", _s[0]["link"].startswith("https://map.kakao.com/link/") and _u == ["directions"], (_u, _s))
@@ -372,6 +372,16 @@ check("공항 이름이 분명하거나 한 곳뿐인 도시·'공항'만은 바
       not any(_ask(q) for q in ["샤를 드골 공항에서 에펠탑까지 어떻게 가?", "오를리공항에서 에펠탑 어떻게 가?", "인천공항에서 명동까지 어떻게 가요?",
                                 "나리타 공항에서 시부야까지 어떻게 가요?", "제주공항에서 성산일출봉까지 어떻게 가요?", "공항에서 시내 가는 법 알려 줘", "에펠탑에서 루브르까지 어떻게 가요?"]))
 check("도착지가 '도시 + 공항'이어도 되묻기", "어느 공항으로 가시나요" in (_ask("에펠탑에서 파리 공항까지 어떻게 가요?") or ""))
+_HC = [{"role": "user", "text": "파리공항에서 에펠타워 어떻게 가?"}, {"role": "assistant", "text": "파리에는 공항이 여러 곳 있어요.\n1. 샤를 드골 공항 (CDG)"}]
+check("공항 고르기 뒤의 짧은 답은 앞 질문과 이어서 (샤를드골 공항·2번·Orly)",
+      general.resolve_airport_choice("샤를드골 공항", _HC) == "샤를 드골 공항에서 에펠타워 어떻게 가?"
+      and general.resolve_airport_choice("2번", _HC) == "오를리 공항에서 에펠타워 어떻게 가?"
+      and general.resolve_airport_choice("오를리요", _HC) == "오를리 공항에서 에펠타워 어떻게 가?"
+      and general.resolve_airport_choice("커피 주세요", _HC) is None and general.resolve_airport_choice("샤를드골 공항", []) is None
+      and general.resolve_airport_choice("Orly", [{"role": "user", "text": "How do I get from Paris airport to the Louvre?"},
+                                                   {"role": "assistant", "text": "There are several airports in Paris."}]) == "How do I get from Orly Airport to the Louvre?",
+      [general.resolve_airport_choice(x, _HC) for x in ["샤를드골 공항", "2번", "오를리요"]])
+check("길찾기 질문은 서버가 일반 대화(길찾기)로", general.route("샤를드골공항에서 에펠타워까지 어떻게 가?", "none", _HC) == "general")
 _now = datetime.datetime(2026, 11, 26, 1, 0, tzinfo=datetime.timezone.utc)  # 파리 새벽 2시
 check("다음 아침 9시 (경도로 현지 시각)", general.next_morning(2.3, _now) == "2026-11-26T09:00:00Z" and general.next_morning(126.9, _now) == "2026-11-27T01:00:00Z",  # 경도로 잡아 한국은 UTC+8 근처 — 아침 무렵이면 충분
       (general.next_morning(2.3, _now), general.next_morning(126.9, _now)))
